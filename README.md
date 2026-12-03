@@ -256,7 +256,7 @@ git diff --check
 
 - **End-to-end local flow without Docker:** requires PostgreSQL running.
 - **Current location:** the app anchors every session at a placeholder SF Mission point and has no Home/Work setup screen (the API supports both; whether Home/Work spots remain is DECISIONS.md open question 11); the price ceiling is stored but not applied by anything.
-- **Dishes:** nothing in the code models a dish, a menu, or a dish offering; suggestions are restaurants drawn from 20 fictional fixture places. The dish catalog and offering index (D034, D040) are not started.
+- **Dishes:** nothing in the code models a dish, a menu, or a dish offering; suggestions are restaurants drawn from 20 fictional fixture places. A generated dish catalog exists as data only (see [catalog/](catalog/)): no code reads it, it has no database schema or permanent IDs, and none of it is owner-reviewed. The offering index (D034) is not started.
 - **Offline resilience:** session identifiers are not persisted, and idempotent response writes are not queued during transient network failures.
 - **EAS/TestFlight build:** not configured.
 - **App icons:** `apps/mobile/assets/icon.png` and `notification-icon.png` are 1×1 placeholders.
@@ -329,15 +329,16 @@ services/api/         FastAPI modular monolith
 spike/                Cuisine-policy simulation (preserved, 12 tests)
 tests/                Root spike tests
 db/                   Docker init SQL (PostGIS; pgvector deferred per D013)
+catalog/              Dish catalog data: labelling rules, run report, 500-dish sample (data only; no code reads it)
 ```
 
 ## Next milestone
 
 No implementation is in progress. The dish-first pivot (DECISIONS.md D032–D043, recorded 2026-11-10; D043's budget is open and part of D039 is proposed) replaces the earlier plan to finish "Milestone 3" with live Google Places data and `policy_v1`; that plan is historical.
 
-The new milestones, all **not started**, are described in [IMPLEMENTATION_HANDOFF.md](IMPLEMENTATION_HANDOFF.md):
+The new milestones are described in [IMPLEMENTATION_HANDOFF.md](IMPLEMENTATION_HANDOFF.md). All but the first are **not started**:
 
-1. Catalog schema, identity rules, seed, and evaluation set.
+1. Catalog schema, identity rules, seed, and evaluation set. **Partly done as data, outside the code:** labelling rules, a generated catalog, and a scoring run are in [catalog/](catalog/); the schema, permanent IDs, and owner review are not started.
 2. Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel.
 3. Dish onboarding and profile.
 4. Dish ranking with an additive proposals migration.
