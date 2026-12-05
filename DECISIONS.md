@@ -1,7 +1,7 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-11-17
+- **Last updated:** 2026-12-05
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
@@ -990,6 +990,28 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 - This answers open question 19.
 - Milestone 5 needs a stored, retried confirmation on the phone, with a test that a retry creates no second experience or reward (D038).
+
+## D049 — Keep the mobile app on the versions Expo SDK 58 expects
+
+- **Status:** Implemented (2026-12-05)
+- **Date:** 2026-12-05
+- **Relates to:** D019
+
+### Decision
+
+Apply the patch and minor updates within Expo SDK 58 that `npx expo install --check` expects: `expo` ~58.1.1, `expo-constants` ~58.0.16, `expo-font` ~58.0.12, `expo-linking` ~58.0.17, `expo-notifications` ~58.1.11, `expo-router` ~58.0.34, `expo-secure-store` ~58.0.3, `expo-status-bar` ~58.0.5, `react-native` 0.88.1, `react-native-safe-area-context` ~5.11.1, `react-native-screens` ~4.30.1, and `jest-expo` ~58.0.16. The app stays on SDK 58, React Native 0.88, and React 19.3; nothing else in `package.json` changes. CI's Expo dependency check had failed on `main` since mid-November, and the app should stay on the versions Expo expects.
+
+### Alternatives rejected
+
+- **Leave the versions and accept a failing check:** a red CI step on `main` hides new failures, and Expo tests its SDK against these versions.
+- **Pin the older versions and skip the check:** the check is part of the change completion check; skipping it gives up the warning for the next drift.
+- **Move to a newer SDK:** a larger change that needs its own decision (D019 covers SDK 58 only).
+
+### Consequences
+
+- `package.json` and `package-lock.json` change; no application code changes.
+- `expo install` would also add `expo-font` and `expo-secure-store` to the config plugins in `app.json`; that was left out, so `app.json` is unchanged.
+- Expo publishes SDK 58 patches without notice, so the check can fail again; the same kind of update is expected each time and stays within SDK 58.
 
 ## Open questions
 

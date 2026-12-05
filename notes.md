@@ -1,5 +1,19 @@
 # Project Notes
 
+## 2026-12-05 — Expo SDK 58 patch and minor updates (D049)
+
+Branch `deps/expo-58-patch`, from `main` at `e6dae0e` (PR #10). Not pushed. **Only `apps/mobile/package.json`, `apps/mobile/package-lock.json`, DECISIONS.md, and notes.md changed; no application code, migration, or test changed.**
+
+- **Why:** the Mobile CI job's "Expo dependency check" (`npx expo install --check`) had failed on `main` since mid-November, after Expo published more SDK 58 releases.
+- **Updated (installed → new):** expo 58.0.19 → 58.1.1, expo-constants 58.0.13 → 58.0.16, expo-font 58.0.10 → 58.0.12, expo-linking 58.0.14 → 58.0.17, expo-notifications 58.1.6 → 58.1.11, expo-router 58.0.26 → 58.0.34, expo-secure-store 58.0.2 → 58.0.3, expo-status-bar 58.0.4 → 58.0.5, react-native 0.88.0 → 0.88.1, react-native-safe-area-context 5.10.1 → 5.11.1, react-native-screens 4.30.0 → 4.30.1, jest-expo 58.0.12 → 58.0.16. No other direct dependency changed version.
+- **Left out:** `expo install` also added `expo-font` and `expo-secure-store` as config plugins in `app.json`. That was removed again, so `app.json` is unchanged.
+- **`npm audit`:** 33 → 30 findings (28 moderate, 1 high, 1 critical); `--omit=dev` 10 → 6 (4 moderate, 1 high, 1 critical). `npm audit fix` not run.
+
+### Verification (actual results, Node 22.23.5, npm 10.9.9)
+- `npm ci`, `npm run typecheck`, `npm run lint`: pass.
+- `npm test -- --runInBand`: 5 suites, 70 tests pass.
+- `npx expo install --check` and `npx expo-doctor`: **not run to completion.** The sandbox's network proxy blocks the Expo API and React Native Directory hosts. Offline (`EXPO_OFFLINE=1`), `expo install --check` reports "Dependencies are up to date", which Expo itself calls unreliable; expo-doctor passed 18 of 20 checks, and the 2 failures were the two checks that need those hosts. CI is the real test.
+
 ## 2026-11-17 — Catalog shape, review, and tester-readiness placement (D046–D048, docs only)
 
 Branch `docs/dish-first-pivot`, after PR #7 (the pivot documents) merged into `main` at `ec69a9e`. This follow-up goes to `main` as a new PR. **No application code, migration, test, or mobile file changed.**
