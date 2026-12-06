@@ -11,6 +11,7 @@ This repository holds the parts that are built today:
 | **Suggestion API** | Ranks restaurants for a meal window, runs the Go / Another / Not today / Been here session, and records visits, ratings, history and progress | [`services/api/`](services/api/) |
 | **Mobile app** | Sign-in, meal-time setup, the suggestion screen, visit confirmation, history and progress | [`apps/mobile/`](apps/mobile/) |
 | **Dish catalog** | Labelling rules, a report on how the catalog was generated and scored, and a 500-dish sample | [`catalog/`](catalog/) |
+| **Dish-first prototypes** | Two web pages: a phone-first lunch pick that suggests one dish at a real San Mateo restaurant, and a catalog explorer | [`prototypes/`](prototypes/) |
 | **Cuisine-policy simulation** | Tests which strategy for picking a cuisine gets people to try the most new places | [`spike/`](spike/) |
 | **Gathering workflow** | Claude Code skills that select a neighbourhood's restaurants and capture their menus and opening hours. The neighbourhood list, its check script and the gathered data are kept outside this repository | [`.claude/skills/`](.claude/skills/) |
 
@@ -193,6 +194,7 @@ apps/mobile/
   app/                Screens: sign-in, suggestion, schedule, history, progress, settings, confirmation
   src/                API client, auth, hooks and components
 catalog/              Dish catalog rules, run report and 500-dish sample
+prototypes/           Dish-first web prototypes: lunch pick and catalog explorer
 spike/                Cuisine-policy simulation
 tests/                Simulation tests
 db/                   Docker database setup (PostGIS)
@@ -208,7 +210,7 @@ db/                   Docker database setup (PostGIS)
 - **API-only features.** Saved home and work places, place-state edits and rating corrections exist in the API, but the app has no screens for them.
 - **Price ceiling not applied.** You can set one in the app, but ranking doesn't use it yet.
 - **No offline retry.** Failed writes are not queued for retry.
-- **Dishes are not in the app yet.** The catalog exists as data only.
+- **Dishes are not in the app yet.** The catalog exists as data, and dish suggestions exist only in the [prototypes](prototypes/).
 - **Not shipped.** It runs locally. Hosting, a TestFlight build and real app icons are still to come.
 
 ## Documentation

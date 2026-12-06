@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c7361f">
+<title>Nosh Lunch Pick</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@700;800&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#150d0b);--ink:light-dark(#1d1512,#f6eee9);--muted:light-dark(#6a5b55,#b9aaa3);--line:light-dark(#ece2dd,#352621);--soft:light-dark(#fbf1ec,#22150f);--red:light-dark(#c7361f,#e04a30);--red-ink:#ffffff;--sun:#f4b33c;--sun-ink:#2a1606}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;accent-color:var(--red)}
+::selection{background:var(--sun);color:var(--sun-ink)}
+.col{max-width:460px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+header{background:var(--red);color:var(--red-ink);padding-top:max(18px,env(safe-area-inset-top,0px));padding-bottom:18px}
+.brand{font:800 14px Sora,sans-serif;opacity:.85}
+h1{font:800 28px/1.1 Sora,sans-serif;letter-spacing:-.02em;margin:2px 0 14px}
+.when{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.when label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500;opacity:.92}
+select{font:inherit;font-size:16px;font-weight:600;color:var(--ink);background:var(--bg);border:0;border-radius:12px;padding:11px 36px 11px 14px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23c7361f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;min-height:46px}
+.opennow{font-size:13px;margin:10px 0 0;opacity:.9}
+main{padding-top:26px;padding-bottom:8px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--soft);color:var(--muted)}
+.tag.new{background:var(--sun);color:var(--sun-ink)}
+.dish{font:800 clamp(34px,10vw,44px)/1.04 Sora,sans-serif;letter-spacing:-.025em;margin:14px 0 8px;overflow-wrap:anywhere;text-wrap:balance}
+.at{font-size:17px;font-weight:600;margin:0}
+.at a{color:inherit;text-decoration-color:var(--red);text-underline-offset:3px}
+.addr{font-size:14px;color:var(--muted);margin:2px 0 0}
+.desc{font-size:15px;color:var(--muted);margin:14px 0 0}
+.facts{margin:14px 0 0;padding:12px 14px;background:var(--soft);border-radius:14px;font-size:14px;display:grid;gap:6px}
+.facts b{font-weight:600}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:24px 0 0}
+button{font:600 16px Inter,sans-serif;border-radius:14px;min-height:52px;padding:0 16px;cursor:pointer;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);transition:background-color .15s ease-out,transform .1s ease-out}
+button:active{transform:scale(.98)}
+button:hover{background:var(--soft)}
+.go{grid-column:1/-1;background:var(--red);border-color:var(--red);color:var(--red-ink);font-size:18px;min-height:58px}
+.go:hover{background:color-mix(in srgb,var(--red) 88%,black)}
+button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.state{font-size:15px;color:var(--muted);margin:12px 0 0}
+.drawer{margin-top:28px;border-top:1px solid var(--line)}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;cursor:pointer;font-weight:600;min-height:56px}
+summary::-webkit-details-marker{display:none}
+summary .count{font-weight:500;color:var(--muted);margin-left:6px}
+summary svg{flex:none;transition:transform .2s ease-out;color:var(--muted)}
+details[open] summary svg{transform:rotate(180deg)}
+.panel{padding:0 0 18px}
+.hint{font-size:14px;color:var(--muted);margin:0 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.chip{display:flex;align-items:center;gap:2px;background:var(--soft);border-radius:999px;padding:4px 4px 4px 12px;font-size:14px;font-weight:500}
+.chip button{min-height:32px;width:32px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--muted);display:grid;place-items:center}
+.chip button:hover{color:var(--red);background:transparent}
+input[type=search]{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;min-height:46px}
+.sugg{list-style:none;margin:8px 0 0;padding:0;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.sugg button{width:100%;min-height:46px;border:0;border-bottom:1px solid var(--line);border-radius:0;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;font-weight:500;font-size:15px}
+.sugg li:last-child button{border-bottom:0}
+.sugg small{color:var(--muted);font-weight:400}
+.journal{list-style:none;margin:0;padding:0}
+.journal li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 14px;padding:10px 0;border-top:1px solid var(--line)}
+.journal li:first-child{border-top:0}
+.journal time{font:700 14px Sora,sans-serif;color:var(--red);white-space:nowrap;font-variant-numeric:tabular-nums}
+.journal span{font-size:14px;color:var(--muted)}
+.empty{font-size:14px;color:var(--muted);margin:0}
+footer{padding-top:22px;padding-bottom:max(28px,env(safe-area-inset-bottom,0px));font-size:13px;color:var(--muted)}
+.link{background:none;border:0;min-height:44px;padding:0;color:var(--red);font-weight:600;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.link:hover{background:none}
+@media(prefers-reduced-motion:no-preference){.pick.fresh{animation:rise .32s cubic-bezier(.16,1,.3,1)}}
+@keyframes rise{from{opacity:.4;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(min-width:700px){body{background:var(--soft)}.shell{max-width:460px;margin:24px auto;background:var(--bg);border-radius:28px;overflow:hidden;box-shadow:0 12px 40px rgba(60,20,10,.12)}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header>
+  <div class="col">
+    <div class="brand">Nosh</div>
+    <h1>Lunch in San&nbsp;Mateo</h1>
+    <div class="when">
+      <label>Day<select id="day"><option value="mon">Monday</option><option value="tue">Tuesday</option><option value="wed">Wednesday</option><option value="thu">Thursday</option><option value="fri">Friday</option><option value="sat">Saturday</option><option value="sun">Sunday</option></select></label>
+      <label>Time<select id="t"></select></label>
+    </div>
+    <p class="opennow" id="opennow">Loading restaurants…</p>
+  </div>
+</header>
+
+<main class="col" aria-live="polite">
+  <div class="pick" id="pick"><p class="state">Loading today's pick…</p></div>
+
+  <div class="drawer">
+    <details id="tastes">
+      <summary><span>Dishes you already enjoy<span class="count" id="likedCount"></span></span><svg width="14" height="9" viewBox="0 0 14 9" aria-hidden="true"><path d="M1.5 1.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="panel">
+        <p class="hint">Nosh picks a dish you haven't had that eats like these. Examples are filled in.</p>
+        <div class="chips" id="liked"></div>
+        <input id="q" type="search" placeholder="Add a dish: ramen, adobo, carnitas…" autocomplete="off" aria-label="Add a dish you enjoy">
+        <ul class="sugg" id="sugg" hidden></ul>
+      </div>
+    </details>
+    <details id="journalBox">
+      <summary><span>Lunch journal<span class="count" id="journalCount"></span></span><svg width="14" height="9" viewBox="0 0 14 9" aria-hidden="true"><path d="M1.5 1.5l5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="panel"><ul class="journal" id="journal"></ul></div>
+    </details>
+  </div>
+</main>
+
+<footer class="col">
+  <p style="margin:0 0 6px">Prototype. Menus come from each restaurant's own website (November 2026); dish matches are generated and not yet reviewed, so check the menu before you go. Ranking is deterministic, with no model call at meal time.</p>
+  <button class="link" id="reset">Reset demo</button>
+</footer>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DAYS = ["sun","mon","tue","wed","thu","fri","sat"];
+const EXAMPLES = ["Pho bo", "Chicken tikka masala", "Tonkotsu ramen", "Carnitas"];
+const X = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const fmt = m => { const h = Math.floor(m / 60) % 24, mm = m % 60; return `${(h % 12) || 12}:${String(mm).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+let DATA, NB = {}, byName = {}, S;
+
+function fresh() { return { liked: EXAMPLES.map(n => byName[n]).filter(Boolean), journal: [], skip: [], pen: {}, state: "pick" }; }
+function openAt(r, day, t) { const s = (r.hours[day] || []).find(([a, b]) => a <= t && t + 30 <= b); return s ? s[1] : null; }
+function sim(a, b) { const hit = (NB[a] || []).find(x => x[0] === b); return hit ? [hit[1], hit[2]] : [0, ""]; }
+
+function rank() {
+  const day = $("day").value, t = +$("t").value;
+  const open = DATA.restaurants.map(r => ({ r, until: openAt(r, day, t) })).filter(x => x.until);
+  const tried = new Set(S.journal.map(j => j.d)), liked = new Set(S.liked);
+  const cands = [];
+  for (const { r, until } of open) for (const o of r.offers) {
+    const d = DATA.dishes[o.d];
+    if (!d || d.role !== "main" || d.meal === "dinner" || d.meal === "breakfast") continue;
+    if (S.skip.includes(o.d + "@" + r.name)) continue;
+    let s, why, from = null;
+    if (liked.has(o.d)) { s = 0.42; why = "One you already enjoy."; }
+    else if (!S.liked.length) { s = 0.3 + (4 - (d.fam || 3)) * 0.05; why = "Popular nearby. Add dishes you enjoy to tailor this."; }
+    else {
+      let best = 0, sh = "";
+      for (const l of S.liked) { const [v, w] = sim(l, o.d); if (v > best) { best = v; sh = w; from = l; } }
+      s = best;
+      why = from ? `Eats like ${DATA.dishes[from].name}${sh ? `: both built on ${sh}` : ""}.` : "Something new for you.";
+    }
+    if (tried.has(o.d)) s *= 0.7;
+    s *= Math.pow(0.8, S.pen[r.name] || 0);
+    cands.push({ r, o, d, s, why, until, isNew: !liked.has(o.d) && !tried.has(o.d) });
+  }
+  cands.sort((a, b) => b.s - a.s || a.o.d - b.o.d || a.r.name.localeCompare(b.r.name));
+  const nDish = new Set(cands.map(c => c.o.d)).size;
+  $("opennow").textContent = `${open.length} of ${DATA.restaurants.length} restaurants open · ${nDish} lunch dishes`;
+  return { cands, t };
+}
+
+function render(animate) {
+  const { cands, t } = rank(), p = $("pick"), top = cands[0];
+  if (S.state === "go") {
+    const j = S.journal[S.journal.length - 1];
+    p.innerHTML = `<div class="tags"><span class="tag new">Lunch is set</span></div><div class="dish">${esc(j.dish)}</div><p class="at">at ${esc(j.rest)}</p><p class="state">Added to your journal. Go is final for this meal; Nosh checks after lunch what you actually ate.</p><div class="acts"><button class="go" id="next">Pick for another time</button></div>`;
+    $("next").onclick = () => { S.state = "pick"; S.skip = []; S.pen = {}; render(true); };
+  } else if (S.state === "skip") {
+    p.innerHTML = `<div class="tags"><span class="tag">Not today</span></div><div class="dish">Lunch skipped</div><p class="state">Nosh won't ask again until dinner. Nothing is held against these dishes.</p><div class="acts"><button class="go" id="undo">Undo</button></div>`;
+    $("undo").onclick = () => { S.state = "pick"; render(true); };
+  } else if (!top) {
+    p.innerHTML = `<div class="tags"><span class="tag">No pick</span></div><div class="dish">Nothing open</div><p class="state">No restaurant here is open for lunch at ${esc(fmt(t))} on this day, or you've passed on every dish. Try another time.</p><div class="acts"><button class="go" id="clear">Show passed dishes again</button></div>`;
+    $("clear").onclick = () => { S.skip = []; S.pen = {}; render(true); };
+  } else {
+    const names = top.o.names.filter(n => n.toLowerCase() !== top.d.name.toLowerCase());
+    const asWritten = (names.length ? names : top.o.names).map(n => `“${esc(n)}”`).join(" or ");
+    const price = top.o.price ? ` · $${esc(String(top.o.price).replace(/^\$/, ""))}` : "";
+    p.innerHTML = `<div class="tags"><span class="tag${top.isNew ? " new" : ""}">${top.isNew ? "New to you" : "Familiar"}</span><span class="tag">${esc(top.d.country)}</span></div>
+      <div class="dish">${esc(top.d.name)}</div>
+      <p class="at">at ${top.r.website ? `<a href="${esc(top.r.website)}">${esc(top.r.name)}</a>` : esc(top.r.name)}</p>
+      <p class="addr">${esc(top.r.address)} · open until ${esc(fmt(top.until))}</p>
+      <p class="desc">${esc(top.d.desc)}</p>
+      <div class="facts"><div><b>Why this:</b> ${esc(top.why)}</div><div><b>On the menu as</b> ${asWritten}${price}</div></div>
+      <div class="acts"><button class="go" id="go">Go</button><button id="another">Another</button><button id="nottoday">Not today</button></div>`;
+    $("go").onclick = () => { S.journal.push({ d: top.o.d, dish: top.d.name, rest: top.r.name, when: `${$("day").selectedOptions[0].text.slice(0, 3)} ${fmt(t)}` }); S.state = "go"; renderSide(); render(true); };
+    $("another").onclick = () => { S.skip.push(top.o.d + "@" + top.r.name); S.pen[top.r.name] = (S.pen[top.r.name] || 0) + 1; render(true); };
+    $("nottoday").onclick = () => { S.state = "skip"; render(true); };
+  }
+  if (animate) { p.classList.remove("fresh"); void p.offsetWidth; p.classList.add("fresh"); }
+}
+
+function renderSide() {
+  $("likedCount").textContent = S.liked.length ? `(${S.liked.length})` : "";
+  $("journalCount").textContent = S.journal.length ? `(${S.journal.length})` : "";
+  $("liked").innerHTML = S.liked.length ? S.liked.map(n => `<span class="chip">${esc(DATA.dishes[n].name)}<button data-n="${n}" aria-label="Remove ${esc(DATA.dishes[n].name)}">${X}</button></span>`).join("") : `<p class="empty">No dishes yet, so picks lean on what's popular.</p>`;
+  $("liked").querySelectorAll("button").forEach(b => b.onclick = () => { S.liked = S.liked.filter(x => x !== +b.dataset.n); S.state = "pick"; renderSide(); render(true); });
+  $("journal").innerHTML = S.journal.length ? S.journal.slice().reverse().map(j => `<li><time>${esc(j.when)}</time><div>${esc(j.dish)}<br><span>${esc(j.rest)}</span></div></li>`).join("") : `<li><p class="empty">Nothing yet. Press Go on a pick.</p></li>`;
+}
+
+function suggest() {
+  const q = $("q").value.trim().toLowerCase(), ul = $("sugg");
+  if (q.length < 2) { ul.hidden = true; return; }
+  const hits = Object.entries(DATA.dishes).filter(([n, d]) => !S.liked.includes(+n) && d.name.toLowerCase().includes(q)).sort((a, b) => (a[1].fam || 3) - (b[1].fam || 3)).slice(0, 6);
+  ul.innerHTML = hits.length ? hits.map(([n, d]) => `<li><button data-n="${n}">${esc(d.name)} <small>${esc(d.country)}</small></button></li>`).join("") : `<li><button disabled>No dish served here matches “${esc(q)}”</button></li>`;
+  ul.hidden = false;
+  ul.querySelectorAll("button[data-n]").forEach(b => b.onclick = () => { S.liked.push(+b.dataset.n); $("q").value = ""; ul.hidden = true; S.state = "pick"; S.skip = []; S.pen = {}; renderSide(); render(true); });
+}
+
+function start() {
+  const sel = $("t");
+  for (let m = 660; m <= 870; m += 15) sel.insertAdjacentHTML("beforeend", `<option value="${m}">${fmt(m)}</option>`);
+  const now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
+  $("day").value = DAYS[now.getDay()];
+  sel.value = String(mins >= 660 && mins <= 870 ? Math.round(mins / 15) * 15 : 735);
+  S = fresh(); renderSide(); render(false);
+  $("day").onchange = () => { S.state = "pick"; render(true); };
+  sel.onchange = () => { if (S.state !== "go") S.state = "pick"; render(true); };
+  $("q").oninput = suggest;
+  $("reset").onclick = () => { S = fresh(); renderSide(); render(true); };
+}
+
+fetch("data.json").then(r => r.json()).then(j => {
+  DATA = j; for (const [n, d] of Object.entries(j.dishes)) byName[d.name] = +n;
+  for (const [n, list] of Object.entries(j.nb)) NB[+n] = list;
+  start();
+}).catch(() => { $("pick").innerHTML = `<div class="dish">Couldn't load the dish index</div><p class="state">Reload the page to try again.</p>`; });
+}
+</script>
+</body>
+</html>
