@@ -115,7 +115,7 @@ Rules about unbuilt behaviour are rules for future work. They do not describe th
 - The meal area is a coarse cell, never a point. No background location (D035, D010).
 - A notification names a dish only when a meal area exists (D035).
 - Another and Not today are not strong taste rejections in the existing restaurant code (D011). What they mean for dishes is an open question.
-- No delivery, ordering, calendar access, RAG, agents, or public-launch work.
+- No ordering inside Nosh, calendar access, RAG, agents, or public-launch work. Handing off to a delivery app by link after Go is allowed (D050).
 - Nosh Meals and social features are future extension points only: no tables, services, or infrastructure for them.
 - Mobile writes must be idempotent.
 - Never log precise coordinates, access tokens, or email addresses.

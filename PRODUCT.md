@@ -200,7 +200,8 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 > **Status:** Partly built in restaurant form — one session per user and meal window, Go / Another / Not today / Been here already, idempotent responses. System supersession and the stale-offering notice are not started.
 
 - One suggestion session per user and meal window (D037).
-- **Go** records intent and hands off to a maps app. Go is final for that window; there is no "change my pick".
+- **Go** records intent. Go is final for that window; there is no "change my pick".
+- **Dine in or takeout/delivery (D050, not built).** After Go, the app asks "Dine in, or takeout/delivery?" Dine in opens a maps app with directions to the branch. Takeout/delivery opens the restaurant's page in a delivery app (for example Grubhub) by link (Project ADR 0005). Nosh never places the order. Either way the after-meal confirmation is unchanged.
 - **Another** shows the next suggestion in the same session.
 - **Not today** ends the session for that meal. It is timing feedback, not dislike of the food.
 - The system may replace an unanswered proposal (for example the location changed or the offering went stale). This is recorded separately from user responses, with a reason.
@@ -254,13 +255,15 @@ The server must record these as distinct events:
 - proposal replaced by the system (with a reason), separate from any user response;
 - notification sent, when known;
 - Go, Another, Not today selected;
+- dine-in or takeout/delivery chosen after Go (D050);
 - maps handoff attempted;
+- delivery-app handoff attempted (D050);
 - confirmation requested;
 - dish experience confirmed, corrected, or retracted;
 - reward granted or invalidated;
 - notifications turned off.
 
-Go, a maps handoff, and a confirmed meal are different things and must never be merged.
+Go, a maps or delivery-app handoff, and a confirmed meal are different things and must never be merged.
 
 **Status:** today's code records restaurant proposals, responses, and visits only.
 
@@ -393,7 +396,7 @@ Expected: never log precise coordinates, tokens, or email addresses; store only 
 
 Do not build:
 
-- delivery, pickup, payment, reservations, or order placement;
+- delivery, pickup, payment, reservations, or order placement inside Nosh (handing off to a delivery app by link is allowed, D050);
 - integrations with Grubhub, DoorDash, Uber Eats, or restaurant POS systems;
 - automatic meal or visit detection, background location, geofencing, or continuous tracking;
 - calendar access or meeting-aware timing;
@@ -454,6 +457,7 @@ These are not decided. The full, canonical list is "Open questions" at the end o
 28. The exact rule for counting first-pick meals (Q28).
 29. How pilot conversations are recorded and what participants are told (Q29).
 30. Whether text messages become a second delivery channel (D045, proposed), and if so the provider, cost, consent, and reply details (Q30).
+31. Dine in or takeout/delivery (D050): whether choosing delivery changes which offerings are eligible, which delivery app is used when several have the restaurant, and what the card shows when no delivery link is known (Q31).
 
 ## 18. Exit criteria for this phase
 

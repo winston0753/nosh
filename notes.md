@@ -1,5 +1,12 @@
 # Project Notes
 
+## 2026-12-10 — Go asks "Dine in, or takeout/delivery?" (D050, docs only)
+
+Branch `docs/go-dine-in-or-delivery`, from `main` at `54c22b4`. **Only PRODUCT.md, DECISIONS.md, CLAUDE.md, AGENTS.md, and notes.md changed; no application code, migration, or test changed.**
+
+- **D050 (Accepted, not implemented):** after Go, the app asks "Dine in, or takeout/delivery?" Dine in opens directions in a maps app; takeout/delivery opens the restaurant's page in a delivery app (for example Grubhub) by link, per Project ADR 0005. Nosh never places the order.
+- PRODUCT.md §9.7, §10, §15 and §17 updated. New open question 31.
+
 ## 2026-12-05 — Expo SDK 58 patch and minor updates (D049)
 
 Branch `deps/expo-58-patch`, from `main` at `e6dae0e` (PR #10). Not pushed. **Only `apps/mobile/package.json`, `apps/mobile/package-lock.json`, DECISIONS.md, and notes.md changed; no application code, migration, or test changed.**
