@@ -109,6 +109,42 @@ npx expo start                # press i for the iOS simulator
 
 With the Supabase values left empty, sign in with any UUID; the API must have `AUTH_LOCAL_DEV=true`. To use email codes instead, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the app, and `SUPABASE_URL` with `AUTH_LOCAL_DEV=false` in the API. Supabase's Magic Link and Confirm signup email templates must include `{{ .Token }}`, which needs custom SMTP set up in Supabase first.
 
+### Personal build (on your phone)
+
+A version of Nosh just for Winston's iPhone (D051). It is the lunch-pick loop as an app: pick dishes you enjoy, get one dish at one downtown San Mateo restaurant for lunch, press Go, say how you're getting it, and tell Nosh afterwards what you ate. Everything stays on the phone: the San Mateo data is built into the app, and your history and settings are saved on the device. There is no sign-in and no server. Without the setting below, the app is the normal app.
+
+The San Mateo data is private, so it is not in this repository. You copy it into the app folder first; Git ignores it there, but EAS still uploads it when it builds the app.
+
+1. Install and copy the data (once, and again whenever the data changes):
+
+   ```bash
+   cd apps/mobile
+   npm ci
+   npm run copy-pilot-data                         # from ../../data/pilot/netlify/nosh-lunch-pick/data.json
+   npm run copy-pilot-data -- /path/to/data.json   # or from anywhere else
+   ```
+
+2. Try it in Expo Go on your phone (same Wi-Fi as the computer; scan the QR code with the Camera app):
+
+   ```bash
+   EXPO_PUBLIC_NOSH_MODE=personal npx expo start -c
+   ```
+
+   If the app says "No dish data in this build", the data file is missing: do step 1, then restart with `-c`.
+
+3. Put it on your phone for real with TestFlight, once your Apple Developer account is approved. EAS builds the app in the cloud; you don't need Xcode. `eas.json` already exists, so you don't need `eas build:configure`.
+
+   ```bash
+   npm install -g eas-cli
+   eas login                                   # your Expo account
+   eas build -p ios --profile personal         # asks for your Apple ID the first time and creates the certificates
+   eas submit -p ios --profile personal --latest   # uploads that build to App Store Connect
+   ```
+
+   The first `eas build` offers to create the app's EAS project and the App Store Connect app record (bundle ID `com.winstontang.nosh`); say yes. After `eas submit`, Apple processes the build for a few minutes to an hour; then open TestFlight on your iPhone and install Nosh. Each new `eas build` gets the next build number automatically.
+
+What it does: a weekday lunch reminder (turn it on during setup or in Settings; 11:45 by default), Go / Another / Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?", and a journal of dishes and the restaurants you've been to. Erase everything from Settings. Deleting the app deletes its data.
+
 ### Cuisine-policy simulation
 
 ```bash
@@ -210,8 +246,8 @@ db/                   Docker database setup (PostGIS)
 - **API-only features.** Saved home and work places, place-state edits and rating corrections exist in the API, but the app has no screens for them.
 - **Price ceiling not applied.** You can set one in the app, but ranking doesn't use it yet.
 - **No offline retry.** Failed writes are not queued for retry.
-- **Dishes are not in the app yet.** The catalog exists as data, and dish suggestions exist only in the [prototypes](prototypes/).
-- **Not shipped.** It runs locally. Hosting, a TestFlight build and real app icons are still to come.
+- **Dishes only in the personal build.** The normal app still suggests restaurants. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
+- **Not shipped.** It runs locally. Hosting, a TestFlight build for testers and real app icons are still to come; only the personal build is set up for TestFlight (`apps/mobile/eas.json`), and it has not been built yet.
 
 ## Documentation
 

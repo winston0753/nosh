@@ -1,8 +1,15 @@
-import { router, Stack } from 'expo-router';
+import { Redirect, router, Stack } from 'expo-router';
 import React, { useEffect } from 'react';
 import { useAuth } from '../../src/hooks/useAuth';
+import { isPersonalMode } from '../../src/personal/mode';
 
 export default function AppLayout() {
+  // Personal mode never signs in or calls the backend (see app/personal/).
+  if (isPersonalMode) return <Redirect href="/personal" />;
+  return <SignedInAppLayout />;
+}
+
+function SignedInAppLayout() {
   const { status } = useAuth();
 
   useEffect(() => {

@@ -1,0 +1,144 @@
+/**
+ * Lunch ranking, ported from the lunch-pick prototype
+ * (prototypes/lunch-pick/index.html, `rank()`).  Pure and deterministic: the
+ * same inputs always give the same order, and there is no model call (D041).
+ *
+ * 1. Keep restaurants open for at least 30 minutes after the chosen time, and
+ *    their dishes that are mains and fit lunch (not dinner- or breakfast-only).
+ * 2. Score each dish by its best precomputed similarity to a liked dish.  A
+ *    liked dish gets a fixed familiar score (0.42).  With no liked dishes,
+ *    familiar dishes score higher (popular fallback).
+ * 3. A dish already eaten counts for less (×0.7).
+ * 4. Each Another on a restaurant multiplies its dishes by 0.8; the passed
+ *    dish-at-restaurant is removed.
+ * 5. Ties break by dish ID, then restaurant name.
+ */
+
+import type { DayKey, Dish, Offer, PilotData, Restaurant } from './types';
+
+export const LIKED_SCORE = 0.42;
+export const TRIED_FACTOR = 0.7;
+export const ANOTHER_PENALTY = 0.8;
+export const MIN_OPEN_MINUTES = 30;
+
+export interface RankInput {
+  day: DayKey;
+  /** Chosen lunch time, minutes after local midnight. */
+  minute: number;
+  /** Taste seeds: dishes the user enjoys, in order (earlier wins ties). */
+  liked: readonly number[];
+  /** Dishes already eaten. */
+  tried: readonly number[];
+  /** Passed candidates, as `candidateKey(dishId, restaurantName)`. */
+  skip: readonly string[];
+  /** Number of Anothers per restaurant name in this meal. */
+  penalties: Readonly<Record<string, number>>;
+}
+
+export interface Candidate {
+  restaurant: Restaurant;
+  offer: Offer;
+  dish: Dish;
+  dishId: number;
+  score: number;
+  why: string;
+  /** Closing time of the open span that covers the lunch time. */
+  openUntil: number;
+  isNew: boolean;
+}
+
+export interface RankResult {
+  candidates: Candidate[];
+  openCount: number;
+  restaurantCount: number;
+  dishCount: number;
+}
+
+export function candidateKey(dishId: number, restaurantName: string): string {
+  return `${dishId}@${restaurantName}`;
+}
+
+/** Closing minute of the span that keeps the restaurant open ≥30 min after `t`, or null. */
+export function openUntil(r: Restaurant, day: DayKey, t: number): number | null {
+  const span = (r.hours[day] ?? []).find(([a, b]) => a <= t && t + MIN_OPEN_MINUTES <= b);
+  return span ? span[1] : null;
+}
+
+export function isLunchMain(d: Dish | undefined): d is Dish {
+  return !!d && d.role === 'main' && d.meal !== 'dinner' && d.meal !== 'breakfast';
+}
+
+function similarity(data: PilotData, a: number, b: number): [number, string] {
+  const hit = (data.nb[a] ?? []).find((x) => x[0] === b);
+  return hit ? [hit[1], hit[2]] : [0, ''];
+}
+
+export function rankLunch(data: PilotData, input: RankInput): RankResult {
+  const { day, minute: t } = input;
+  const open = data.restaurants
+    .map((r) => ({ r, until: openUntil(r, day, t) }))
+    .filter((x): x is { r: Restaurant; until: number } => x.until !== null);
+  const tried = new Set(input.tried);
+  const liked = new Set(input.liked);
+  const skip = new Set(input.skip);
+  const cands: Candidate[] = [];
+
+  for (const { r, until } of open) {
+    for (const o of r.offers) {
+      const d = data.dishes[o.d];
+      if (!isLunchMain(d)) continue;
+      if (skip.has(candidateKey(o.d, r.name))) continue;
+      let s: number;
+      let why: string;
+      if (liked.has(o.d)) {
+        s = LIKED_SCORE;
+        why = 'One you already enjoy.';
+      } else if (!input.liked.length) {
+        s = 0.3 + (4 - (d.fam ?? 3)) * 0.05;
+        why = 'Popular nearby. Add dishes you enjoy to tailor this.';
+      } else {
+        let best = 0;
+        let shared = '';
+        let from: number | null = null;
+        for (const l of input.liked) {
+          const [v, w] = similarity(data, l, o.d);
+          if (v > best) {
+            best = v;
+            shared = w;
+            from = l;
+          }
+        }
+        s = best;
+        const fromDish = from !== null ? data.dishes[from] : undefined;
+        why = fromDish
+          ? `Eats like ${fromDish.name}${shared ? `: both built on ${shared}` : ''}.`
+          : 'Something new for you.';
+      }
+      if (tried.has(o.d)) s *= TRIED_FACTOR;
+      s *= Math.pow(ANOTHER_PENALTY, input.penalties[r.name] ?? 0);
+      cands.push({
+        restaurant: r,
+        offer: o,
+        dish: d,
+        dishId: o.d,
+        score: s,
+        why,
+        openUntil: until,
+        isNew: !liked.has(o.d) && !tried.has(o.d),
+      });
+    }
+  }
+
+  cands.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.dishId - b.dishId ||
+      a.restaurant.name.localeCompare(b.restaurant.name),
+  );
+  return {
+    candidates: cands,
+    openCount: open.length,
+    restaurantCount: data.restaurants.length,
+    dishCount: new Set(cands.map((c) => c.dishId)).size,
+  };
+}

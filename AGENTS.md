@@ -41,6 +41,7 @@ This section has three separate parts. Keep them separate when you write about t
 - **Mobile:** Expo SDK 58 app in `apps/mobile/` with Expo 58.1, Expo Router `~58.0.34`, React Native 0.88.1 (D049), React 19.3, strict TypeScript, TanStack Query, and Supabase email-code sign-in. Every session is anchored at a hard-coded San Francisco placeholder location, and Go opens Apple Maps. Do not upgrade or downgrade Expo, React Native, or Expo Router without a recorded decision.
 - **Jobs:** batch jobs live in `services/api/jobs/` and import the app as `app`; run from `services/api` with `uv run --frozen python -m jobs.ingest_places.importer`.
 - **Notifications:** two tables only (`device_tokens`, `notification_deliveries`). There is no worker and no device route.
+- **Personal mode (D051, 2026-12-11):** with `EXPO_PUBLIC_NOSH_MODE=personal`, the app skips sign-in and the backend and runs an owner-only dish-first loop on the phone from bundled, git-ignored San Mateo data (`apps/mobile/app/personal/`, `apps/mobile/src/personal/`): dish pick, Go / Another / Not today, dine in / takeout / delivery handoff, after-meal confirmation, on-device history and a local weekday reminder. It is not the server-backed pilot; the milestones below are unchanged.
 - **Tests:** run the checks in `README.md` for current results. Do not rely on test counts written anywhere.
 
 Still decided and unchanged: bundle identifier `com.winstontang.nosh` (D029); Fly.io with Supabase Postgres (D030, not deployed); private cohort (D009); no background location (D010; D017 as amended by D035).

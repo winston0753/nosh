@@ -4,3 +4,7 @@
 
 expo-env.d.ts
 # @end expo-cli
+# Private pilot data for the personal build (copied by scripts/copy-pilot-data.sh).
+# Never commit it: the repository is public.  The repository-root .easignore
+# deliberately does NOT list it, so EAS cloud builds still include it.
+/assets/pilot/

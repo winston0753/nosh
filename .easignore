@@ -1,0 +1,51 @@
+# EAS Build reads this file from the repository root (the Git top level) and,
+# when it exists, uses it INSTEAD of every .gitignore.  Patterns are relative
+# to the repository root.
+#
+# It mirrors the root .gitignore and apps/mobile/.gitignore with one
+# deliberate difference: apps/mobile/assets/pilot/ (the private pilot data the
+# personal build bundles) is NOT ignored, so `eas build` uploads it.  Every
+# other private path (/data/pilot/, /reports/, …) stays excluded.
+# Keep this file in step with the .gitignore files.
+
+# ── From the root .gitignore ──────────────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+*.sqlite
+.DS_Store
+
+node_modules/
+.expo/
+dist/
+.next/
+.nuxt/
+
+build/
+
+memory/
+
+/data/pilot/
+/reports/
+/research_notes/
+/.agents/
+/skills-lock.json
+.claude/settings.local.json
+
+/prototypes/lunch-pick/data.json
+/prototypes/catalog-explorer/catalog.json
+
+# ── From apps/mobile/.gitignore ───────────────────────────────────────────
+/apps/mobile/expo-env.d.ts
+# NOT ignored on purpose: /apps/mobile/assets/pilot/

@@ -82,6 +82,8 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Notifications.** Two tables only. No worker, no device routes. `expo-notifications` is installed but unused.
 
+**Personal mode (D051, added 2026-12-11).** An owner-only build (`EXPO_PUBLIC_NOSH_MODE=personal`) runs a dish-first loop entirely on the phone from bundled, git-ignored San Mateo data, with no sign-in or server. It uses `expo-notifications` for a local weekday reminder. It does not implement any milestone below; the server-backed pilot plan is unchanged.
+
 **Deletion.** `DELETE /v1/me/product-data` removes the user's product data but not their Supabase sign-in identity.
 
 **Progress.** The progress screen still computes the old restaurant metric (D002), not the dish North Star (D033).
