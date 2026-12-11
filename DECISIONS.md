@@ -1001,6 +1001,8 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 Apply the patch and minor updates within Expo SDK 58 that `npx expo install --check` expects: `expo` ~58.1.1, `expo-constants` ~58.0.16, `expo-font` ~58.0.12, `expo-linking` ~58.0.17, `expo-notifications` ~58.1.11, `expo-router` ~58.0.34, `expo-secure-store` ~58.0.3, `expo-status-bar` ~58.0.5, `react-native` 0.88.1, `react-native-safe-area-context` ~5.11.1, `react-native-screens` ~4.30.1, and `jest-expo` ~58.0.16. The app stays on SDK 58, React Native 0.88, and React 19.3; nothing else in `package.json` changes. CI's Expo dependency check had failed on `main` since mid-November, and the app should stay on the versions Expo expects.
 
+2026-12-11 follow-up, same rule: Expo published newer SDK 58 patches and CI's check failed again, so `expo` ~58.1.2, `expo-router` ~58.0.35, `expo-secure-store` ~58.0.4, `expo-status-bar` ~58.0.6, `react-native` 0.88.2 and `react-native-screens` ~4.31.0 (in the personal-mode PR, D051).
+
 ### Alternatives rejected
 
 - **Leave the versions and accept a failing check:** a red CI step on `main` hides new failures, and Expo tests its SDK against these versions.
