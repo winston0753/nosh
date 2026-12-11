@@ -1013,6 +1013,30 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 - `expo install` would also add `expo-font` and `expo-secure-store` to the config plugins in `app.json`; that was left out, so `app.json` is unchanged.
 - Expo publishes SDK 58 patches without notice, so the check can fail again; the same kind of update is expected each time and stays within SDK 58.
 
+## D050 — After Go, ask "Dine in, or takeout/delivery?"
+
+- **Status:** Accepted (not implemented)
+- **Date:** 2026-12-10
+- **Relates to:** D007, D037, Project ADR 0005; open questions 5 and 31
+
+### Decision
+
+- After the user taps **Go**, the app asks one question: "Dine in, or takeout/delivery?"
+- **Dine in:** open a maps app with directions to the branch. Which maps app is still open question 5; today the code opens Apple Maps.
+- **Takeout/delivery:** open the restaurant's page in a delivery app (for example Grubhub) by https link, which opens the app if installed and the website otherwise. Links are found offline per restaurant as in Project ADR 0005. Nosh never places, pays for, or tracks the order.
+- The choice is recorded as its own event. It does not change the rules for Go: Go stays intent, is final for the meal window (D037), and only the after-meal confirmation counts as a meal.
+
+### Alternatives rejected
+
+- **Maps handoff only (D007):** leaves out people who want the suggested dish but are not going to the restaurant.
+- **Ordering inside Nosh:** delivery apps offer no consumer ordering API, and order placement stays a non-goal.
+
+### Consequences
+
+- PRODUCT.md §9.7 and §10 gain the question and two events (the choice, and the delivery-app handoff). §15 is clarified: a link handoff to a delivery app is allowed; ordering inside Nosh and delivery-app integrations remain non-goals.
+- A delivery link per restaurant becomes part of what the offering index needs (Project ADR 0005 describes how links are found).
+- New open question 31: whether delivery changes which offerings are eligible, which delivery app is used when several have the restaurant, and what the card shows when no delivery link is known.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -1049,3 +1073,4 @@ Numbers are stable, because other documents refer to them. When a question is an
 28. **Counting first-pick meals (D044).** The exact rule: which sessions are in the denominator, and how a first suggestion that the system replaced before the user saw it is treated.
 29. **Pilot conversations (D044).** Where the answers are recorded, how they are linked to a participant's meals, and what participants are told beforehand.
 30. **Text messages (D045).** Whether D045 is accepted; whether SMS is in the San Mateo pilot or later; which provider; registration route (10DLC or toll-free); who pays and the monthly limit (with D043); the default channel for a new user; whether keyword replies are ever offered; and quiet hours.
+31. **Dine in or takeout/delivery (D050).** Whether choosing takeout/delivery changes which offerings are eligible (delivery range instead of walking distance); which delivery app is used when several list the restaurant; and what the card shows when no delivery link is known (fall back to the restaurant's site, or hide the option).
