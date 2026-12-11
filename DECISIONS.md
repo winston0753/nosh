@@ -1,7 +1,7 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-12-05
+- **Last updated:** 2026-12-11
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
@@ -1001,6 +1001,8 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 Apply the patch and minor updates within Expo SDK 58 that `npx expo install --check` expects: `expo` ~58.1.1, `expo-constants` ~58.0.16, `expo-font` ~58.0.12, `expo-linking` ~58.0.17, `expo-notifications` ~58.1.11, `expo-router` ~58.0.34, `expo-secure-store` ~58.0.3, `expo-status-bar` ~58.0.5, `react-native` 0.88.1, `react-native-safe-area-context` ~5.11.1, `react-native-screens` ~4.30.1, and `jest-expo` ~58.0.16. The app stays on SDK 58, React Native 0.88, and React 19.3; nothing else in `package.json` changes. CI's Expo dependency check had failed on `main` since mid-November, and the app should stay on the versions Expo expects.
 
+2026-12-11 follow-up, same rule: Expo published newer SDK 58 patches and CI's check failed again, so `expo` ~58.1.2, `expo-router` ~58.0.35, `expo-secure-store` ~58.0.4, `expo-status-bar` ~58.0.6, `react-native` 0.88.2 and `react-native-screens` ~4.31.0 (in the personal-mode PR, D051).
+
 ### Alternatives rejected
 
 - **Leave the versions and accept a failing check:** a red CI step on `main` hides new failures, and Expo tests its SDK against these versions.
@@ -1036,6 +1038,44 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 - PRODUCT.md §9.7 and §10 gain the question and two events (the choice, and the delivery-app handoff). §15 is clarified: a link handoff to a delivery app is allowed; ordering inside Nosh and delivery-app integrations remain non-goals.
 - A delivery link per restaurant becomes part of what the offering index needs (Project ADR 0005 describes how links are found).
 - New open question 31: whether delivery changes which offerings are eligible, which delivery app is used when several have the restaurant, and what the card shows when no delivery link is known.
+
+## D051 — An owner-only personal build that runs entirely on the phone
+
+- **Status:** Accepted 2026-12-11 by the owner. Implemented as personal mode in `apps/mobile` (not yet built with EAS or installed)
+- **Date:** 2026-12-11
+- **Relates to:** D029, D030, D032, D037, D041, D044, D048, D050; open questions 5, 9, 13, 31
+
+### Decision
+
+- The owner gets a personal build of Nosh for his own iPhone only. It is the dish-first loop of the lunch-pick prototype (`prototypes/lunch-pick/`) as an app: onboarding with dishes he already enjoys, one dish at one downtown San Mateo restaurant for lunch, Go / Another / Not today, "Dine in, takeout or delivery?", the after-meal confirmation with enjoyment, a journal of dishes and restaurants, and a weekday lunch reminder.
+- **Everything lives on the phone.** The San Mateo data from the lunch-pick build is bundled into the app; personal history and settings are stored on the device. No server, no Fly.io, no push server, no sign-in. The reminder is a local notification scheduled on the phone.
+- It is the same app, switched at build time: `EXPO_PUBLIC_NOSH_MODE=personal` selects personal mode; unset, the app is the restaurant-shaped app as before. Installed through TestFlight from an EAS cloud build (`eas.json` profile `personal`), with the bundle identifier `com.winstontang.nosh` (D029).
+- Ranking is the prototype's, ported as a pure deterministic function with no model call (D041). History feeds it: dishes he enjoyed join his taste seeds, and dishes already eaten count less.
+- **Delivery is a search link.** Delivery opens a DoorDash, Uber Eats or Grubhub search for the restaurant name in San Mateo, labelled as a search. It is a stand-in until a source (for example MealMe) provides real per-restaurant links (D050, Project ADR 0005). Takeout opens the restaurant's own website; dine in opens Apple Maps directions.
+- **Unchanged:** the server-backed pilot (Fly.io with Supabase, D030), the seven dish-first milestones, and D048's placement of the TestFlight build and deployment in Milestone 6 all stay as planned for the product. This build does not count as any milestone being done.
+
+### Scoped exceptions (owner's own phone only)
+
+This build departs from rules written for the server product. The departures apply only to this build on the owner's phone and are not precedents for the product:
+
+- **No published offering index (D034).** Ranking reads the lunch-pick data: generated, unreviewed menu-to-dish matches from restaurants' own sites, not the hand-verified published index. The app says the matches are unreviewed.
+- **Personal data stays on the phone, not on a server (D038).** "One commit per request" and the novelty check run against an on-device, append-only event log with deterministic event IDs and serialised writes instead of a database transaction. Nothing is synced or backed up beyond what iOS does for app data.
+- **No meal area (D035).** The area is fixed to downtown San Mateo. The reminder therefore never names a dish.
+- **Answers chosen for this build only,** not for the product's open questions: Another passes on that dish and lowers that restaurant (as the prototype does) and "not enjoyed" only marks the dish as tried (question 9); "I ate something else" picks from that restaurant's dishes or takes a typed name (question 13); the reminder defaults to 11:45 on weekdays (questions 12 and 26); delivery uses three search links (question 31).
+- **The private data file is not in the repository.** It is git-ignored at `apps/mobile/assets/pilot/data.json` and copied in by `npm run copy-pilot-data`. A repository-root `.easignore` (which EAS uses instead of the `.gitignore` files) mirrors them but lets that one file through, so EAS cloud builds bundle it while `/data/pilot/` and the other private folders stay out.
+
+### Alternatives rejected
+
+- **Wait for the server pilot (Milestones 1–6):** the owner wants to use the loop now, on his own phone.
+- **Deploy a small server for the owner only:** hosting and secrets for one user, with no benefit over the phone.
+- **Commit the data to the repository:** the repository is public and the data is the owner's private crawl.
+
+### Consequences
+
+- `apps/mobile` gains personal-mode screens (`app/personal/`), pure logic in `src/personal/` with tests on an invented fixture, `@react-native-async-storage/async-storage` 2.2.0 (the version SDK 58 expects; no Expo, React Native or Expo Router version changes, D049), `metro.config.js` (resolves the data file only in personal mode, else an empty stub), and `eas.json`.
+- `app.json` now has the D029 bundle identifier `com.winstontang.nosh` (it said `com.nosh.app`), an iOS build number, and `ITSAppUsesNonExemptEncryption: false`. The Android package is aligned to the same identifier.
+- Real app icons (D048) are still the owner's to make; the first personal TestFlight build uses the existing placeholder icon.
+- Data on the phone is lost if the app is deleted. Updating the San Mateo data means copying a new file and making a new build.
 
 ## Open questions
 

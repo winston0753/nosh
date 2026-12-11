@@ -9,13 +9,17 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.nosh.app"
+      "bundleIdentifier": "com.winstontang.nosh",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#ffffff"
       },
-      "package": "com.nosh.app"
+      "package": "com.winstontang.nosh"
     },
     "plugins": [
       "expo-router",

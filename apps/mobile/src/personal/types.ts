@@ -1,0 +1,54 @@
+/**
+ * Shape of the bundled pilot data file (assets/pilot/data.json), built by
+ * prototypes/lunch-pick/build_data.py.  Dish IDs are numbers; JSON object keys
+ * carry them as strings.
+ */
+
+export type DayKey = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
+
+/** Day keys indexed by JavaScript's Date.getDay() (0 = Sunday). */
+export const DAY_KEYS: readonly DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/** An opening span in minutes from local midnight: [open, close]. */
+export type OpenSpan = [number, number];
+
+export interface Offer {
+  /** Dish ID. */
+  d: number;
+  /** The menu line(s) as written on the restaurant's menu. */
+  names: string[];
+  /** Menu price as written (for example "18" or "18 / 27"), or null. */
+  price: string | null;
+}
+
+export interface Restaurant {
+  name: string;
+  address: string;
+  cuisine: string;
+  website: string | null;
+  hours: Partial<Record<DayKey, OpenSpan[]>>;
+  offers: Offer[];
+}
+
+export interface Dish {
+  name: string;
+  country: string;
+  /** "main", "small plate", "side", "snack", "dessert", … */
+  role: string;
+  /** "lunch", "dinner", "breakfast" or "either". */
+  meal: string;
+  desc: string;
+  /** Familiarity 1 (very familiar) … 5; missing means 3. */
+  fam?: number;
+}
+
+/** [otherDishId, similarity 0..1, shared-ingredients reason text]. */
+export type Neighbour = [number, number, string];
+
+export interface PilotData {
+  area: string;
+  built: string;
+  restaurants: Restaurant[];
+  dishes: Record<string, Dish>;
+  nb: Record<string, Neighbour[]>;
+}

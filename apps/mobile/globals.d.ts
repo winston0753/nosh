@@ -5,9 +5,19 @@ declare namespace NodeJS {
     readonly EXPO_PUBLIC_API_URL?: string;
     readonly EXPO_PUBLIC_SUPABASE_URL?: string;
     readonly EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
+    /** `personal` selects the on-device dish app (src/personal/mode.ts). */
+    readonly EXPO_PUBLIC_NOSH_MODE?: string;
   }
 }
 
 declare const process: {
   readonly env: NodeJS.ProcessEnv;
 };
+
+// The bundled pilot data file.  metro.config.js resolves this name to
+// assets/pilot/data.json in personal mode when the file exists, and to an
+// empty stub otherwise; src/personal/data.ts validates the shape at runtime.
+declare module 'nosh-pilot-data' {
+  const data: unknown;
+  export default data;
+}

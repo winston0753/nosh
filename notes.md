@@ -1,5 +1,24 @@
 # Project Notes
 
+## 2026-12-11 — Personal on-device build for the owner (D051)
+
+Branch `personal/on-device-dish-app`, from `main`. Not committed. **The default app is unchanged; the new experience runs only with `EXPO_PUBLIC_NOSH_MODE=personal`.**
+
+- **D051 (Accepted 2026-12-11 by owner):** an owner-only build for Winston's iPhone that runs entirely on the phone: bundled San Mateo lunch-pick data, on-device storage, a local weekday reminder; no server, no sign-in, no push server. The server-backed pilot (D030) and the seven milestones stay as planned. Scoped exceptions (no published index, personal data on the phone, no meal area) apply to this build only.
+- **Mobile, personal mode (`app/personal/`, `src/personal/`):** onboarding with dishes you enjoy; Today with one dish at one restaurant and a placeholder `DishVisual` (country flag or initials, colored card); Go / Another / Not today, with Go final for the meal window (D037); "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search as a stand-in, D050); "Did you eat it?" (ate it / something else / didn't go), "Did you enjoy it?", and a "New to you!" moment; journal of dishes and restaurants with visit counts; Settings with tastes, reminder on/off and time, and erase.
+- **Ranking:** `src/personal/rank.ts` is a pure port of the prototype's `rank()`. Checked once against the prototype code on the real data: 630 scenarios (every day, every lunch slot, six taste profiles, with tried dishes and an Another) gave identical orderings, scores and reasons. History feeds it: enjoyed dishes join the seeds; eaten dishes count ×0.7.
+- **Storage:** an append-only event log in AsyncStorage with deterministic event IDs and serialised writes, so double taps and retries record once; confirmation and novelty run in the same serialised write.
+- **Data privacy:** the data file is git-ignored at `apps/mobile/assets/pilot/data.json` (`npm run copy-pilot-data`). `metro.config.js` bundles it only in personal mode (else an empty stub, which shows a "No dish data" screen). A repository-root `.easignore` lets EAS upload that one file while keeping `/data/pilot/` and the other private folders out (eas-cli reads `.easignore` only from the Git root). Tests use an invented fixture.
+- **Build config:** `app.json` iOS bundle ID `com.winstontang.nosh` (D029; was `com.nosh.app`), build number, `ITSAppUsesNonExemptEncryption: false`; Android package aligned to `com.winstontang.nosh`. New `eas.json` with `personal` (store/TestFlight, remote auto-incremented build numbers) and `development` (simulator) profiles, both setting `EXPO_PUBLIC_NOSH_MODE=personal`.
+- **Dependency:** `@react-native-async-storage/async-storage` 2.2.0, the version in SDK 58's `bundledNativeModules.json`. No Expo, React Native or Expo Router version changed (D049).
+
+### Verification (actual results, Node 22.23.5, npm 10.9.9)
+- `npm ci`, `npm run typecheck`, `npm run lint`: pass.
+- `npm test -- --runInBand`: 9 suites, 111 tests pass (4 new suites: ranking, event log, reminder, window/links/visual/data/mode).
+- `npx expo export --platform ios` (offline) in both modes: bundles build; the default bundle does not contain the pilot data, the personal one does.
+- `npx expo install --check` and `npx expo-doctor`: **not run to completion**, as before: the sandbox blocks the Expo API and React Native Directory hosts. Offline, `expo install --check` says "Dependencies are up to date"; expo-doctor passed 18 of 20, and the 2 failures are the checks that need those hosts.
+- Not tried on a device or simulator: no macOS or iPhone in this environment. No EAS build was run.
+
 ## 2026-12-10 — Go asks "Dine in, or takeout/delivery?" (D050, docs only)
 
 Branch `docs/go-dine-in-or-delivery`, from `main` at `54c22b4`. **Only PRODUCT.md, DECISIONS.md, CLAUDE.md, AGENTS.md, and notes.md changed; no application code, migration, or test changed.**
