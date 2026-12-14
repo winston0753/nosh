@@ -1,5 +1,14 @@
 # Project Notes
 
+## 2026-12-13 — Real app icon
+
+Branch `personal/app-icon`, from `main` at `3937e2b`. **Only image assets, `app.json`, README.md and notes.md changed; no code or test changed.**
+
+- `apps/mobile/assets/icon.png` is now the owner's Nosh logo (the one used on Nosh socials): 1024×1024 RGB with no transparency, as App Store Connect requires. It replaces the 1×1 placeholder (D048: the owner makes real icons before the first TestFlight build).
+- `apps/mobile/assets/notification-icon.png` is a 96×96 white silhouette of the logo on transparent, which is what Android expects; iOS uses the app icon for notifications. The notification accent colour is the logo orange `#ff5a1f`.
+- Android `adaptiveIcon.foregroundImage` uses the same icon; the logo's padding keeps it inside the adaptive-icon safe zone.
+- Not run: an EAS build. No splash screen change.
+
 ## 2026-12-11 — Personal on-device build for the owner (D051)
 
 Branch `personal/on-device-dish-app`, from `main`. Not committed. **The default app is unchanged; the new experience runs only with `EXPO_PUBLIC_NOSH_MODE=personal`.**

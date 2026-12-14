@@ -247,7 +247,7 @@ db/                   Docker database setup (PostGIS)
 - **Price ceiling not applied.** You can set one in the app, but ranking doesn't use it yet.
 - **No offline retry.** Failed writes are not queued for retry.
 - **Dishes only in the personal build.** The normal app still suggests restaurants. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
-- **Not shipped.** It runs locally. Hosting, a TestFlight build for testers and real app icons are still to come; only the personal build is set up for TestFlight (`apps/mobile/eas.json`), and it has not been built yet.
+- **Not shipped.** It runs locally. Hosting and a TestFlight build for testers are still to come; only the personal build is set up for TestFlight (`apps/mobile/eas.json`), and it has not been built yet.
 
 ## Documentation
 
