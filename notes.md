@@ -1,5 +1,12 @@
 # Project Notes
 
+## 2026-12-13 — Expo 58.1.3 and Expo Router 58.1.0 (D049)
+
+Branch `chore/expo-58.1.3`, from `main` at `f621116`. **Only `apps/mobile/package.json`, `package-lock.json`, DECISIONS.md and notes.md changed.**
+
+- CI's Mobile job failed on `main` and on PR 16 at `npx expo install --check`: Expo now expects `expo` ~58.1.3 and `expo-router` ~58.1.0. All 111 Jest tests passed in that job. Updated both under D049's rule; no other package or code changed.
+- Verified here (Node 22.23.5, npm 10.9.9): `npm ci`, `npm run typecheck`, `npm run lint`, and `npm test -- --runInBand` (9 suites, 111 tests) pass. `npx expo install --check` could not run here (the sandbox blocks api.expo.dev); CI runs it.
+
 ## 2026-12-13 — Real app icon
 
 Branch `personal/app-icon`, from `main` at `3937e2b`. **Only image assets, `app.json`, README.md and notes.md changed; no code or test changed.**
