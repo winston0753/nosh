@@ -1003,6 +1003,8 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 
 2026-12-11 follow-up, same rule: Expo published newer SDK 58 patches and CI's check failed again, so `expo` ~58.1.2, `expo-router` ~58.0.35, `expo-secure-store` ~58.0.4, `expo-status-bar` ~58.0.6, `react-native` 0.88.2 and `react-native-screens` ~4.31.0 (in the personal-mode PR, D051).
 
+2026-12-13 follow-up, same rule: Expo published `expo` 58.1.3 and `expo-router` 58.1.0, so CI's check failed again on `main`; both are updated to `expo` ~58.1.3 and `expo-router` ~58.1.0. The app stays on SDK 58 and React Native 0.88.2.
+
 ### Alternatives rejected
 
 - **Leave the versions and accept a failing check:** a red CI step on `main` hides new failures, and Expo tests its SDK against these versions.
