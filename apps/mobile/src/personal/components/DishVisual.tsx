@@ -1,15 +1,17 @@
 /**
- * Placeholder picture for a dish: a colored card from the dish's home country
- * (flag emoji, or initials when the country is not mapped) and its role.
+ * Picture for a dish. When a bundled pen-and-watercolor picture exists for
+ * `dishId` (assets/dishes/, mapped in ../dishImages.ts), it is shown: full
+ * width and tall for size 'large', a 44x44 thumbnail for 'small'.
  *
- * Deliberately simple and self-contained.  To drop in real illustrations
- * later, keep these props and replace the body (for example, look up an image
- * by `dishId` and fall back to this card).
+ * Otherwise it falls back to a placeholder: a colored card from the dish's
+ * home country (flag emoji, or initials when the country is not mapped) and
+ * its role.
  */
 
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { countryColor, countryInitials, flagEmoji } from '../countries';
+import { dishImage } from '../dishImages';
 
 export interface DishVisualProps {
   dishId?: number | null;
@@ -29,14 +31,28 @@ export function dishVisualModel(country: string, role?: string) {
   };
 }
 
-export default function DishVisual({ name, country, role, size = 'large' }: DishVisualProps) {
-  const m = dishVisualModel(country, role);
+export default function DishVisual({ dishId, name, country, role, size = 'large' }: DishVisualProps) {
   const small = size === 'small';
+  const label = `${name}, from ${country}`;
+  const source = dishImage(dishId);
+  if (source) {
+    return (
+      <Image
+        source={source}
+        resizeMode="cover"
+        style={[styles.picture, small && styles.pictureSmall]}
+        accessibilityRole="image"
+        accessibilityLabel={label}
+        testID="dish-visual"
+      />
+    );
+  }
+  const m = dishVisualModel(country, role);
   return (
     <View
       style={[styles.card, small && styles.cardSmall, { backgroundColor: m.color }]}
       accessibilityRole="image"
-      accessibilityLabel={`${name}, from ${country}`}
+      accessibilityLabel={label}
       testID="dish-visual"
     >
       <Text style={[m.isFlag ? styles.flag : styles.initials, small && styles.glyphSmall]}>
@@ -56,6 +72,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   cardSmall: { height: 44, width: 44, borderRadius: 12 },
+  picture: { width: '100%', height: 320, borderRadius: 20, backgroundColor: '#fbf7f0' },
+  pictureSmall: { width: 44, height: 44, borderRadius: 12 },
   flag: { fontSize: 64 },
   initials: { fontSize: 52, fontWeight: '800', color: '#fff', letterSpacing: 1 },
   glyphSmall: { fontSize: 22 },
