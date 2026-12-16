@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "start:personal": "EXPO_PUBLIC_NOSH_MODE=personal expo start",
-    "copy-pilot-data": "bash scripts/copy-pilot-data.sh"
+    "copy-pilot-data": "bash scripts/copy-pilot-data.sh",
+    "gen-dish-images": "node scripts/gen-dish-images.js"
   },
   "jest": {
     "preset": "jest-expo",

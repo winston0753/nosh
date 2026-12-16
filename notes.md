@@ -1,5 +1,15 @@
 # Project Notes
 
+## 2026-12-16 — Dish pictures in personal mode
+
+Branch `personal/dish-pictures`. **Only `apps/mobile` (assets, the personal-mode `DishVisual`, a generated map, a script, a test, `package.json` scripts) and notes.md changed; no dependency changed.**
+
+- 110 pen-and-watercolor dish pictures, generated with Higgsfield, are bundled at `apps/mobile/assets/dishes/{catalogDishId}.jpg` (square, 600–800 px, white watercolor-paper background).
+- `src/personal/dishImages.ts` is generated: one static `require` per picture (Metro bundles only static requires) plus `dishImage(id)`. Regenerate it with `npm run gen-dish-images` (`scripts/gen-dish-images.js`) after adding or removing a picture.
+- `DishVisual` shows the picture when one exists: full width, 320 high, for the pick and Go cards; a 44×44 thumbnail in the journal, confirmation and onboarding lists. Dishes without a picture keep the flag placeholder. Uses React Native `Image` (expo-image is not installed).
+- New Jest suite `src/personal/__tests__/dishVisual.test.tsx`: picture vs. fallback, and the map's keys match the files in `assets/dishes/`.
+- Verified here: `npm run typecheck`, `npm run lint`, `npm test` (10 suites, 115 tests). `npx expo install --check` cannot reach api.expo.dev here; with `EXPO_OFFLINE=1` it reports dependencies up to date (offline check; CI runs the online one).
+
 ## 2026-12-13 — Expo 58.1.3 and Expo Router 58.1.0 (D049)
 
 Branch `chore/expo-58.1.3`, from `main` at `f621116`. **Only `apps/mobile/package.json`, `package-lock.json`, DECISIONS.md and notes.md changed.**
