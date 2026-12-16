@@ -1,7 +1,8 @@
-/** expo-notifications glue for the local lunch reminder (no push server). */
+/** expo-notifications glue for the local lunch reminders (no push server). */
 
 import * as Notifications from 'expo-notifications';
-import { applyReminder, type NotificationsApi, type ReminderSettings } from './reminder';
+import { applyReminders, type NotificationsApi, type ReminderSettings } from './reminder';
+import { enqueueReminderWork } from './reminderQueue';
 
 export const notificationsApi: NotificationsApi = {
   getAllScheduledNotificationsAsync: () => Notifications.getAllScheduledNotificationsAsync(),
@@ -11,10 +12,8 @@ export const notificationsApi: NotificationsApi = {
       identifier: req.identifier,
       content: req.content,
       trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-        weekday: req.trigger.weekday,
-        hour: req.trigger.hour,
-        minute: req.trigger.minute,
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: req.trigger.date,
       },
     }),
 };
@@ -30,19 +29,39 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   return asked.granted;
 }
 
-/** Schedule (or cancel) the weekday reminder.  Returns false when permission is missing. */
+/** Listeners told when the reminder permission was granted (the planner then reschedules). */
+const permissionListeners = new Set<() => void>();
+
+export function onReminderPermissionGranted(fn: () => void): () => void {
+  permissionListeners.add(fn);
+  return () => {
+    permissionListeners.delete(fn);
+  };
+}
+
+/**
+ * Check (and, if `askPermission`, request) permission for the reminder.  When
+ * it is off or refused, Nosh's reminders are cancelled and false is returned
+ * for a refusal.  The reminders themselves are planned and scheduled by
+ * useReminderSync, which reruns when settings or history change.
+ */
 export async function syncReminder(r: ReminderSettings, askPermission: boolean): Promise<boolean> {
   if (r.enabled) {
     const ok = askPermission
       ? await ensureNotificationPermission()
       : (await Notifications.getPermissionsAsync()).granted;
-    if (!ok) {
-      await applyReminder(notificationsApi, { ...r, enabled: false });
-      return false;
+    if (ok) {
+      permissionListeners.forEach((fn) => fn());
+      return true;
     }
   }
-  await applyReminder(notificationsApi, r);
-  return true;
+  await enqueueReminderWork(() => applyReminders(notificationsApi, []));
+  return !r.enabled;
+}
+
+/** Whether notifications may be shown, without prompting. */
+export async function hasNotificationPermission(): Promise<boolean> {
+  return (await Notifications.getPermissionsAsync()).granted;
 }
 
 let handlerSet = false;

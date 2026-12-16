@@ -1,5 +1,16 @@
 # Project Notes
 
+## 2026-12-16 — Personal mode: lunch ticket Today screen and a reminder that names the pick (D052)
+
+Branch `claude/project-thread-a48b8q`, from `main` at `dd1d23c`. Uncommitted. **Only `apps/mobile` personal mode, DECISIONS.md (D052, D051 status line) and notes.md changed.** New dependency: `@expo-google-fonts/young-serif` (dish names).
+
+- Today (`app/personal/index.tsx`, components in `src/personal/components/`) is a no-scroll ticket on a navy ground: dish picture, name, restaurant / open till / price as listed / from. Swipe left or Another records the existing `another` event; three picks per lunch, then an end card (see again = `reset_passes`, or Not today). Go is the red stub: tap or pull to tear; `go` is appended only after a 5-second undo. Post-Go hand-off, confirmation and pending banner keep their event IDs. Journal and Settings are icons; the footer disclaimer moved to Settings.
+- Optional face-down reveal (`revealPick`, default on, also for existing installs) with the revealed window remembered.
+- The weekday reminder is now one-off notifications for the next 5 weekday lunches (`nosh-lunch-YYYY-MM-DD`): title "Feeling Thai today?" from the pick's home country (`countryAdjective` in `countries.ts`; "Hungry for something good?" when unmapped), body naming the dish, restaurant and closing time; no action buttons. The named pick is saved per window before scheduling and put first on Today. All scheduling goes through one serial queue (`reminderQueue.ts`); Erase wins over an in-flight run.
+- An independent review found no high-severity issues; its six smaller findings (after-3 PM reminders on the wrong days, save-before-schedule, stale stored picks, tear during fly-off, Go commit vs busy guard, overlapping schedules) are fixed with tests.
+- D049 follow-up (owner-approved): `expo` ~58.1.4, `expo-notifications` ~58.1.12, `expo-router` ~58.1.1, `jest-expo` ~58.0.17.
+- Verified here: `npm run typecheck`, `npm run lint`, `npm test` (13 suites, 152 tests), `npx expo install --check` (up to date), `npx expo-doctor` (20/20), `git diff --check`. Looked at in a web preview at SE, 16 and Pro Max sizes (Xcode is not installed, so no iOS Simulator run).
+
 ## 2026-12-16 — Dish pictures in personal mode
 
 Branch `personal/dish-pictures`. **Only `apps/mobile` (assets, the personal-mode `DishVisual`, a generated map, a script, a test, `package.json` scripts) and notes.md changed; no dependency changed.**

@@ -10,31 +10,32 @@ import { SafeAreaView, StyleSheet, Text } from 'react-native';
 import { bundledPilotData } from '../../src/personal/bundledData';
 import { deviceStorage } from '../../src/personal/deviceStorage';
 import { isPersonalMode } from '../../src/personal/mode';
-import { setForegroundHandler, syncReminder } from '../../src/personal/notifications';
+import { SerifFontProvider } from '../../src/personal/fonts';
+import { setForegroundHandler } from '../../src/personal/notifications';
 import { PersonalProvider, usePersonal } from '../../src/personal/PersonalProvider';
 import { REMINDER_URL } from '../../src/personal/reminder';
+import { useReminderSync } from '../../src/personal/useReminderSync';
 
 export default function PersonalLayout() {
   if (!isPersonalMode) return <Redirect href="/" />;
   if (!bundledPilotData.ok) return <MissingData reason={bundledPilotData.reason} />;
   return (
-    <PersonalProvider data={bundledPilotData} storage={deviceStorage}>
-      <PersonalStack />
-    </PersonalProvider>
+    <SerifFontProvider>
+      <PersonalProvider data={bundledPilotData} storage={deviceStorage}>
+        <PersonalStack />
+      </PersonalProvider>
+    </SerifFontProvider>
   );
 }
 
 function PersonalStack() {
-  const { ready, settings } = usePersonal();
+  const { ready } = usePersonal();
 
-  // Re-apply the reminder at launch (no prompt) so the schedule matches settings.
-  const synced = useRef(false);
   useEffect(() => {
-    if (!ready || synced.current) return;
-    synced.current = true;
-    setForegroundHandler();
-    syncReminder(settings.reminder, false).catch(() => undefined);
-  }, [ready, settings.reminder]);
+    if (ready) setForegroundHandler();
+  }, [ready]);
+  // Plan and schedule the lunch reminders at launch and whenever settings or history change.
+  useReminderSync();
 
   // Tapping the reminder opens Today.
   const lastResponse = Notifications.useLastNotificationResponse();
