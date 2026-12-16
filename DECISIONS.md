@@ -1005,6 +1005,8 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 
 2026-12-13 follow-up, same rule: Expo published `expo` 58.1.3 and `expo-router` 58.1.0, so CI's check failed again on `main`; both are updated to `expo` ~58.1.3 and `expo-router` ~58.1.0. The app stays on SDK 58 and React Native 0.88.2.
 
+2026-12-16 follow-up, same rule, approved by the owner: `expo` ~58.1.4, `expo-notifications` ~58.1.12, `expo-router` ~58.1.1 and `jest-expo` ~58.0.17 (with the lunch-ticket change, D052).
+
 ### Alternatives rejected
 
 - **Leave the versions and accept a failing check:** a red CI step on `main` hides new failures, and Expo tests its SDK against these versions.
@@ -1043,7 +1045,7 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 
 ## D051 — An owner-only personal build that runs entirely on the phone
 
-- **Status:** Accepted 2026-12-11 by the owner. Implemented as personal mode in `apps/mobile` (not yet built with EAS or installed)
+- **Status:** Accepted 2026-12-11 by the owner. Implemented as personal mode in `apps/mobile` (not yet built with EAS or installed). Amended by D052 (2026-12-16): the reminder now names the pick, and the Today screen is a lunch ticket
 - **Date:** 2026-12-11
 - **Relates to:** D029, D030, D032, D037, D041, D044, D048, D050; open questions 5, 9, 13, 31
 
@@ -1078,6 +1080,35 @@ This build departs from rules written for the server product. The departures app
 - `app.json` now has the D029 bundle identifier `com.winstontang.nosh` (it said `com.nosh.app`), an iOS build number, and `ITSAppUsesNonExemptEncryption: false`. The Android package is aligned to the same identifier.
 - Real app icons (D048) are still the owner's to make; the first personal TestFlight build uses the existing placeholder icon.
 - Data on the phone is lost if the app is deleted. Updating the San Mateo data means copying a new file and making a new build.
+
+## D052 — Personal mode: the lunch ticket screen, and a reminder that names the pick
+
+- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Being implemented on branch `claude/project-thread-a48b8q`
+- **Date:** 2026-12-16
+- **Relates to:** D035, D037, D044, D050, D051; open questions 9 and 12
+
+### Decision
+
+- **The Today screen is a lunch ticket that fits one screen on every iPhone, with no scrolling.** The pick is a ticket: the dish picture, the dish name, and four labelled facts (restaurant, open till, price as listed, home country). Journal and Settings move to two icons at the top right.
+- **Swipe for the next pick, three per lunch.** Swiping the ticket left (or tapping Another) records the existing Another response. After the third pass an end card offers "See the three again" (the existing reset) or Not today. A swipe right does nothing.
+- **Tear the stub to Go, with a five-second undo.** Go is the ticket's stub: pull it down or tap it. The Go response is recorded only after five seconds without Undo, so Go stays final once recorded (D037). After Go the ticket asks "Dine in, takeout or delivery?" as before (D050).
+- **Optional daily reveal.** A setting, on by default, shows the ticket face down at lunch until the user turns it over. The pick is already made; the reveal only delays showing it.
+- **The weekday reminder invites, then names the pick, with no action buttons:** the title asks a question from the dish's home country ("Feeling Thai today?"), and the body names the dish, restaurant and closing time ("Larb at New Thai Elephant, open till 3 PM. Your ticket is waiting."). Tapping it opens the app on that ticket, and the ticket shows the same dish the reminder named. This replaces D051's "the reminder never names a dish" for the personal build: the fixed downtown San Mateo area stands in for a meal area (D035).
+
+### Scoped to the personal build
+
+- The three-pick limit, the five-second undo, and the rule that a pass does not count against a dish are this build's answers, not the product's (open question 9 stays open).
+- For open question 12 this build answers: the notification may name the dish and restaurant, and offers no actions. The product's answer stays open.
+
+### Alternatives rejected
+
+- **Buttons on the notification (Go / Another / Not today):** the owner wants the tap into the app, where the ticket is torn off. A lock-screen Live Activity was also set aside; it needs a native widget extension.
+- **A swipe right as Go:** too easy to trigger by accident for a final action.
+
+### Consequences
+
+- The reminder is scheduled as one-off notifications for the next few weekday lunches, recomputed when the app opens and whenever history or settings change, instead of five repeating weekly ones.
+- The announced pick is stored per lunch window so the app can put it first.
 
 ## Open questions
 

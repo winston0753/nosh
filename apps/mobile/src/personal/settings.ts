@@ -1,4 +1,4 @@
-/** Personal settings kept on the phone: onboarding, taste seeds, reminder. */
+/** Personal settings kept on the phone: onboarding, taste seeds, reminder, daily reveal. */
 
 import type { KeyValueStorage } from './events';
 import { DEFAULT_REMINDER, type ReminderSettings } from './reminder';
@@ -8,6 +8,10 @@ export interface PersonalSettings {
   /** Dishes the user said they already enjoy, in the order chosen. */
   seeds: number[];
   reminder: ReminderSettings;
+  /** Show the pick face down at lunch until the user turns it over. */
+  revealPick: boolean;
+  /** Lunch window ("YYYY-MM-DD#lunch") the user last turned over, so reopening keeps it face up. */
+  revealedWindow: string | null;
 }
 
 export const SETTINGS_KEY = 'nosh.personal.settings.v1';
@@ -16,6 +20,8 @@ export const DEFAULT_SETTINGS: PersonalSettings = {
   onboarded: false,
   seeds: [],
   reminder: DEFAULT_REMINDER,
+  revealPick: true,
+  revealedWindow: null,
 };
 
 export function parseSettings(raw: string | null): PersonalSettings {
@@ -31,6 +37,8 @@ export function parseSettings(raw: string | null): PersonalSettings {
         hour: typeof r.hour === 'number' ? r.hour : DEFAULT_REMINDER.hour,
         minute: typeof r.minute === 'number' ? r.minute : DEFAULT_REMINDER.minute,
       },
+      revealPick: v.revealPick !== false,
+      revealedWindow: typeof v.revealedWindow === 'string' ? v.revealedWindow : null,
     };
   } catch {
     return DEFAULT_SETTINGS;

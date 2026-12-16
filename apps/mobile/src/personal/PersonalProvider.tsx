@@ -23,6 +23,8 @@ import {
   type NoshEvent,
 } from './events';
 import { currentLunchWindow, type LunchWindow } from './mealWindow';
+import { ANNOUNCED_KEY, parseAnnounced, type AnnouncedPicks } from './reminder';
+import { bumpReminderEpoch, reminderEpoch } from './reminderQueue';
 import {
   DEFAULT_SETTINGS,
   SETTINGS_KEY,
@@ -38,6 +40,9 @@ export interface PersonalContextValue {
   events: NoshEvent[];
   now: Date;
   lunch: LunchWindow;
+  /** Pick each scheduled reminder named, by lunch window ("dishId@restaurant"). */
+  announced: AnnouncedPicks;
+  saveAnnounced: (next: AnnouncedPicks) => Promise<void>;
   updateSettings: (patch: Partial<PersonalSettings>) => Promise<PersonalSettings>;
   /** Append an event; false when it already existed (a double tap). */
   append: (draft: EventDraft) => Promise<boolean>;
@@ -62,15 +67,17 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
   const [settings, setSettings] = useState<PersonalSettings>(DEFAULT_SETTINGS);
   const settingsRef = useRef(settings);
   const [events, setEvents] = useState<NoshEvent[]>([]);
+  const [announced, setAnnounced] = useState<AnnouncedPicks>({});
   const [now, setNow] = useState(() => clock());
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadSettings(storage), store.load()]).then(([s, e]) => {
+    Promise.all([loadSettings(storage), store.load(), storage.getItem(ANNOUNCED_KEY)]).then(([s, e, a]) => {
       if (!active) return;
       settingsRef.current = s;
       setSettings(s);
       setEvents(e);
+      setAnnounced(parseAnnounced(a));
       setReady(true);
     });
     return () => {
@@ -111,9 +118,23 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
     return r.confirm;
   };
 
+  const saveAnnounced = async (next: AnnouncedPicks) => {
+    const epoch = reminderEpoch();
+    await storage.setItem(ANNOUNCED_KEY, JSON.stringify(next));
+    if (epoch !== reminderEpoch()) {
+      // Erased while this write was in flight: do not bring the picks back.
+      await storage.removeItem(ANNOUNCED_KEY);
+      return;
+    }
+    setAnnounced(next);
+  };
+
   const eraseAll = async () => {
+    bumpReminderEpoch(); // a reschedule in flight must not write its picks back
     await store.clear();
     await storage.removeItem(SETTINGS_KEY);
+    await storage.removeItem(ANNOUNCED_KEY);
+    setAnnounced({});
     settingsRef.current = DEFAULT_SETTINGS;
     setSettings(DEFAULT_SETTINGS);
     setEvents([]);
@@ -128,6 +149,8 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
     events,
     now,
     lunch,
+    announced,
+    saveAnnounced,
     updateSettings,
     append,
     confirmMeal,

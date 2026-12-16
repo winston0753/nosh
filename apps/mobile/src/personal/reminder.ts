@@ -1,11 +1,28 @@
 /**
- * The weekday lunch reminder: a local notification scheduled on the phone
- * (expo-notifications), with no push server.  The schedule itself is a pure
- * helper so it can be tested without the native module.
+ * The weekday lunch reminder: local notifications scheduled on the phone
+ * (expo-notifications), with no push server.  Planning is pure so it can be
+ * tested without the native module.
  *
- * The notification does not name a dish: the pick is made when the app opens,
- * and D035 allows a dish-naming notification only with a meal area.
+ * Each reminder teases that lunch's pick by its home country and then names
+ * it ("Feeling Thai today?" / "Larb at New Thai Elephant, open till 3 PM.
+ * Your ticket is waiting."), with no action buttons; tapping it opens Today.
+ * This is the owner's decision for personal mode (2026-12-16, recorded in
+ * DECISIONS.md); it does not change D035 for the server-backed pilot.
+ *
+ * Weekly repeats cannot carry per-day text, so the plan is one-off date
+ * triggers for the next few weekday lunch windows, each ranked with the same
+ * inputs Today would use.  IDs are per window (`nosh-lunch-YYYY-MM-DD`), so a
+ * reschedule replaces rather than duplicates.  A window that already has Go
+ * or Not today gets no reminder.  The pick each reminder names is kept
+ * ("announced") so Today shows that same dish first.
  */
+
+import { countryAdjective } from './countries';
+import { formatMinutes } from './data';
+import { sessionFor, tasteInputs, type NoshEvent } from './events';
+import { currentLunchWindow, localDate } from './mealWindow';
+import { candidateKey, rankLunch, type Candidate } from './rank';
+import type { PilotData } from './types';
 
 export interface ReminderSettings {
   enabled: boolean;
@@ -15,18 +32,8 @@ export interface ReminderSettings {
 
 export const DEFAULT_REMINDER: ReminderSettings = { enabled: false, hour: 11, minute: 45 };
 
-/** expo-notifications weekday numbers: 1 = Sunday … 7 = Saturday.  Monday–Friday: */
-export const WEEKDAYS = [2, 3, 4, 5, 6] as const;
-
 export const REMINDER_ID_PREFIX = 'nosh-lunch-';
 export const REMINDER_URL = '/personal';
-
-export interface WeeklyTrigger {
-  identifier: string;
-  weekday: number;
-  hour: number;
-  minute: number;
-}
 
 export function clampReminderTime(hour: number, minute: number): { hour: number; minute: number } {
   let total = Math.round(hour * 60 + minute);
@@ -39,21 +46,137 @@ export function shiftReminder(r: ReminderSettings, delta: number): ReminderSetti
   return { ...r, ...clampReminderTime(r.hour, r.minute + delta) };
 }
 
-/** The weekly triggers to schedule; empty when the reminder is off. */
-export function weekdayReminderTriggers(r: ReminderSettings): WeeklyTrigger[] {
-  if (!r.enabled) return [];
-  const { hour, minute } = clampReminderTime(r.hour, r.minute);
-  return WEEKDAYS.map((weekday) => ({
-    identifier: `${REMINDER_ID_PREFIX}${weekday}`,
-    weekday,
-    hour,
-    minute,
-  }));
-}
-
 export function formatReminderTime(r: Pick<ReminderSettings, 'hour' | 'minute'>): string {
   const h = r.hour % 12 || 12;
   return `${h}:${String(r.minute).padStart(2, '0')} ${r.hour < 12 ? 'AM' : 'PM'}`;
+}
+
+/** How many upcoming weekday lunches get a reminder. */
+export const REMINDER_COUNT = 5;
+
+/** Storage key for the picks the scheduled reminders named. */
+export const ANNOUNCED_KEY = 'nosh.personal.announced.v1';
+
+/** windowKey → candidateKey ("dishId@restaurant") of the pick a reminder named. */
+export type AnnouncedPicks = Record<string, string>;
+
+export function parseAnnounced(raw: string | null): AnnouncedPicks {
+  if (!raw) return {};
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    const out: AnnouncedPicks = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (typeof x === 'string') out[k] = x;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export interface PlannedReminder {
+  identifier: string;
+  windowKey: string;
+  /** When the notification fires (local time). */
+  at: Date;
+  title: string;
+  body: string;
+  /** candidateKey of the named pick, or null for the generic text. */
+  announced: string | null;
+}
+
+export interface ReminderPlanInput {
+  reminder: ReminderSettings;
+  now: Date;
+  /** Bundled data, or null when it is missing (generic text only). */
+  data: PilotData | null;
+  seeds: readonly number[];
+  events: readonly NoshEvent[];
+  count?: number;
+}
+
+export const GENERIC_REMINDER = {
+  title: 'Lunch is picked',
+  body: "Today's dish is ready in Nosh. Tap to see it.",
+} as const;
+
+/**
+ * Notification text for a pick: an inviting question from the dish's home
+ * country (D046), then the dish, where, and until when.  Nothing else is claimed.
+ */
+export function reminderContent(c: Candidate | null): { title: string; body: string } {
+  if (!c) return { ...GENERIC_REMINDER };
+  const adj = countryAdjective(c.dish.country);
+  return {
+    title: adj ? `Feeling ${adj} today?` : 'Hungry for something good?',
+    body: `${c.dish.name} at ${c.restaurant.name}, open till ${formatMinutes(c.openUntil)}. Your ticket is waiting.`,
+  };
+}
+
+/** Monday–Friday, as Date.getDay() numbers. */
+const FIRE_WEEKDAYS = new Set([1, 2, 3, 4, 5]);
+
+/**
+ * The reminders to schedule: the next `count` weekday reminder times still
+ * ahead (Monday to Friday), skipping windows already answered (Go or Not
+ * today).  Each is ranked with the inputs Today uses when opened at that
+ * moment: that day, the default lunch time then, taste from seeds and
+ * history, and the window's own passes.  Empty when the reminder is off.
+ */
+export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
+  const { reminder: r, now, data, seeds, events } = input;
+  const count = input.count ?? REMINDER_COUNT;
+  if (!r.enabled) return [];
+  const { hour, minute } = clampReminderTime(r.hour, r.minute);
+  const taste = tasteInputs(seeds, events);
+  const out: PlannedReminder[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < 14 && out.length < count; i += 1) {
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hour, minute, 0, 0);
+    if (at.getTime() <= now.getTime()) continue;
+    // Reminders fire Monday to Friday by the fire time's own day.  The pick is
+    // ranked for the window Today shows at that moment (from 3 PM on, that is
+    // the next day's lunch).
+    if (!FIRE_WEEKDAYS.has(at.getDay())) continue;
+    const lw = currentLunchWindow(at);
+    if (seen.has(lw.key)) continue;
+    seen.add(lw.key);
+    const session = sessionFor(events, lw.key);
+    if (session.state !== 'pick') continue;
+    const top = data
+      ? (rankLunch(data, {
+          day: lw.day,
+          minute: lw.defaultMinute,
+          liked: taste.liked,
+          tried: taste.tried,
+          skip: session.skip,
+          penalties: session.penalties,
+        }).candidates[0] ?? null)
+      : null;
+    out.push({
+      identifier: `${REMINDER_ID_PREFIX}${lw.date}`,
+      windowKey: lw.key,
+      at,
+      ...reminderContent(top),
+      announced: top ? candidateKey(top.dishId, top.restaurant.name) : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * The announced picks after a reschedule: the new plan wins for its windows;
+ * earlier entries are kept for windows whose reminder already fired (so Today
+ * still leads with the named dish), and dropped once their day has passed.
+ */
+export function mergeAnnounced(prev: AnnouncedPicks, plan: readonly PlannedReminder[], now: Date): AnnouncedPicks {
+  const today = localDate(now);
+  const out: AnnouncedPicks = {};
+  for (const [k, v] of Object.entries(prev)) if (k.split('#')[0] >= today) out[k] = v;
+  for (const p of plan) {
+    if (p.announced) out[p.windowKey] = p.announced;
+    else delete out[p.windowKey];
+  }
+  return out;
 }
 
 /** The parts of expo-notifications that scheduling uses (injected for tests). */
@@ -63,32 +186,28 @@ export interface NotificationsApi {
   scheduleNotificationAsync(request: {
     identifier: string;
     content: { title: string; body: string; data: Record<string, unknown> };
-    trigger: { type: 'weekly'; weekday: number; hour: number; minute: number };
+    trigger: { type: 'date'; date: Date };
   }): Promise<string>;
 }
 
 /**
- * Replace Nosh's scheduled reminders with the ones `r` asks for.  Safe to call
- * repeatedly: it cancels only Nosh's own identifiers and schedules fixed IDs.
+ * Replace Nosh's scheduled reminders with `plan`.  Safe to call repeatedly:
+ * it cancels only Nosh's own identifiers and schedules per-window IDs, so a
+ * window answered since the last plan simply loses its reminder.
  */
-export async function applyReminder(api: NotificationsApi, r: ReminderSettings): Promise<number> {
+export async function applyReminders(api: NotificationsApi, plan: readonly PlannedReminder[]): Promise<number> {
   const scheduled = await api.getAllScheduledNotificationsAsync();
   for (const n of scheduled) {
     if (n.identifier.startsWith(REMINDER_ID_PREFIX)) {
       await api.cancelScheduledNotificationAsync(n.identifier);
     }
   }
-  const triggers = weekdayReminderTriggers(r);
-  for (const t of triggers) {
+  for (const p of plan) {
     await api.scheduleNotificationAsync({
-      identifier: t.identifier,
-      content: {
-        title: 'Lunch is picked',
-        body: "Today's dish is ready in Nosh. Tap to see it.",
-        data: { url: REMINDER_URL },
-      },
-      trigger: { type: 'weekly', weekday: t.weekday, hour: t.hour, minute: t.minute },
+      identifier: p.identifier,
+      content: { title: p.title, body: p.body, data: { url: REMINDER_URL } },
+      trigger: { type: 'date', date: p.at },
     });
   }
-  return triggers.length;
+  return plan.length;
 }

@@ -1,4 +1,4 @@
-/** Personal-mode settings: tastes, the weekday reminder, and the data on this phone. */
+/** Personal-mode settings: tastes, the weekday reminder, the daily reveal, and the data on this phone. */
 
 import { router } from 'expo-router';
 import React, { useState } from 'react';
@@ -80,13 +80,35 @@ export default function PersonalSettingsScreen() {
           <Button label="−15 min" disabled={busy} style={styles.flex} onPress={() => saveReminder(shiftReminder(r, -15), false)} />
           <Button label="+15 min" disabled={busy} style={styles.flex} onPress={() => saveReminder(shiftReminder(r, 15), false)} />
         </View>
-        <Text style={styles.hint}>A notification from this phone, Monday to Friday, in the phone’s own time zone.</Text>
+        <Text style={styles.hint}>
+          A notification from this phone, Monday to Friday, in the phone’s own time zone. It names that lunch’s pick.
+        </Text>
+
+        <Text style={styles.h2}>Today</Text>
+        <View style={styles.switchRow}>
+          <Text style={styles.label}>Turn over the pick at lunch</Text>
+          <Switch
+            value={settings.revealPick}
+            disabled={busy}
+            onValueChange={(v) => {
+              updateSettings({ revealPick: v }).catch(() => Alert.alert('Could not save', 'Please try again.'));
+            }}
+            trackColor={{ true: C.red }}
+            accessibilityLabel="Turn over the pick at lunch"
+            testID="reveal-pick"
+          />
+        </View>
+        <Text style={styles.hint}>Each lunch’s pick starts face down until you turn it over.</Text>
 
         <Text style={styles.h2}>About this build</Text>
         <Text style={styles.body}>
           Personal build. {data.ok ? `${data.data.area} data from ${data.data.built}. ` : ''}Menus come from restaurants’
           own websites; dish matches are generated and not reviewed. Everything you do in Nosh stays on this phone; there
           is no account and no server.
+        </Text>
+        <Text style={styles.hint}>
+          Menus come from each restaurant’s own website; dish matches are generated and not yet reviewed, so check the
+          menu before you go. Everything you do here stays on this phone.
         </Text>
         <Button label="Erase Nosh data on this phone" onPress={erase} />
       </ScrollView>

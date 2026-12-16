@@ -57,3 +57,22 @@ export function countryColor(country: string): string {
   for (const ch of country.trim().toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return PALETTE[h % PALETTE.length];
 }
+
+const ADJECTIVE: Record<string, string> = {
+  australia: 'Australian', canada: 'Canadian', china: 'Chinese', france: 'French',
+  greece: 'Greek', 'hong kong': 'Hong Kong-style', india: 'Indian', italy: 'Italian',
+  japan: 'Japanese', korea: 'Korean', 'south korea': 'Korean', 'north korea': 'Korean',
+  laos: 'Lao', lebanon: 'Lebanese', mexico: 'Mexican', philippines: 'Filipino',
+  portugal: 'Portuguese', spain: 'Spanish', taiwan: 'Taiwanese', thailand: 'Thai',
+  turkey: 'Turkish', 'türkiye': 'Turkish', 'united kingdom': 'British', uk: 'British',
+  'united states': 'American', usa: 'American', vietnam: 'Vietnamese', 'viet nam': 'Vietnamese',
+  burma: 'Burmese', myanmar: 'Burmese', indonesia: 'Indonesian', malaysia: 'Malaysian',
+  peru: 'Peruvian', ethiopia: 'Ethiopian', germany: 'German', iran: 'Persian',
+  israel: 'Israeli', morocco: 'Moroccan', nepal: 'Nepali', pakistan: 'Pakistani',
+  singapore: 'Singaporean', 'sri lanka': 'Sri Lankan', brazil: 'Brazilian', cuba: 'Cuban',
+};
+
+/** "Thai" for Thailand, etc.; null when the country is not mapped. */
+export function countryAdjective(country: string): string | null {
+  return ADJECTIVE[country.trim().toLowerCase()] ?? null;
+}
