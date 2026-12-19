@@ -1,7 +1,7 @@
 # Nosh Implementation Handoff
 
-- **Last updated:** 2026-11-17
-- **Direction:** dish-first pivot (D032–D043, with later additions D044–D048). **None of it is implemented yet.**
+- **Last updated:** 2026-12-18
+- **Direction:** dish-first pivot (D032–D043, with later additions D044–D054). **The server product implements none of it yet.** The one exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only.
 
 This file tells the next person (or Claude session) what exists, what has been agreed but not built, and what is only history. It keeps those three apart on purpose:
 
@@ -31,14 +31,28 @@ Treat these root documents as authoritative:
 
 If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material under `docs/` is historical research and never overrides the root documents.
 
-## Where things stand (2026-11-17)
+## Where things stand (2026-12-18)
 
 **Confirm this against Git before acting on it.** Run `git status`, `git log --oneline -5`, and `gh pr list`. This text is a snapshot and goes stale.
 
 ### Where the last session left off
 
-- `main` is at `ec69a9e`. PRs #1–#7 are merged; PR #7 was the dish-first pivot documents.
-- A follow-up docs change (D044–D048 and the pilot-data note below) is going to `main` as a new PR from the same branch, `docs/dish-first-pivot`. It is docs and gathering skills only: no code, migrations, tests, or mobile files were changed.
+- `main` is at `972d873`. PRs #1–#20 are merged. Since PR #7 (the dish-first pivot documents):
+  - #8 (2026-11-17): decisions D044–D048 and the pilot-data note below.
+  - #9 (2026-12-03): the catalog rules and a 500-dish sample in `catalog/`.
+  - #10 (2026-12-05): `README.md` rewritten.
+  - #11, #12 and #17: Expo patch updates under D049.
+  - #13 (2026-12-06): two static web prototypes in `prototypes/`.
+  - #14 (2026-12-11): D050, "Dine in, or takeout/delivery?" after Go.
+  - #15 (2026-12-11): the owner-only personal mode (D051).
+  - #16 (2026-12-14): the real app icon.
+  - #18 (2026-12-16): 110 dish pictures for personal mode.
+  - #19 (2026-12-16): the lunch-ticket Today screen and a reminder that names the pick (D052).
+  - #20 (2026-12-17): the app is linked to its Expo (EAS) project.
+- **Apple and TestFlight.** The Apple Developer Program was approved on 2026-12-13, and the app exists in App Store Connect. The first personal-mode build was uploaded to TestFlight on 2026-12-16 with `npx eas-cli build -p ios --profile personal --auto-submit`, run from `apps/mobile`. This is the owner's personal build only; the product's tester build is still Milestone 6.
+- **Catalog.** The full catalog (5,495 dishes, rules v1.1, 2 December 2026) was generated outside the repository; D053 names it catalog 1.0. The repository holds a 500-dish sample, the rules and the run report in `catalog/`.
+- **Source experiment.** A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants. It found about 18 of 40 (45%): San Mateo 5 of 10, North Beach (San Francisco) 8 of 10, San Jose 5 of 10, SoHo (New York) 1 of 10. The results are in the git-ignored `data/pilot/` folder. No source is selected, and MealMe's rights to store its content are not resolved.
+- **New decisions on 2026-12-18:** D053 (the catalog's evaluation set, pass mark and version numbers) and D054 (how a menu line that names only a generic dish is mapped).
 - **Pilot data set (local only).** A crawl of restaurants' own sites exists on the owner's machine under `data/pilot/`. It is gitignored and **not in the repository**. The skills that gather it are committed in `.claude/skills/` (`gather-neighborhood` for one area, `gather-all` for every area still to do). Summary: 14 areas, 500 restaurants with menus, about 50,600 menu lines. About 120 restaurants need manual capture, and 9 areas are below their target of 40 restaurants; the owner has deferred both.
 - All of the pilot data is **generated, unreviewed** crawl data. It is relevant to Milestone 2 (the San Mateo hand-verified index, and the "crawling restaurants' own sites" arm of the source experiment), but it is **not** the hand-verified index and nothing has been published from it.
 - The owner has set aside D045 (text messages as a second channel). It stays proposed; do not build on it.
@@ -49,7 +63,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 
 ## Part A — What is implemented today
 
-The code on `main` is a working **local** prototype of the **old, restaurant-shaped** product. It was checkpointed as "Milestone 0.1 — Working Local Foundation". It runs on a developer's machine. It is **not** ready for TestFlight or outside testers, and it does not model dishes at all.
+The code on `main` is a working **local** prototype of the **old, restaurant-shaped** product. It was checkpointed as "Milestone 0.1 — Working Local Foundation". It runs on a developer's machine. The server product is **not** ready for outside testers, and its backend does not model dishes at all. The owner's personal build (below) is a separate, phone-only dish loop and is on TestFlight for the owner only.
 
 ### Old milestones, as they stand
 
@@ -80,9 +94,9 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Mobile app.** It anchors every session at a hard-coded San Francisco Mission point, never uses the saved Home/Work spots, and on Go opens Apple Maps with a name-and-address search. In the confirmation screen, "No, I didn't go" and "Remind me later" send nothing to the server.
 
-**Notifications.** Two tables only. No worker, no device routes. `expo-notifications` is installed but unused.
+**Notifications.** Two tables only. No worker, no device routes. `expo-notifications` is used only by personal mode, for its local reminder.
 
-**Personal mode (D051, added 2026-12-11).** An owner-only build (`EXPO_PUBLIC_NOSH_MODE=personal`) runs a dish-first loop entirely on the phone from bundled, git-ignored San Mateo data, with no sign-in or server. It uses `expo-notifications` for a local weekday reminder. It does not implement any milestone below; the server-backed pilot plan is unchanged.
+**Personal mode (D051, added 2026-12-11).** An owner-only build (`EXPO_PUBLIC_NOSH_MODE=personal`) runs a dish-first loop entirely on the phone from bundled, git-ignored San Mateo data, with no sign-in or server. It uses `expo-notifications` for a local weekday reminder. D052 (2026-12-16) made the Today screen a one-screen lunch ticket and made the reminder name the pick. It has 110 dish pictures and the real app icon, and was uploaded to TestFlight on 2026-12-16. It does not implement any milestone below; the server-backed pilot plan is unchanged.
 
 **Deletion.** `DELETE /v1/me/product-data` removes the user's product data but not their Supabase sign-in identity.
 
@@ -94,7 +108,7 @@ The full route and table detail lives in `ARCHITECTURE.md`. Do not recreate any 
 
 ## Part B — Accepted but not implemented
 
-The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D048. Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **None of it exists in code.** Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
+The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D054 (except D049, D051 and D052, which are about the mobile versions and the personal build). Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **None of it exists in the server product's code** (D050 is built only in personal mode). Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
 
 Where a milestone touches something still undecided, it names the open question by its number in the `DECISIONS.md` Open questions list. Do not build on an assumed answer.
 
@@ -104,7 +118,7 @@ The milestones are an ordered queue. Work goes in this order; Milestone 1 is nex
 
 | # | Milestone | Status |
 |---|---|---|
-| 1 | Catalog schema, identity rules, seed, evaluation set | Not started — next |
+| 1 | Catalog schema, identity rules, seed, evaluation set | Not started in the repository — next. The catalog data (5,495 dishes, catalog 1.0) exists outside the repository, with a 500-dish sample in `catalog/`; the evaluation set is decided (D053); the schema and seed are not started |
 | 2 | Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel | Not started |
 | 3 | Dish onboarding and profile | Not started |
 | 4 | Dish ranking with an additive proposals migration | Not started |
@@ -128,7 +142,7 @@ Also queued, after Milestone 1 lays down the catalog: **design the agent catalog
 - IDs are permanent. A merge leaves a redirect from the old ID. A split never moves a user's past experiences.
 - Every catalog fact is marked generated, reviewed, or source-backed, and the catalog is versioned.
 - A first seed of the catalog is loaded. (The long-term target is about 10,000 dishes, built as an intentional workstream with the founder hands-on.)
-- An evaluation set exists for offline LLM catalog generation. Its contents and pass mark, and version numbering, are open (question 17); settle them before or during this milestone.
+- An evaluation set exists for offline LLM catalog generation. Its contents, pass mark and version numbering are decided by D053: the existing answer key updated to rules v1.1, a two-level pass mark per batch, and "edition.release" numbers (the 2 December catalog is 1.0). The menu-mapping evaluation set is still open (question 17).
 - Generated facts stay marked generated until the owner reviews them by hand (D047). Contested-origin home countries are settled by the owner in that review (D046).
 
 #### 2 — Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel
@@ -142,9 +156,9 @@ Also queued, after Milestone 1 lays down the catalog: **design the agent catalog
 - A branch registry (the existing `places` and `place_sources` tables, reused) plus new menu-item and offering tables, keeping the three data classes apart: shared catalog, provider content, personal data. Which class an offering belongs to, and what happens to it when its source is purged, is open (question 25).
 - Every piece of provider content carries its source, retrieval date, and expiry, and all content from one source can be purged on its own.
 - A hand-verified index of published offerings for downtown San Mateo.
-- In parallel, the source-comparison experiment: about 40 restaurants (10 each in San Mateo, San Francisco, San Jose, and New York City) run through each vendor trial and through crawling restaurants' own sites. Pass/fail thresholds are written down **before** any results are looked at (question 3).
+- In parallel, the source-comparison experiment: about 40 restaurants (10 each in San Mateo, San Francisco, San Jose, and New York City) run through each vendor trial and through crawling restaurants' own sites. Pass/fail thresholds are written down **before** any results are looked at (question 3). A first vendor trial (MealMe, 2026-12-13, outside the repository) has already run: it found about 18 of the 40 restaurants. No pass/fail thresholds are recorded in the repository.
 - Datafiniti, MealMe, and RelevantData are candidates only. No source is selected, and no vendor's rights, prices, or coverage are assumed.
-- Menu mapping needs a rule for a menu line that names only a generic dish ("fried rice") when several qualified dishes exist. Nothing is guessed (D040); the rule is open (question 1) and must be decided before mapping.
+- A menu line that names only a generic dish ("fried rice") is mapped by D054's rule: the item's own name and description first; then the restaurant's cuisine, only if exactly one qualified dish fits (marked inferred); otherwise the owner decides once for that restaurant. Nothing is guessed (D040).
 - The local pilot crawl under `data/pilot/` (see "Where the last session left off") is input for this milestone, not its output: it is generated and unreviewed.
 
 #### 3 — Dish onboarding and profile
@@ -208,7 +222,7 @@ Also queued, after Milestone 1 lays down the catalog: **design the agent catalog
 - For the pilot the nudge goes out about 15 minutes before the scheduled eating time. This is a hypothesis to test, so the timing must be easy to change (D044). What "scheduled eating time" means is open (question 26).
 - A notification worker in the same backend codebase sends deduplicated, schedule-aware notifications. It names a dish only when a meal area exists; otherwise it sends a generic nudge.
 - The first EAS/TestFlight build, with the bundle identifier `com.winstontang.nosh` (D029), and the Fly.io deployment (D030). Push needs a real build and the worker needs a running server (D048).
-- Real app icons, made by the owner, are in place before that first TestFlight build (D048).
+- Real app icons, made by the owner, are in place before that first TestFlight build (D048). Done: the real icon landed in PR #16 (2026-12-14). The owner's personal build has been on TestFlight since 2026-12-16; it does not count as this milestone's build.
 - Open: cell size, how the area is confirmed or changed, how long it is kept, and whether Home/Work spots remain (question 11); send time, what a dish-naming notification may show, and whether it has actions (question 12).
 
 #### 7 — Minimal journal and avatar
@@ -269,7 +283,7 @@ Kept so readers understand the code. **Do not build from this part.**
 4. Google Places provider plus a fixture provider, and `policy_v1` with a price-ceiling filter — **superseded before implementation**: Google Places end to end (D021) and the store-only-IDs supply model (D022) by D034; `policy_v1` (D024) by D032. The step's prerequisite, how a visit gets a cuisine label, was answered by D031, itself superseded before implementation by D032/D034 (cuisine now comes from the catalog, D040).
 5. Current-location flow, Home/Work setup, Google map, Google Maps handoff — **superseded**: the location basis is the meal area (D035); the map and handoff choice is open (question 5).
 6. Persist session/proposal IDs and queue idempotent writes — **not done; replaced by D048**: no general queue; Milestone 5 stores and retries an unsent after-meal confirmation.
-7. EAS development/TestFlight build, real bundle identifier, real icons — **not done; placed by D048** in Milestone 6, with the Fly.io deployment. Bundle identifier `com.winstontang.nosh` is decided (D029); the owner makes the icons.
+7. EAS development/TestFlight build, real bundle identifier, real icons — **not done; placed by D048** in Milestone 6, with the Fly.io deployment. Bundle identifier `com.winstontang.nosh` is applied in `app.json` (D029, via D051); the real icon is done (PR #16), and the owner's personal build is on TestFlight (2026-12-16).
 
 Location-free notifications (D023) are superseded by D035. The ~$50/month budget (D028) is superseded by D043, which leaves the figure open.
 
@@ -291,7 +305,7 @@ These match `DECISIONS.md`. They apply to all new work.
 - **One commit per request** (D038). Confirmation and its rewards are saved together; corrections are appended.
 - **Stack limits:** FastAPI modular monolith (D004); PostgreSQL with PostGIS, no pgvector (D013); no microservices, graph database, vector service, or event platform (D041). Expo React Native with strict TypeScript; Expo SDK 58 (D019) — no version change without a recorded decision.
 - **Future extension points only:** Nosh Meals and social features. No tables, services, or infrastructure for them now.
-- **Out of scope:** delivery, ordering, background location, calendar access, RAG, agents, and public-launch work.
+- **Out of scope:** ordering inside Nosh (a link handoff to a delivery app after Go is allowed, D050), background location, calendar access, RAG, agents, and public-launch work.
 - **Mobile writes are idempotent** (a retried request has the same effect as one request).
 - **Never log** precise coordinates, access tokens, or email addresses.
 - **Never invent** provider licensing rights, prices, or coverage (D042, D043), or restaurant attributes no source provides.
@@ -303,11 +317,12 @@ These match `DECISIONS.md`. They apply to all new work.
 
 Settled on 2026-11-17: one home country per dish and no variant level (questions 1, 22, and the first part of 24; D046); who reviews generated facts (the reviewer part of question 17; D047); and where the earlier tester-readiness work goes (question 19; D048).
 
+Settled on 2026-12-18: Milestone 1's evaluation set, pass mark and catalog version numbering (the catalog-generation part of question 17; D053); and how generic menu lines are mapped (the rest of question 1; D054).
+
 Still to settle, before or during the milestone that needs it:
 
-- **Milestone 1's evaluation set and pass mark** (the rest of question 17): what the catalog-generation evaluation set contains and what score it must reach. Catalog version numbering is part of the same question.
-- **Generic menu lines** (the rest of question 1): how a menu line that names only a generic dish ("fried rice") is mapped when several qualified dishes exist. Needed by Milestone 2's menu mapping.
-- **Source-experiment thresholds** (question 3, D042). The pass/fail thresholds must be written down before any experiment results are looked at, so before Milestone 2's experiment. The local pilot crawl already exists, so the thresholds should be written down before anyone analyses that data as experiment evidence.
+- **The rest of question 17:** the evaluation set and pass mark for menu mapping (Milestone 2), and the design of the agent review workflow (D047).
+- **Source-experiment thresholds** (question 3, D042). The pass/fail thresholds must be written down before any experiment results are looked at, so before Milestone 2's experiment. The local pilot crawl already exists, and a first MealMe trial already ran on 2026-12-13, but no thresholds are recorded in the repository. Write them down before anyone treats either as experiment evidence.
 
 The other open questions (map and handoff, policy weights, quality signal, price ceiling, response meanings, constraints, meal area, notifications, "I ate something else", active user, legacy screens, avatar and journal, sign-in identity deletion, budget, text messages, and questions 20–30 apart from those above) can be settled when the milestone that needs them comes up. Each milestone above names the ones it touches.
 
@@ -315,18 +330,19 @@ The other open questions (map and handoff, policy weights, quality signal, price
 
 ## Practical reference
 
-### Outside accounts and keys (as recorded on 2026-10-26)
+### Outside accounts and keys (as recorded on 2026-10-26, Apple, Expo and icon rows updated 2026-12-18)
 
-Not re-checked since 2026-10-26. Never print key values.
+Other rows not re-checked since 2026-10-26. Never print key values.
 
-| Item | Status on 2026-10-26 |
+| Item | Status |
 |---|---|
 | Supabase project `arrjixzbzumvxytlimpf` | Free plan. Email sign-in works end to end on a real iPhone. Custom SMTP is the owner's Gmail (app password). The Magic Link and Confirm signup templates send `{{ .Token }}` codes. Upgrade to Pro and move to a domain sender before outside testers |
 | Google Cloud | Places API (New) and Maps SDK for iOS are enabled. Server key restricted to Places API (New); verified with one Nearby Search (IDs only) and refused by Geocoding. iOS key restricted to `com.winstontang.nosh` and Maps SDK for iOS. A $50 budget alert is set; the spend cap cannot cover Maps, so daily quotas (about 50 Nearby Search and 150 Place Details per day) are the hard stop. **These keys were set up for the superseded D021 plan. Whether they are used at all under the pivot (for example for place IDs or live status) is an open question (questions 4 and 5)** |
-| Expo | `npx expo whoami` returns `winston0753` |
-| Apple Developer Program | Not started; approval takes 1–2 days. Needed for the EAS/TestFlight build |
+| Expo | `npx expo whoami` returns `winston0753`. The app is linked to its EAS project (PR #20, 2026-12-17) |
+| Apple Developer Program | Approved 2026-12-13. The app exists in App Store Connect; the personal build was uploaded to TestFlight on 2026-12-16 |
 | Fly.io | `flyctl` and `eas-cli` are installed; no Fly account yet (D030). Needed for deployment |
-| Domain, privacy policy, app icon | Postponed until before outside testers |
+| Domain, privacy policy | Postponed until before outside testers |
+| App icon | Done: the real icon landed in PR #16 (2026-12-14) |
 
 ### Git-ignored local configuration
 

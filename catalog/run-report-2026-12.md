@@ -1,4 +1,8 @@
-# Catalog run report: 208 to 2,295 dishes (1 December 2026)
+# Catalog runs 1–4: 208 to 5,495 dishes (1–2 December 2026)
+
+The catalog these four runs produced is catalog 1.0, built under rules v1.1 (D053).
+
+# Run 1: 208 to 2,295 dishes (1 December 2026)
 
 ## Result
 2,295 dishes across 135 countries and places, 957 ingredient names, 103 parent links. Every record passes the frozen vocabulary; every parent resolves; no duplicate names.
@@ -134,7 +138,7 @@ Applied to the earlier 4,495 dishes by code or a targeted pass: 139 moved to bre
 Format 99%, temperature 97%, main starch 93%, main protein 92%, role 91%, typically contains 91%, heaviness 89%, cooking method 87%, spice level 85%, meal fit 80%, texture 78%, US familiarity 69%, flavour notes 58%. Batch scores on the loose measure: 92% to 97%, 94.7% overall; 9 of 15 batches at 95% or above.
 
 ## What run 4 showed
-- The answer key is now out of date. It follows rules v1, so it disagrees with v1.1 records where the rules changed on purpose: role (momo and doubles as mains), pastes and named sauces counted as defining ingredients (kroeung, laksa paste, bechamel). The dip to 94.7% is mostly this.
+- The answer key is now out of date. It follows rules v1, so it disagrees with v1.1 records where the rules changed on purpose: role (momo and doubles as mains), pastes and named sauces counted as defining ingredients (kroeung, laksa paste, bechamel). The dip to 94.7% is mostly this. (Since then, D053 (2026-12-18) updates the key to rules v1.1 and makes it the standard for later runs.)
 - The first wording of the bread rule sent corn tortilla dishes to bread; caught on a hidden dish (tacos al pastor), corrected in the rule and in 5 records.
 - The confidence mark separates familiar from unfamiliar dishes: 118 of 120 hidden well-known dishes were marked high, against 64% of the new ones.
 - Web search at the judge stage still returns only titles or links, so judgments on medium-confidence dishes rest on model knowledge.

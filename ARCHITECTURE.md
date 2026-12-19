@@ -2,9 +2,9 @@
 
 - **Status:** Phase-one baseline, being reconciled with the dish-first pivot
 - **Version:** 0.2
-- **Last updated:** 2026-11-17
+- **Last updated:** 2026-12-18
 
-> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D048). **Everything this document labels "Planned" does not exist yet.** No part of D032–D048 is implemented. The code on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
+> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D054). **Everything this document labels "Planned" does not exist yet.** The server product implements no part of D032–D054. The one exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
 >
 > This document keeps three things apart:
 >
@@ -104,10 +104,10 @@ These are implemented unless marked.
 - Expo Router
 - TanStack Query
 - Supabase JS client for email one-time-code sign-in; session stored with `expo-secure-store`
-- `expo-notifications` is a dependency, but nothing imports it yet
+- `expo-notifications` is imported only by personal mode (D051), for its local lunch reminder. The restaurant-shaped app does not use it
 - Typed API client, hand-written in `apps/mobile/src/api/`. Generating it from OpenAPI is planned, not implemented.
 - Planned: `expo-location` in the foreground only, to revalidate the meal area when the app opens (D017, D035). The app requests no location today.
-- Planned: EAS development builds and TestFlight (D029 bundle identifier `com.winstontang.nosh`)
+- EAS: `apps/mobile/eas.json` exists, with `development` and `personal` profiles. The owner's personal build (bundle identifier `com.winstontang.nosh`, D029) has been on TestFlight since 2026-12-16. The product's TestFlight build is still planned (Milestone 6, D048)
 
 ### API
 
@@ -140,6 +140,9 @@ Implemented today:
 nosh/
 ├── apps/
 │   └── mobile/              # Expo app (app/ routes, src/ code and tests)
+│       ├── app/personal/    # personal-mode screens (D051)
+│       ├── src/personal/    # personal-mode logic: ranking, reminder, on-device history
+│       └── eas.json         # EAS build profiles (development, personal)
 ├── services/
 │   └── api/
 │       ├── app/
@@ -157,6 +160,10 @@ nosh/
 │       ├── tests/
 │       └── jobs/                # same uv project and `app` package as the API
 │           └── ingest_places/
+├── catalog/                 # catalog rules, run report, 500-dish sample (data only)
+├── prototypes/              # static web prototypes: lunch pick, catalog explorer
+├── .claude/skills/          # restaurant, menu and hours gathering skills
+├── .easignore               # what EAS cloud builds leave out (D051)
 ├── db/
 │   └── init.sql             # local database initialisation
 ├── spike/                   # cuisine-policy simulator
@@ -185,6 +192,7 @@ Implemented today:
 - Go opens Apple Maps with a name-and-address search
 - Visit confirmation and rating, history, progress, and product-data deletion
 - Every session is anchored at a hard-coded San Francisco Mission point (`PLACEHOLDER_LOCATION`); saved Home/Work spots are never used
+- **Personal mode (D051, D052; owner's phone only).** With `EXPO_PUBLIC_NOSH_MODE=personal` the app skips sign-in and the server. It ranks dishes on the phone from bundled, git-ignored San Mateo data (`src/personal/rank.ts`, a pure function with no model call), shows the pick as a one-screen lunch ticket, records Go / Another / Not today and the "Dine in, takeout or delivery?" handoff (D050), asks the after-meal confirmation, keeps history on the device, and schedules a local weekday reminder that names the pick. Its departures from the product rules apply only to this build. It is not the planned dish product described below
 
 Planned (not implemented):
 
@@ -438,7 +446,7 @@ Nothing writes to `device_tokens` or `notification_deliveries` today.
 
 #### Published offerings
 
-- **`dish_offering`** — the published link "this branch serves this dish", created only after mapping and review (D034). Meal-time ranking reads only published offerings. Anything specific to how one restaurant prepares a dish lives here, not in the catalog (D040). A menu item is never guessed into a more specific dish; how a menu line that names only a generic dish ("fried rice") is mapped when several qualified dishes exist is open question 1.
+- **`dish_offering`** — the published link "this branch serves this dish", created only after mapping and review (D034). Meal-time ranking reads only published offerings. Anything specific to how one restaurant prepares a dish lives here, not in the catalog (D040). A menu item is never guessed into a more specific dish. A menu line that names only a generic dish ("fried rice") is mapped by D054: its own name and description first, then the restaurant's cuisine only when exactly one qualified dish fits (marked inferred), otherwise the owner decides once for that restaurant.
 
 #### Personal data
 
@@ -458,7 +466,7 @@ These structures are needed but not decided. No table is added for them here.
 - **Where the meal area is stored (D035).** It is a coarse cell, never a point. Cell size, confirmation, and retention are open question 11.
 - **How system supersession of a proposal is recorded (D037)** — it must be distinct from user responses and carry a reason (open question 24).
 - **How appended correction events for dish experiences are stored (D038)** — on `dish_experience` itself or in a separate event structure (open question 24).
-- **How catalog merge redirects and catalog versions are stored (D040).** Version numbering is open question 17.
+- **How catalog merge redirects and catalog versions are stored (D040).** Version numbering is decided by D053 ("edition.release"; the 2 December 2026 catalog is 1.0); how versions are stored is not designed.
 - **Source registry and per-source purge (D034)** — how sources, retrieval dates, and expiry are recorded so a purge can find everything from one source.
 
 ## 8. Planned data flows
@@ -652,7 +660,7 @@ Two tables only (`device_tokens`, `notification_deliveries`). There is no worker
 
 ## 16. LLM boundary (D041, not implemented)
 
-- LLMs may be used **offline only**: for catalog generation and for mapping menu items to the catalog. Each use has its own evaluation set (pass marks are open question 17).
+- LLMs may be used **offline only**: for catalog generation and for mapping menu items to the catalog. Each use has its own evaluation set. For catalog generation the set and pass mark are decided (D053); for menu mapping they are open question 17.
 - LLM output enters the product only as stored facts marked generated, reviewed, or source-backed (D040), and through reviewed offerings (D034).
 - Meal-time ranking stays deterministic and makes no LLM call.
 - No microservices, graph database, vector service, or event platform. pgvector stays absent (D013).
@@ -715,7 +723,7 @@ Planned additions: notification deduplication; single-commit confirmation with i
 
 ### Production/TestFlight (planned)
 
-D048 places the first EAS/TestFlight build and the Fly.io deployment in Milestone 6 (notification worker and meal area), because push needs a real build and the worker needs a running server. The owner creates real app icons before that first build.
+D048 places the first EAS/TestFlight build and the Fly.io deployment in Milestone 6 (notification worker and meal area), because push needs a real build and the worker needs a running server. The real app icon is done (PR #16). A separate owner-only personal build (D051) already exists and has been on TestFlight since 2026-12-16; it does not count as the Milestone 6 build.
 
 - separate Supabase project with PostGIS
 - API on Fly.io, connecting through Supabase's direct or session connection (not the transaction pooler); `alembic upgrade head` as a release step (D030)
@@ -771,13 +779,13 @@ Still open: which map the dish card shows and which maps app Go opens (open ques
 
 ## 23. Open questions
 
-These are not decided. The canonical list is "Open questions" in DECISIONS.md; the numbers below refer to it. Questions 19 and 22 are answered (D048, D046) and no longer listed here.
+These are not decided. The canonical list is "Open questions" in DECISIONS.md; the numbers below refer to it. Questions 1, 19 and 22 are answered (D046 and D054, D048, D046) and no longer listed here.
 
 - Live place status/hours provider and its terms (4); map and handoff (5).
 - Sources and their rights (3); budget (2).
 - Policy weights, restaurant quality signal, price ceiling, and response meanings for dishes (6–9).
 - Explicit constraints (10); meal area cell size, confirmation, retention, and Home/Work spots (11); notifications (12); "I ate something else" (13).
-- Generic menu lines: how a menu line that names only a generic dish ("fried rice") is mapped when several qualified dishes exist (remainder of 1; the one-home-country rule itself is answered by D046). Avatar and journal content (16). Catalog evaluation sets and pass marks, version numbering, and the design of the later agent review workflow (remainder of 17; who reviews is answered by D047).
+- Avatar and journal content (16). The menu-mapping evaluation set and pass mark, and the design of the later agent review workflow (remainder of 17; who reviews is answered by D047, and catalog generation's evaluation set, pass mark and version numbering by D053).
 - Legacy screens and retiring the visit and place-state write endpoints (15).
 - Sign-in identity deletion mechanism (18).
 - What "active user" means for the North Star (14); initial dish preferences (20); repetition (21); what happens when nothing is eligible (23).

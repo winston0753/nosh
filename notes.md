@@ -1,5 +1,21 @@
 # Project Notes
 
+## 2026-12-18 — Docs brought up to date; catalog decisions D053 and D054
+
+Branch `docs/sync-2026-12-18`, from `main` at `972d873`. **Docs only: no code changed.** Files: `CLAUDE.md` and `AGENTS.md` (kept identical), `DECISIONS.md`, `IMPLEMENTATION_HANDOFF.md`, `README.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `RECOMMENDATIONS.md`, `catalog/README.md`, `catalog/rules-v1.md`, `catalog/run-report-2026-12.md`, `prototypes/README.md` and notes.md. Files under `docs/` are untouched.
+
+- **D053 (owner):** generated dishes are measured against the existing answer key (the 208 seed dishes, updated to rules v1.1), 8 to 10 key dishes hidden per batch. Must-be-right facts need 90% exact match, judgement fields 95% within one step, automatic checks 100%; a failing batch is redone. Catalog versions are "edition.release"; the 5,495-dish catalog of 2 December 2026 (rules v1.1) is catalog 1.0. Answers the catalog-generation part of open question 17.
+- **D054 (owner):** a menu line that names only a generic dish is mapped from its own name and description first, then from the restaurant's cuisine only when exactly one dish fits, otherwise the owner decides once per restaurant. Answers the rest of open question 1.
+- Still open in question 17: the menu-mapping evaluation set and pass mark, and the design of the agent review workflow (D047).
+- Status lines brought up to date: D050 is built only in personal mode; D051's build is on TestFlight; the real icon landed before the first upload; D052 merged as PR #19; D042 notes the first vendor trial.
+- Every root document now says the server product implements none of D032–D054, with the owner-only personal mode (D051, D052) as the one phone-only exception, and that Milestone 6 is still the product's tester build.
+- Facts not recorded in the docs until now:
+  - PR #9 (2026-12-03): catalog rules and the 500-dish sample in `catalog/`. PR #10 (2026-12-05): `README.md` rewritten. PR #13 (2026-12-06): web prototypes in `prototypes/`.
+  - Apple Developer Program approved on 2026-12-13; the app exists in App Store Connect.
+  - A first MealMe vendor trial ran on 2026-12-13, outside the repository, on the 40 restaurants: about 18 of 40 found (45%; San Mateo 5/10, North Beach SF 8/10, San Jose 5/10, SoHo NYC 1/10). Results are in the git-ignored `data/pilot/`. No source is selected; MealMe's storage rights are not resolved.
+  - The first personal-mode build was uploaded to TestFlight on 2026-12-16 with `npx eas-cli build -p ios --profile personal --auto-submit`, run from `apps/mobile`.
+  - PR #20 (2026-12-17) linked the app to its EAS project.
+
 ## 2026-12-16 — Personal mode: lunch ticket Today screen and a reminder that names the pick (D052)
 
 Branch `claude/project-thread-a48b8q`, from `main` at `dd1d23c`. Uncommitted. **Only `apps/mobile` personal mode, DECISIONS.md (D052, D051 status line) and notes.md changed.** New dependency: `@expo-google-fonts/young-serif` (dish names).

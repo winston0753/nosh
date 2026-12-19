@@ -15,7 +15,7 @@ This repository holds the parts that are built today:
 | **Cuisine-policy simulation** | Tests which strategy for picking a cuisine gets people to try the most new places | [`spike/`](spike/) |
 | **Gathering workflow** | Claude Code skills that select a neighbourhood's restaurants and capture their menus and opening hours. The neighbourhood list, its check script and the gathered data are kept outside this repository | [`.claude/skills/`](.claude/skills/) |
 
-The app runs end to end on a local machine. It is not deployed and not yet on TestFlight.
+The app runs end to end on a local machine. It is not deployed. Only the owner's personal build (see below) is on TestFlight, uploaded on 2026-12-16.
 
 ---
 
@@ -53,7 +53,7 @@ Nosh is moving from suggesting a restaurant to suggesting one specific dish ther
 
 Each batch is scored against hidden answer-key dishes. The answer key was itself drafted by agents, so the scores measure consistency, not accuracy. The [run report](catalog/run-report-2026-12.md) gives the agreement for every field and lists the open problems.
 
-The full catalog (5,495 dishes from 164 countries and places) and the pipeline that made it are kept outside this repository. This repository has the rules, the run report and a [500-dish sample](catalog/catalog-sample.json). Every record is generated and not yet reviewed by a person, and no application code reads the catalog yet.
+The full catalog (5,495 dishes from 164 countries and places) and the pipeline that made it are kept outside this repository. This repository has the rules, the run report and a [500-dish sample](catalog/catalog-sample.json). Every record is generated and not yet reviewed by a person, and no application code reads the catalog yet. (The personal build bundles the lunch-pick data file, which was built from the full catalog; it does not read the files in `catalog/`.) The full catalog is catalog 1.0, built under rules v1.1; how later versions are numbered and measured is in D053.
 
 ## Tech stack
 
@@ -132,18 +132,16 @@ The San Mateo data is private, so it is not in this repository. You copy it into
 
    If the app says "No dish data in this build", the data file is missing: do step 1, then restart with `-c`.
 
-3. Put it on your phone for real with TestFlight, once your Apple Developer account is approved. EAS builds the app in the cloud; you don't need Xcode. `eas.json` already exists, so you don't need `eas build:configure`.
+3. Put it on your phone for real with TestFlight. The Apple Developer account was approved on 2026-12-13. EAS builds the app in the cloud; you don't need Xcode. `eas.json` already exists, and the app is already linked to its EAS project and its App Store Connect record, so you don't need `eas build:configure`.
 
    ```bash
-   npm install -g eas-cli
-   eas login                                   # your Expo account
-   eas build -p ios --profile personal         # asks for your Apple ID the first time and creates the certificates
-   eas submit -p ios --profile personal --latest   # uploads that build to App Store Connect
+   npx eas-cli login                                                # your Expo account, once
+   npx eas-cli build -p ios --profile personal --auto-submit         # builds, then uploads to App Store Connect
    ```
 
-   The first `eas build` offers to create the app's EAS project and the App Store Connect app record (bundle ID `com.winstontang.nosh`); say yes. After `eas submit`, Apple processes the build for a few minutes to an hour; then open TestFlight on your iPhone and install Nosh. Each new `eas build` gets the next build number automatically.
+   Run it from `apps/mobile`. It builds the app and uploads it to App Store Connect (bundle ID `com.winstontang.nosh`) in one step. Apple then processes the build for a few minutes to an hour; open TestFlight on your iPhone and install Nosh. Each new build gets the next build number automatically. The first build was uploaded this way on 2026-12-16.
 
-What it does: a weekday lunch reminder (turn it on during setup or in Settings; 11:45 by default), Go / Another / Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?", and a journal of dishes and the restaurants you've been to. Erase everything from Settings. Deleting the app deletes its data.
+What it does: Today is a lunch ticket that fits one screen: the dish picture, its name, the restaurant, its closing time, the listed price and the dish's home country (D052). Swipe the ticket left (or tap Another) for the next pick, up to three per lunch. Pull down or tap the ticket's stub to Go; you have five seconds to undo. An optional setting shows the ticket face down until you turn it over. The weekday lunch reminder (turn it on during setup or in Settings; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens that ticket. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?", and a journal of dishes and the restaurants you've been to. Erase everything from Settings. Deleting the app deletes its data.
 
 ### Cuisine-policy simulation
 
@@ -228,7 +226,8 @@ services/api/
   tests/              Unit and integration tests
 apps/mobile/
   app/                Screens: sign-in, suggestion, schedule, history, progress, settings, confirmation
-  src/                API client, auth, hooks and components
+  app/personal/       Personal-mode screens (D051): onboarding, today's ticket, confirmation, journal, settings
+  src/                API client, auth, hooks and components; src/personal/ holds personal mode's logic
 catalog/              Dish catalog rules, run report and 500-dish sample
 prototypes/           Dish-first web prototypes: lunch pick and catalog explorer
 spike/                Cuisine-policy simulation
@@ -247,7 +246,7 @@ db/                   Docker database setup (PostGIS)
 - **Price ceiling not applied.** You can set one in the app, but ranking doesn't use it yet.
 - **No offline retry.** Failed writes are not queued for retry.
 - **Dishes only in the personal build.** The normal app still suggests restaurants. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
-- **Not shipped.** It runs locally. Hosting and a TestFlight build for testers are still to come; only the personal build is set up for TestFlight (`apps/mobile/eas.json`), and it has not been built yet.
+- **Not shipped.** It runs locally. Hosting and a TestFlight build for testers are still to come; only the owner's personal build is on TestFlight (`apps/mobile/eas.json`, profile `personal`), uploaded on 2026-12-16.
 
 ## Documentation
 
