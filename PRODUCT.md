@@ -2,7 +2,7 @@
 
 - **Status:** Requirements for the dish-first direction. **Almost nothing described here is built yet** (see §2)
 - **Version:** 0.2 (replaces 0.1, the restaurant-first baseline of 2026-10-20)
-- **Last updated:** 2026-11-17
+- **Last updated:** 2026-12-18
 - **Product name:** Nosh
 
 This document says what Nosh should do. It does not say what the code does today. The decisions it relies on are in `DECISIONS.md`, which is the source of truth; where this document and `DECISIONS.md` disagree, `DECISIONS.md` wins.
@@ -10,7 +10,7 @@ This document says what Nosh should do. It does not say what the code does today
 Three kinds of statement appear below, and each is labelled:
 
 - **Built** — the code does this today.
-- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D048, dated 2026-11-10 to 2026-11-17), but no code exists yet. None of D032–D048 is implemented.
+- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D054, dated 2026-11-10 to 2026-12-18), but no code exists yet in the server product. The one exception is the owner-only personal mode (D051, D052), which runs a dish loop on the owner's phone only.
 - **Superseded / historical** — part of the old restaurant-first direction (version 0.1), kept only so readers can see what changed.
 
 Anything not yet decided is listed in §17, "Open questions", which points to the list at the end of `DECISIONS.md`.
@@ -29,7 +29,7 @@ Nosh is not a search box or a list. It turns a recurring decision into one concr
 
 ## 2. What exists today
 
-The code on `main` is a **restaurant-shaped prototype** from the old direction. It does not know what a dish is. In plain terms, today:
+The server product on `main` is a **restaurant-shaped prototype** from the old direction. Its backend does not know what a dish is. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
 
 - **Sign-in and accounts.** Supabase email one-time-code sign-in works. Each user's data is kept separate. "Delete my data" removes the user's product data, but not their sign-in identity.
 - **Meal schedule.** A short survey sets the meal schedule (weekday lunch by default, dinner optional), a 1–4 price ceiling per meal, and optional Home and Work spots. The price ceiling is stored but not used anywhere.
@@ -39,7 +39,7 @@ The code on `main` is a **restaurant-shaped prototype** from the old direction. 
 - **Confirmation.** The user can confirm a restaurant visit with a positive or negative rating, and correct it later. A correction overwrites the old value; no history is kept. "No, I didn't go" and "Remind me later" are only on the phone; nothing is sent to the server.
 - **Progress.** A screen counts confirmed, positively rated new restaurants (the old North Star, D002).
 - **Notifications.** Not built. Two empty database tables exist; nothing sends anything.
-- **Not built at all:** the dish catalog, menus, restaurant branches, dish offerings, dish ranking, the meal area, rewards, the avatar, the journal, and any outside data provider.
+- **Not built at all in the product:** the dish catalog, menus, restaurant branches, dish offerings, dish ranking, the meal area, rewards, the avatar, the journal, and any outside data provider. (Personal mode has its own phone-only dish ranking and journal; see above.)
 
 The restaurant prototype is useful as a working base (accounts, schedule, sessions, idempotent writes), but every user-facing feature in §8 must be rebuilt around dishes. For the code's exact shape, see `ARCHITECTURE.md`; for how to check that it works, run the checks in `README.md`.
 
@@ -145,11 +145,11 @@ The dish catalog is Nosh's own shared list of dishes (D040, as amended by D046).
 - Each dish has exactly one home country for rewards: where the dish, as named, was created. For a fusion dish it is where the fusion was created (miso carbonara → Japan). Contested origins are settled by the owner during review (D046, D047).
 - A dish may carry several cuisine tags (miso carbonara: Japanese and Italian). Cuisine tags never unlock anything.
 - IDs are permanent. A merge leaves a redirect; a split never moves a user's past meals.
-- Every catalog fact is marked as generated, reviewed, or source-backed. The catalog is versioned.
+- Every catalog fact is marked as generated, reviewed, or source-backed. The catalog is versioned as "edition.release"; the 5,495-dish catalog of 2 December 2026 is catalog 1.0 (D053).
 - How one restaurant prepares a dish belongs to that restaurant's offering, not the catalog.
-- A menu item is never guessed into a more specific dish. How a menu line that names only a generic dish ("fried rice") is mapped when several qualified dishes exist is open (question 1).
+- A menu item is never guessed into a more specific dish. A menu line that names only a generic dish ("fried rice") is mapped from its own name and description first; then from the restaurant's cuisine, only when exactly one qualified dish fits (marked inferred); otherwise the owner decides once for that restaurant (D054). A choice of protein ("chicken fried rice") is the restaurant's version, recorded on the offering.
 - Generated facts stay marked generated until reviewed. For now the owner reviews by hand; a later workflow of offline review agents is planned but not designed (D047).
-- Target size about 10,000 dishes, built deliberately with the founder hands-on. LLMs may help offline, with an evaluation set (D041).
+- Target size about 10,000 dishes, built deliberately with the founder hands-on. LLMs may help offline, with an evaluation set (D041). For catalog generation that set is the existing answer key, updated to rules v1.1, with a pass mark per batch (D053).
 - Cuisine comes from the catalog.
 
 ### 9.4 Restaurant and menu acquisition; the published offering index
@@ -201,7 +201,7 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 
 - One suggestion session per user and meal window (D037).
 - **Go** records intent. Go is final for that window; there is no "change my pick".
-- **Dine in or takeout/delivery (D050, not built).** After Go, the app asks "Dine in, or takeout/delivery?" Dine in opens a maps app with directions to the branch. Takeout/delivery opens the restaurant's page in a delivery app (for example Grubhub) by link (Project ADR 0005). Nosh never places the order. Either way the after-meal confirmation is unchanged.
+- **Dine in or takeout/delivery (D050; built only in the owner's personal mode, D051).** After Go, the app asks "Dine in, or takeout/delivery?" Dine in opens a maps app with directions to the branch. Takeout/delivery opens the restaurant's page in a delivery app (for example Grubhub) by link (Project ADR 0005). Nosh never places the order. Either way the after-meal confirmation is unchanged.
 - **Another** shows the next suggestion in the same session.
 - **Not today** ends the session for that meal. It is timing feedback, not dislike of the food.
 - The system may replace an unanswered proposal (for example the location changed or the offering went stale). This is recorded separately from user responses, with a reason.
@@ -319,13 +319,14 @@ Enjoyment rate is the guardrail D033 names. The rest of this list is proposed fo
 
 ## 12. San Mateo pilot and source experiment
 
-> **Status:** Accepted (D042), not started. No source is selected.
+> **Status:** Accepted (D042). No source is selected. A first vendor trial has run (below).
 
 - **Downtown San Mateo** is the first hand-verified offering index.
 - Neighborhoods in San Francisco, San Jose, and New York City are comparison samples only.
 - A source-comparison experiment runs about 40 restaurants (10 per area) through each vendor trial and through crawling restaurants' own websites.
 - It measures: correct branch, menu presence, item detail, freshness, mapping accuracy, review minutes, cost per usable offering, and license rights to store, process, and display.
 - Pass/fail thresholds are set before any results are looked at.
+- A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants. It found about 18 of 40 (45%). No source is selected, and MealMe's rights to store its content are not resolved.
 - Datafiniti, MealMe, and RelevantData are candidates, not selected. Nothing about their coverage, prices, or licenses is assumed.
 - Until the experiment reports, the only supply is the hand-verified San Mateo index.
 
@@ -352,7 +353,7 @@ D028's target of about $50/month is superseded. The new figure is decided after 
 - An offering's menu evidence has expired, or the branch closed, moved, or changed its menu.
 - Live status says closed while the menu says the dish exists (live status wins for eligibility; it never proves the dish exists).
 - One restaurant appears under several source records, or a menu item maps ambiguously.
-- A menu item names only a generic dish ("fried rice") when the catalog has several qualified dishes (never guess; the mapping rule is open, question 1).
+- A menu item names only a generic dish ("fried rice") when the catalog has several qualified dishes (never guess; mapped by D054's rule, and asked of the owner when neither the description nor the restaurant's cuisine settles it).
 
 Expected: explain the shortage, never reuse an invalid option silently, and replace only unanswered proposals.
 
@@ -427,7 +428,7 @@ Mentioned only so that today's design does not block them. No tables, services, 
 
 These are not decided. The full, canonical list is "Open questions" at the end of `DECISIONS.md`; numbers below refer to it. Answered questions keep their number and are marked as answered.
 
-1. **Answered by D046 (2026-11-17):** one home country per dish; contested origins settled by the owner in review (D047). Still open: how a menu line naming only a generic dish is mapped when several qualified dishes exist (Q1).
+1. **Answered by D046 (2026-11-17):** one home country per dish; contested origins settled by the owner in review (D047). How a menu line naming only a generic dish is mapped is **answered by D054 (2026-12-18)** (Q1).
 2. The monthly budget (Q2, D043).
 3. Which sources, the experiment's pass/fail thresholds, and each source's rights (Q3, D042).
 4. Who supplies live place status and hours, and what their terms require of the card (Q4).
@@ -443,7 +444,7 @@ These are not decided. The full, canonical list is "Open questions" at the end o
 14. What "active user" and "week two" mean, and any target values (Q14).
 15. What the app shows for frozen restaurant history; when old endpoints are retired (Q15).
 16. What the avatar, cosmetics, and journal entries are (Q16).
-17. Who reviews generated facts is **answered by D047 (2026-11-17)**: the owner, for now. Still open: evaluation sets and pass marks, version numbering, and the design of the later agent review workflow (Q17).
+17. Who reviews generated facts is **answered by D047 (2026-11-17)**: the owner, for now. Catalog generation's evaluation set, pass mark and version numbering are **answered by D053 (2026-12-18)**. Still open: the menu-mapping evaluation set and pass mark, and the design of the later agent review workflow (Q17).
 18. Deleting the sign-in identity (Q18).
 19. **Answered by D048 (2026-11-17):** an unsent confirmation is stored and retried in Milestone 5 (no general offline queue); the EAS/TestFlight build and the Fly.io deployment are in Milestone 6; the owner makes real icons before the first TestFlight build (Q19).
 20. What onboarding asks about dishes, and how the answers shape a new user's first suggestions (Q20).

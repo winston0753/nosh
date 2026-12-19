@@ -1,6 +1,6 @@
 # Prototypes
 
-Two static web pages that explore where Nosh is heading: suggesting one specific dish, not just a restaurant. They are prototypes, separate from the app in `services/api` and `apps/mobile`, and no app code depends on them.
+Two static web pages that explore where Nosh is heading: suggesting one specific dish, not just a restaurant. They are prototypes, separate from the app in `services/api` and `apps/mobile`, and no app code depends on them. The app's personal mode (D051) copies lunch-pick's ranking (as `apps/mobile/src/personal/rank.ts`) and the data its build makes, but does not import or depend on the prototype code.
 
 | Prototype | What it shows | Data |
 |---|---|---|

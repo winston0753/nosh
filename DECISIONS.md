@@ -1,11 +1,11 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-12-11
+- **Last updated:** 2026-12-18
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D048 add to it. **None of D032–D048 is implemented**: the code on `main` still does what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D054 add to it. **The server product implements none of them**: its code on `main` still does what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The one exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -533,7 +533,7 @@ Google Cloud quotas and billing alerts must be set so usage cannot exceed the fr
 
 ## D029 — Bundle identifier `com.winstontang.nosh`
 
-- **Status:** Accepted (not yet applied to `app.json`). D048 (2026-11-17) places this in Milestone 6, with the first EAS/TestFlight build
+- **Status:** Accepted; applied to `app.json` by D051 (2026-12-11) and used by the personal TestFlight build (2026-12-16). The product's tester build is still Milestone 6 (D048)
 - **Date:** 2026-10-26
 
 ### Decision
@@ -802,7 +802,7 @@ LLM output enters the product only through stored, marked facts (generated, revi
 
 ## D042 — Pilot area and source-comparison experiment
 
-- **Status:** Accepted (not started). No source is selected
+- **Status:** Accepted (not started). No source is selected. A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants: about 18 of 40 were found (45%). The results are in the git-ignored `data/pilot/` folder; MealMe's storage rights are not resolved
 - **Date:** 2026-11-10
 
 ### Decision
@@ -945,7 +945,7 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 - Trying a newly named version (miso carbonara after carbonara) is a personally-new dish for the North Star (D033) and gets a journal entry and a discovery moment. It unlocks a cosmetic only if its home country is new to the user (D039).
 - This answers open question 22 and the first part of open question 24. The catalog has no variant table.
 - Contested-origin cases (where the dish was created is disputed) are settled by the owner during review (D047).
-- Still open: how a menu line that names only a generic dish ("fried rice") is mapped when several qualified entries exist. D040's "do not guess" principle still applies, so the mapping rule must be decided (open question 1).
+- Still open: how a menu line that names only a generic dish ("fried rice") is mapped when several qualified entries exist. D040's "do not guess" principle still applies, so the mapping rule must be decided (open question 1). **Answered by D054 (2026-12-18).**
 
 ## D047 — Catalog review: the owner reviews now; an agent review workflow later
 
@@ -965,12 +965,12 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 ### Consequences
 
-- The "who reviews generated facts" part of open question 17 is answered. Still open: the evaluation sets and pass marks for catalog generation and menu mapping, catalog version numbering, and the design of the agent review workflow.
+- The "who reviews generated facts" part of open question 17 is answered. Still open: the evaluation sets and pass marks for catalog generation and menu mapping, catalog version numbering, and the design of the agent review workflow. **Answered by D053 (2026-12-18)** for catalog generation's evaluation set and pass mark, and for version numbering; the menu-mapping evaluation set and the agent workflow are still open.
 - The agent workflow runs offline only. It never runs at meal time (D041).
 
 ## D048 — Earlier tester-readiness work goes into Milestones 5 and 6
 
-- **Status:** Accepted (not implemented)
+- **Status:** Accepted (not implemented). The real-icon part is done (PR #16, 2026-12-14); the personal TestFlight build (D051) is not the Milestone 6 build
 - **Date:** 2026-11-17
 - **Relates to:** D029, D030, D038
 
@@ -1021,7 +1021,7 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 
 ## D050 — After Go, ask "Dine in, or takeout/delivery?"
 
-- **Status:** Accepted (not implemented)
+- **Status:** Accepted; implemented only in personal mode (D051)
 - **Date:** 2026-12-10
 - **Relates to:** D007, D037, Project ADR 0005; open questions 5 and 31
 
@@ -1045,13 +1045,13 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 
 ## D051 — An owner-only personal build that runs entirely on the phone
 
-- **Status:** Accepted 2026-12-11 by the owner. Implemented as personal mode in `apps/mobile` (not yet built with EAS or installed). Amended by D052 (2026-12-16): the reminder now names the pick, and the Today screen is a lunch ticket
+- **Status:** Accepted 2026-12-11 by the owner. Implemented as personal mode in `apps/mobile`; built with EAS and uploaded to TestFlight on 2026-12-16. Amended by D052 (2026-12-16): the reminder now names the pick, and the Today screen is a lunch ticket
 - **Date:** 2026-12-11
 - **Relates to:** D029, D030, D032, D037, D041, D044, D048, D050; open questions 5, 9, 13, 31
 
 ### Decision
 
-- The owner gets a personal build of Nosh for his own iPhone only. It is the dish-first loop of the lunch-pick prototype (`prototypes/lunch-pick/`) as an app: onboarding with dishes he already enjoys, one dish at one downtown San Mateo restaurant for lunch, Go / Another / Not today, "Dine in, takeout or delivery?", the after-meal confirmation with enjoyment, a journal of dishes and restaurants, and a weekday lunch reminder.
+- The owner gets a personal build of Nosh for their own iPhone only. It is the dish-first loop of the lunch-pick prototype (`prototypes/lunch-pick/`) as an app: onboarding with dishes they already enjoy, one dish at one downtown San Mateo restaurant for lunch, Go / Another / Not today, "Dine in, takeout or delivery?", the after-meal confirmation with enjoyment, a journal of dishes and restaurants, and a weekday lunch reminder.
 - **Everything lives on the phone.** The San Mateo data from the lunch-pick build is bundled into the app; personal history and settings are stored on the device. No server, no Fly.io, no push server, no sign-in. The reminder is a local notification scheduled on the phone.
 - It is the same app, switched at build time: `EXPO_PUBLIC_NOSH_MODE=personal` selects personal mode; unset, the app is the restaurant-shaped app as before. Installed through TestFlight from an EAS cloud build (`eas.json` profile `personal`), with the bundle identifier `com.winstontang.nosh` (D029).
 - Ranking is the prototype's, ported as a pure deterministic function with no model call (D041). History feeds it: dishes he enjoyed join his taste seeds, and dishes already eaten count less.
@@ -1070,7 +1070,7 @@ This build departs from rules written for the server product. The departures app
 
 ### Alternatives rejected
 
-- **Wait for the server pilot (Milestones 1–6):** the owner wants to use the loop now, on his own phone.
+- **Wait for the server pilot (Milestones 1–6):** the owner wants to use the loop now, on their own phone.
 - **Deploy a small server for the owner only:** hosting and secrets for one user, with no benefit over the phone.
 - **Commit the data to the repository:** the repository is public and the data is the owner's private crawl.
 
@@ -1078,12 +1078,12 @@ This build departs from rules written for the server product. The departures app
 
 - `apps/mobile` gains personal-mode screens (`app/personal/`), pure logic in `src/personal/` with tests on an invented fixture, `@react-native-async-storage/async-storage` 2.2.0 (the version SDK 58 expects; no Expo, React Native or Expo Router version changes, D049), `metro.config.js` (resolves the data file only in personal mode, else an empty stub), and `eas.json`.
 - `app.json` now has the D029 bundle identifier `com.winstontang.nosh` (it said `com.nosh.app`), an iOS build number, and `ITSAppUsesNonExemptEncryption: false`. The Android package is aligned to the same identifier.
-- Real app icons (D048) are still the owner's to make; the first personal TestFlight build uses the existing placeholder icon.
+- Real app icons (D048): the real icon landed in PR #16 (2026-12-14), before the first personal TestFlight upload.
 - Data on the phone is lost if the app is deleted. Updating the San Mateo data means copying a new file and making a new build.
 
 ## D052 — Personal mode: the lunch ticket screen, and a reminder that names the pick
 
-- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Being implemented on branch `claude/project-thread-a48b8q`
+- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Merged as PR #19 (2026-12-16)
 - **Date:** 2026-12-16
 - **Relates to:** D035, D037, D044, D050, D051; open questions 9 and 12
 
@@ -1110,13 +1110,74 @@ This build departs from rules written for the server product. The departures app
 - The reminder is scheduled as one-off notifications for the next few weekday lunches, recomputed when the app opens and whenever history or settings change, instead of five repeating weekly ones.
 - The announced pick is stored per lunch window so the app can put it first.
 
+## D053 — Catalog evaluation set, pass mark and version numbers
+
+- **Status:** Accepted (not implemented in the repository; applies to catalog generation runs)
+- **Date:** 2026-12-18
+- **Relates to:** D040, D041, D047; open question 17
+
+### Decision
+
+Decided by the owner:
+
+- **Evaluation set.** The existing answer key is the standard that generated dishes are measured against from now on. It is the 208 seed dishes that were hidden as answer-key dishes in catalog runs 1–4, updated to rules v1.1. Every batch hides 8 to 10 key dishes. The key measures whether a batch agrees with it. Checking the key by hand is not part of this decision; the key stays marked generated and is reviewed under D047 like any other generated fact.
+- **Pass mark, two levels per batch.**
+  - **Must-be-right facts** (format, role, main protein, main starch, home country, and typical allergens, "typically contains"): each needs a 90% exact match with the key. Any allergen the key has that the batch missed goes to the owner for review.
+  - **Judgement fields** (spice level, heaviness, texture, flavour notes, US familiarity, meal fit): 95% within one step, or sharing at least one value for fields that hold several values.
+  - **Automatic checks** (every value is in the vocabulary, no duplicate names, every parent dish exists): must pass 100%.
+  - A batch that fails is redone.
+- **Version numbers: "edition.release".** The edition goes up when the rules change in a way that changes existing dishes. The release goes up for each release that adds or corrects dishes under the same rules. The 5,495-dish catalog of 2 December 2026, built under rules v1.1, is **catalog 1.0**. The rules document keeps its own label (v1.1); the catalog edition is the rules' major number. Dish IDs never change between versions (D040), and each fact keeps its generated, reviewed or source-backed mark.
+
+### Alternatives rejected
+
+- **A new 150-dish key, checked by hand:** the owner judged the existing key enough; measuring generated dishes is what it was built for.
+- **One overall 95% score:** treats a missed allergen the same as a spice level that is one step off.
+- **90% exact match on every field:** flavour notes (58–64%) and US familiarity (about 69%) would fail every run.
+- **A plain counter, or release dates, as version numbers:** neither shows when the rules changed.
+
+### Consequences
+
+- This answers the catalog-generation part of open question 17: its evaluation set, its pass mark, and catalog version numbering.
+- Still open in question 17: the evaluation set and pass mark for menu mapping, and the design of the agent review workflow (D047).
+
+## D054 — Mapping a menu line that names only a generic dish
+
+- **Status:** Accepted (not implemented)
+- **Date:** 2026-12-18
+- **Relates to:** D034, D040, D046; open question 1
+
+### Decision
+
+Decided by the owner. A menu line such as "fried rice" is mapped in this order:
+
+1. **The item's own name and description.** Menus usually describe the ingredients. If they name or clearly describe one qualified dish, map the line to it.
+2. **The restaurant's cuisine.** Otherwise, if the restaurant's cuisine points to exactly one qualified dish ("fried rice" at a Thai restaurant → Thai fried rice), map the line to it, marked as inferred from the restaurant.
+3. **Ask the owner once.** Otherwise the line goes to the owner for review, and the answer is remembered for that restaurant.
+
+Also:
+
+- A choice of protein ("chicken fried rice") is the restaurant's version of the dish. It is recorded on the offering, not as a different catalog dish (D040).
+- A line that no catalog dish fits counts toward the "not in catalog" tally, kept for reference. Nothing is added to the catalog automatically.
+- The owner expects bare generic items with no description to be rare.
+
+### Alternatives rejected
+
+- **A family entry that can't be ordered ("fried rice" above its versions):** the dish would never be suggested.
+- **The owner reviews every generic line:** slow, and the work grows with each new area.
+- **Skipping generic lines:** loses popular main dishes.
+
+### Consequences
+
+- This answers the remaining part of open question 1.
+- D040's "do not guess" principle still holds: step 2 applies only when exactly one dish fits.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
 
 Numbers are stable, because other documents refer to them. When a question is answered, it keeps its number and is marked **Answered by** the deciding entry; any part still open stays as open text.
 
-1. **One home country per dish (D039).** **Answered by D046 (2026-11-17):** each dish has exactly one home country, where the dish as named was created; versions cooked differently are separate, qualified dishes; contested origins are settled by the owner during review (D047). Still open: how a menu line that names only a generic dish ("fried rice") is mapped when several qualified entries exist. D040's "do not guess" principle applies; the rule must be decided before menu mapping (Milestone 2).
+1. **One home country per dish (D039).** **Answered by D046 (2026-11-17):** each dish has exactly one home country, where the dish as named was created; versions cooked differently are separate, qualified dishes; contested origins are settled by the owner during review (D047). The remaining part, how a menu line that names only a generic dish ("fried rice") is mapped when several qualified entries exist, is **answered by D054 (2026-12-18):** use the item's name and description first, then the restaurant's cuisine if exactly one dish fits, otherwise ask the owner once per restaurant.
 2. **Budget (D043).** The monthly figure, pending the source experiment.
 3. **Sources (D042).** Which source or sources are used; the experiment's pass/fail thresholds (to be set before results); each source's rights to store, process, and display its content.
 4. **Live place status and opening hours (D034).** Which provider supplies them, and what its terms require of the card.
@@ -1132,7 +1193,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.
 15. **Legacy screens (D036).** What the app shows for frozen restaurant history, and when the visit and place-state write endpoints are retired.
 16. **Avatar and journal (D039).** What the avatar and its cosmetics are, and what a journal entry contains.
-17. **Catalog process (D040, D041).** Who reviews generated facts: **answered by D047 (2026-11-17)** — the owner, by hand, for now. Still open: the evaluation sets and their pass marks for catalog generation and menu mapping, how catalog versions are numbered, and the design of the later agent review workflow (D047).
+17. **Catalog process (D040, D041).** Who reviews generated facts: **answered by D047 (2026-11-17)** — the owner, by hand, for now. Catalog generation's evaluation set and pass mark, and how catalog versions are numbered: **answered by D053 (2026-12-18)** — the existing answer key (updated to rules v1.1), a two-level pass mark per batch, and "edition.release" numbers. Still open: the evaluation set and pass mark for menu mapping, and the design of the later agent review workflow (D047).
 18. **Sign-in identity deletion.** Deleting an account should also delete the sign-in identity; the mechanism is not designed (today only product data is deleted).
 19. **Earlier tester-readiness work.** **Answered by D048 (2026-11-17):** no general offline write queue; Milestone 5 stores and retries an unsent after-meal confirmation; Milestone 6 has the EAS/TestFlight build and the Fly.io deployment (D030); the owner makes real icons before the first TestFlight build.
 20. **Initial dish preferences (cold start).** What onboarding asks about dishes, and how those answers shape suggestions for a new user who has no dish experiences yet.

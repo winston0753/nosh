@@ -2,7 +2,7 @@
 
 Changes from v1: bread vs wheat dough defined; dumpling dough is named wheat flour; pastes are listed with their components; role defined by portion; same-dish pairs and shape-only versions have a rule; each record carries a confidence mark.
 
-These rules are fixed for this catalog version. The allowed values for every attribute are in `vocab_v1.json` in the same folder; a value outside those lists is invalid.
+These rules are fixed for this catalog version. The allowed values for every attribute are in `vocab_v1.json`; a value outside those lists is invalid. That file is not in this repository yet (see `README.md`).
 
 ## What counts as a dish
 - Something a diner can order by name at a restaurant, stall, bakery or deli. Food only: no drinks, and no drinkable desserts (milkshakes, bubble tea). Desserts eaten with a spoon, fork or hands are in.
