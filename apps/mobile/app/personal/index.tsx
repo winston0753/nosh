@@ -41,6 +41,7 @@ import {
 import { eventIds, pendingConfirmations, sessionFor, tasteInputs } from '../../src/personal/events';
 import { usePersonal } from '../../src/personal/PersonalProvider';
 import { candidateKey, rankLunch, type Candidate } from '../../src/personal/rank';
+import { openPicks, recentDishes } from '../../src/personal/recent';
 import { T } from '../../src/personal/theme';
 import { useReduceMotion } from '../../src/personal/useReduceMotion';
 
@@ -56,8 +57,24 @@ interface Tear {
   committing?: boolean;
 }
 
+/** Records that a pick's ticket is on screen: it stays put for this lunch and rests at later ones.  Draws nothing. */
+function ShownMarker({ windowKey, pick }: { windowKey: string; pick: string }) {
+  const { markShown } = usePersonal();
+  const mark = useRef(markShown);
+  useEffect(() => {
+    mark.current = markShown;
+  });
+  useEffect(() => {
+    mark.current(windowKey, pick).catch(() => {
+      // Only means the dish may come back sooner.  No personal data in the log.
+      console.warn('Nosh: could not save which dish was shown.');
+    });
+  }, [windowKey, pick]);
+  return null;
+}
+
 export default function TodayScreen() {
-  const { data, settings, events, lunch, announced, append, updateSettings } = usePersonal();
+  const { data, settings, events, lunch, announced, shown, append, updateSettings } = usePersonal();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   // Fix the lunch time once per window so the pick does not drift with the clock.
@@ -74,6 +91,7 @@ export default function TodayScreen() {
   const wk = lunch.key;
   const session = useMemo(() => sessionFor(events, wk), [events, wk]);
   const taste = useMemo(() => tasteInputs(settings.seeds, events), [settings.seeds, events]);
+  const recent = useMemo(() => recentDishes(wk, { shown, announced, events }), [wk, shown, announced, events]);
   const ranked = useMemo(
     () =>
       data.ok
@@ -82,17 +100,21 @@ export default function TodayScreen() {
             minute,
             liked: taste.liked,
             tried: taste.tried,
+            recent,
             skip: session.skip,
             penalties: session.penalties,
           })
         : null,
-    [data, lunch.day, minute, taste, session.skip, session.penalties],
+    [data, lunch.day, minute, taste, recent, session.skip, session.penalties],
   );
-  // Lead with the dish the lunch reminder named, if it is still a candidate.
-  const candidates = useMemo(
-    () => (ranked ? announcedFirst(ranked.candidates, announced[wk]) : []),
-    [ranked, announced, wk],
-  );
+  // Lead with the pick already shown for this lunch, so it does not change
+  // under the user; else the one the lunch reminder named, if still a candidate.
+  const candidates = useMemo(() => {
+    if (!ranked) return [];
+    const keys = new Set(ranked.candidates.map((c) => candidateKey(c.dishId, c.restaurant.name)));
+    const lead = openPicks(shown, wk, session.skip).find((k) => keys.has(k)) ?? announced[wk];
+    return announcedFirst(ranked.candidates, lead);
+  }, [ranked, shown, announced, wk, session.skip]);
   const pending = useMemo(() => pendingConfirmations(events, wk)[0] ?? null, [events, wk]);
 
   const run = useCallback(
@@ -176,7 +198,7 @@ export default function TodayScreen() {
   if (!settings.onboarded) return <Redirect href="/personal/onboarding" />;
 
   const top = candidates[0];
-  const deck = deckPosition(passesSinceReset(session), candidates.length);
+  const deck = deckPosition(passesSinceReset(session), ranked.dishCount);
   const tearing = tear !== null && tear.windowKey === wk;
   const reveal =
     !tearing &&
@@ -296,6 +318,9 @@ export default function TodayScreen() {
         canChangeTime={session.state !== 'go' && !tearing}
         onChangeTime={(m) => setChosen({ key: wk, minute: m })}
       />
+      {showTicket && ticketCandidate && (
+        <ShownMarker windowKey={wk} pick={candidateKey(ticketCandidate.dishId, ticketCandidate.restaurant.name)} />
+      )}
       {pending && <PendingBanner session={pending} />}
       <View style={styles.stage}>
         <View style={styles.column}>{content}</View>

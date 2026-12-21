@@ -177,12 +177,13 @@ describe('applyReminders', () => {
 });
 
 describe('announced picks', () => {
-  it('keeps fired windows for today, replaces planned ones, drops past days', () => {
+  it('keeps fired windows for today, keeps the past week (those dishes rest), replaces planned ones, drops older', () => {
     const p = plan(at(14, 12)); // today's reminder already fired
-    const prev = { '2026-12-14#lunch': '10@Alpha Kitchen', '2026-12-11#lunch': '1@Old', '2026-12-15#lunch': 'stale' };
-    const next = mergeAnnounced(prev, p, at(14, 12));
+    const prev = { '2026-12-14#lunch': '10@Alpha Kitchen', '2026-12-07#lunch': '1@Week', '2026-12-06#lunch': '2@Old', '2026-12-15#lunch': 'stale' };
+    const next = mergeAnnounced(prev, p, ON, at(14, 12));
     expect(next['2026-12-14#lunch']).toBe('10@Alpha Kitchen');
-    expect(next['2026-12-11#lunch']).toBeUndefined();
+    expect(next['2026-12-07#lunch']).toBe('1@Week');
+    expect(next['2026-12-06#lunch']).toBeUndefined();
     expect(next['2026-12-15#lunch']).toBeUndefined(); // Tuesday has no pick: generic
   });
 

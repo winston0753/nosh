@@ -32,7 +32,7 @@ export interface DeckPosition {
 }
 
 /**
- * Where the user is in today's three.  `remaining` is how many candidates the
+ * Where the user is in today's three.  `remaining` is how many dishes the
  * ranking still has (including the one on top), so the stack never promises
  * more cards than exist.
  */

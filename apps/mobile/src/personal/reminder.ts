@@ -19,9 +19,11 @@
 
 import { countryAdjective } from './countries';
 import { formatMinutes } from './data';
+import { DECK_SIZE } from './deck';
 import { sessionFor, tasteInputs, type NoshEvent } from './events';
-import { currentLunchWindow, localDate } from './mealWindow';
+import { LUNCH_WINDOW_END, currentLunchWindow, localDate } from './mealWindow';
 import { candidateKey, rankLunch, type Candidate } from './rank';
+import { RECENT_DAYS, daysBetween, openPicks, recentDishes, type ShownPicks } from './recent';
 import type { PilotData } from './types';
 
 export interface ReminderSettings {
@@ -91,6 +93,9 @@ export interface ReminderPlanInput {
   data: PilotData | null;
   seeds: readonly number[];
   events: readonly NoshEvent[];
+  /** Dishes shown and picks named so far, so a dish rests for a week (D055). */
+  shown?: ShownPicks;
+  announced?: AnnouncedPicks;
   count?: number;
 }
 
@@ -120,7 +125,9 @@ const FIRE_WEEKDAYS = new Set([1, 2, 3, 4, 5]);
  * ahead (Monday to Friday), skipping windows already answered (Go or Not
  * today).  Each is ranked with the inputs Today uses when opened at that
  * moment: that day, the default lunch time then, taste from seeds and
- * history, and the window's own passes.  Empty when the reminder is off.
+ * history, dishes shown in the past week, and the window's own passes.  Each
+ * planned pick counts as shown for the lunches after it, so the week's
+ * reminders name different dishes even if the app is never opened.  Empty when the reminder is off.
  */
 export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
   const { reminder: r, now, data, seeds, events } = input;
@@ -130,6 +137,7 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
   const taste = tasteInputs(seeds, events);
   const out: PlannedReminder[] = [];
   const seen = new Set<string>();
+  const named = firedPicks(input.announced ?? {}, r, now); // the rest of `announced` is being replanned
   for (let i = 0; i < 14 && out.length < count; i += 1) {
     const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hour, minute, 0, 0);
     if (at.getTime() <= now.getTime()) continue;
@@ -141,37 +149,66 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
     if (seen.has(lw.key)) continue;
     seen.add(lw.key);
     const session = sessionFor(events, lw.key);
-    if (session.state !== 'pick') continue;
-    const top = data
-      ? (rankLunch(data, {
+    // Answered, or all three picks passed: nothing left to announce.
+    if (session.state !== 'pick' || session.skip.length >= DECK_SIZE) continue;
+    const ranked = data
+      ? rankLunch(data, {
           day: lw.day,
           minute: lw.defaultMinute,
           liked: taste.liked,
           tried: taste.tried,
+          recent: recentDishes(lw.key, { shown: input.shown ?? {}, announced: named, events }),
           skip: session.skip,
           penalties: session.penalties,
-        }).candidates[0] ?? null)
-      : null;
+        }).candidates
+      : [];
+    // A pick already on screen for this lunch stays.  If it cannot be ranked at
+    // the reminder's time, the text is generic rather than naming another dish.
+    const open = openPicks(input.shown ?? {}, lw.key, session.skip);
+    const keyOf = (c: Candidate) => candidateKey(c.dishId, c.restaurant.name);
+    const lead = open.find((k) => ranked.some((c) => keyOf(c) === k));
+    const top = (open.length ? ranked.find((c) => keyOf(c) === lead) : ranked[0]) ?? null;
+    const announced = top ? candidateKey(top.dishId, top.restaurant.name) : null;
+    if (announced) named[lw.key] = announced;
     out.push({
       identifier: `${REMINDER_ID_PREFIX}${lw.date}`,
       windowKey: lw.key,
       at,
       ...reminderContent(top),
-      announced: top ? candidateKey(top.dishId, top.restaurant.name) : null,
+      announced,
     });
   }
   return out;
 }
 
-/**
- * The announced picks after a reschedule: the new plan wins for its windows;
- * earlier entries are kept for windows whose reminder already fired (so Today
- * still leads with the named dish), and dropped once their day has passed.
- */
-export function mergeAnnounced(prev: AnnouncedPicks, plan: readonly PlannedReminder[], now: Date): AnnouncedPicks {
+/** When the reminder for a lunch window fires: that day, or the day before for a time from 3 PM on. */
+function fireTime(windowKey: string, r: ReminderSettings): Date {
+  const [y, m, d] = windowKey.split('#')[0].split('-').map(Number);
+  const { hour, minute } = clampReminderTime(r.hour, r.minute);
+  return new Date(y, m - 1, hour * 60 + minute < LUNCH_WINDOW_END ? d : d - 1, hour, minute);
+}
+
+/** The picks whose reminder already fired, from the past RECENT_DAYS days. */
+export function firedPicks(prev: AnnouncedPicks, r: ReminderSettings, now: Date): AnnouncedPicks {
   const today = localDate(now);
-  const out: AnnouncedPicks = {};
-  for (const [k, v] of Object.entries(prev)) if (k.split('#')[0] >= today) out[k] = v;
+  return Object.fromEntries(
+    Object.entries(prev).filter(([k]) => fireTime(k, r) <= now && daysBetween(k, today) <= RECENT_DAYS),
+  );
+}
+
+/**
+ * The announced picks after a reschedule: those already fired are kept for
+ * RECENT_DAYS days (Today still leads with the named dish, and the dish rests
+ * afterwards), and the new plan replaces everything still ahead.  A reminder
+ * cancelled before it fired named nothing, so its pick is dropped.
+ */
+export function mergeAnnounced(
+  prev: AnnouncedPicks,
+  plan: readonly PlannedReminder[],
+  r: ReminderSettings,
+  now: Date,
+): AnnouncedPicks {
+  const out = firedPicks(prev, r, now);
   for (const p of plan) {
     if (p.announced) out[p.windowKey] = p.announced;
     else delete out[p.windowKey];

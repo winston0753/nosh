@@ -1,5 +1,15 @@
 # Project Notes
 
+## 2026-12-21 — Personal mode: stop repeated picks (D055)
+
+Branch `personal/no-repeat-picks`, rebased on `main` at `46125ec`. **Only `apps/mobile` personal mode, DECISIONS.md (D055, open question 21) and notes.md changed; no dependency changed.**
+
+- `rankLunch` drops a passed dish at every restaurant for that lunch, and halves the score of a dish shown in the past seven days (`RECENT_FACTOR`).
+- New `src/personal/recent.ts`: the shown-dish list (`nosh.personal.shown.v1`, by lunch window) and `recentDishes`, which also counts reminders that named a dish and Go / Another answers. Today records a dish once its ticket is on screen; a face-down pick does not count.
+- The reminder plan rests dishes the same way, so the week's reminders name different dishes. Picks named by a reminder that fired are now kept for seven days; those still ahead are replaced by each plan.
+- An independent review found five issues, all fixed with tests: a cancelled reminder's pick counted as shown, turning the reminder off lost the week's history, a replan could swap the pick on screen, a reminder could name a fourth dish, and zero-score ties always returned the same dish.
+- New Jest suite `repeats.test.tsx`; the `mergeAnnounced` test changed to match the seven-day rule.
+
 ## 2026-12-21 — Milestone 1: dish catalog schema, loader and evaluation
 
 Branch `milestone-1/dish-catalog`, from `main` at `bf6563c`. Awaiting the owner's review. **No API route, ranking or mobile code changed.** No fact has been reviewed. Catalog 1.0 is loaded only in a disposable test database, not in the owner's development database or Supabase.
