@@ -1,11 +1,11 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-12-18
+- **Last updated:** 2026-12-21
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D054 add to it. **The server product implements none of them**: its code on `main` still does what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The one exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D054 add to it. **The server product implements only the dish catalog** (D040, D046 and D053, Milestone 1), and nothing uses it yet: the code still does what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -759,7 +759,7 @@ Rewards must be individually valid or invalid (D038). The catalog records one ho
 
 ## D040 — Catalog identity: dish, variant, alias
 
-- **Status:** Accepted (not implemented); amended by D046 (2026-11-17) — there is no separate variant level. A version that eats differently is its own dish with its own permanent ID, and may link to one base dish. ID permanence, merge redirects, aliases, fact marking, and versioning stand
+- **Status:** Implemented (2026-12-21, migration 0006, Milestone 1) for the catalog itself; the offering parts are not. Amended by D046 (2026-11-17) — there is no separate variant level. A version that eats differently is its own dish with its own permanent ID, and may link to one base dish. ID permanence, merge redirects, aliases, fact marking, and versioning stand
 - **Date:** 2026-11-10
 
 ### Decision
@@ -783,7 +783,7 @@ Novelty ("is this new to me?") and rewards rely on stable IDs, so the identity r
 
 ## D041 — LLM boundary: offline only
 
-- **Status:** Accepted (not implemented)
+- **Status:** Partially implemented — the evaluation set and scorer for catalog generation exist (2026-12-21, D053). Menu mapping is not started. No LLM is called anywhere in the code
 - **Date:** 2026-11-10
 - **Amends:** D006
 
@@ -802,7 +802,7 @@ LLM output enters the product only through stored, marked facts (generated, revi
 
 ## D042 — Pilot area and source-comparison experiment
 
-- **Status:** Accepted (not started). No source is selected. A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants: about 18 of 40 were found (45%). The results are in the git-ignored `data/pilot/` folder; MealMe's storage rights are not resolved
+- **Status:** Accepted (not started). No source is selected. A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants: about 18 of 40 were found (45%). The results are in the git-ignored `data/pilot/` folder; MealMe's storage rights are not resolved. **Planning assumption (owner, 2026-12-21):** plan as if MealMe permits our intended use of its data. MealMe has not confirmed this, and no licence has been granted.
 - **Date:** 2026-11-10
 
 ### Decision
@@ -819,7 +819,7 @@ Datafiniti, MealMe, and RelevantData are candidates, not selected.
 
 ### Consequences
 
-Until the experiment reports, the only supply is the hand-verified San Mateo index. No vendor's licensing rights, prices, or coverage are assumed anywhere in these documents.
+Until the experiment reports, the only supply is the hand-verified San Mateo index. No vendor's licensing rights, prices, or coverage are assumed anywhere in these documents, except MealMe's rights, for planning only (see the status line).
 
 ## D043 — Operating budget is open
 
@@ -920,7 +920,7 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 ## D046 — Catalog: one home country per dish, qualified names, no separate variant level
 
-- **Status:** Accepted (not implemented)
+- **Status:** Implemented in the catalog (2026-12-21, migration 0006, Milestone 1). Rewards, novelty and ranking, which will use it, are not built
 - **Date:** 2026-11-17
 - **Confirms:** the one-home-country rule proposed in D039. **Amends:** D040
 
@@ -949,7 +949,7 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 ## D047 — Catalog review: the owner reviews now; an agent review workflow later
 
-- **Status:** Accepted (not implemented) for the interim step. The later workflow is planned, not designed
+- **Status:** Partially implemented — every fact carries a mark, and a new release never overwrites a reviewed one (2026-12-21). No fact has been reviewed and there is no review tool. The later workflow is planned, not designed
 - **Date:** 2026-11-17
 - **Relates to:** D040, D041, D046
 
@@ -1112,7 +1112,7 @@ This build departs from rules written for the server product. The departures app
 
 ## D053 — Catalog evaluation set, pass mark and version numbers
 
-- **Status:** Accepted (not implemented in the repository; applies to catalog generation runs)
+- **Status:** Implemented (2026-12-21, Milestone 1): the scorer, the key's v1.1 corrections and version numbers. No new batch has been scored. Two points under "Implementation notes" await the owner
 - **Date:** 2026-12-18
 - **Relates to:** D040, D041, D047; open question 17
 
@@ -1134,6 +1134,16 @@ Decided by the owner:
 - **One overall 95% score:** treats a missed allergen the same as a spice level that is one step off.
 - **90% exact match on every field:** flavour notes (58–64%) and US familiarity (about 69%) would fail every run.
 - **A plain counter, or release dates, as version numbers:** neither shows when the rules changed.
+
+### Implementation notes (2026-12-21)
+
+These are readings made while building it. They are not owner decisions.
+
+- **Awaiting the owner's confirmation: 95% is pooled.** The decision does not say whether each judgement field needs 95% or all of them together. The scorer pools the six fields and also reports each one. The run history points this way: in run 1, flavour notes shared a value 84% of the time, so a per-field mark would have failed the run, while pooled scores were near 95%.
+- **Awaiting the owner's view: the 90% marks may be too strict for one batch.** With 8 or 9 key dishes, one miss is below 90%, so each must-be-right field must be perfect. With 10, one miss is allowed. In runs 1 to 4, exact agreement on role, protein, starch and "typically contains" was 89% to 96%, so many ordinary batches would fail at least one field. Scoring those fields over a whole run is one alternative. The scorer follows the decision as written.
+- **The key's update to v1.1** is `catalog/answer-key-v1.1.json`: 22 changes on 20 dishes, each with its reason. They are generated judgements that nobody has reviewed. They change the key only, not catalog 1.0.
+- "Either" agrees with lunch and dinner, but not with breakfast. Two empty lists agree.
+- Key dishes are found in a batch by name. A batch without 8 to 10 of them fails.
 
 ### Consequences
 
@@ -1179,7 +1189,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 
 1. **One home country per dish (D039).** **Answered by D046 (2026-11-17):** each dish has exactly one home country, where the dish as named was created; versions cooked differently are separate, qualified dishes; contested origins are settled by the owner during review (D047). The remaining part, how a menu line that names only a generic dish ("fried rice") is mapped when several qualified entries exist, is **answered by D054 (2026-12-18):** use the item's name and description first, then the restaurant's cuisine if exactly one dish fits, otherwise ask the owner once per restaurant.
 2. **Budget (D043).** The monthly figure, pending the source experiment.
-3. **Sources (D042).** Which source or sources are used; the experiment's pass/fail thresholds (to be set before results); each source's rights to store, process, and display its content.
+3. **Sources (D042).** Which source or sources are used; the experiment's pass/fail thresholds (to be set before results); each source's rights to store, process, and display its content. For MealMe, planning goes ahead on the owner's assumption recorded in D042; the question stays open.
 4. **Live place status and opening hours (D034).** Which provider supplies them, and what its terms require of the card.
 5. **Map and handoff.** Which map the dish card shows and which maps app Go opens, now that D021 is superseded. The code opens Apple Maps.
 6. **Policy weights (D032).** Left open on purpose until the pilot shows what brings people back (D044). The balance between familiar, adjacent, and broader-exploration suggestions; how "recent experience is concentrated" is measured; how fast suggestions widen toward other culinary regions.

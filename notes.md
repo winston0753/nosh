@@ -1,5 +1,29 @@
 # Project Notes
 
+## 2026-12-21 — Milestone 1: dish catalog schema, loader and evaluation
+
+Branch `milestone-1/dish-catalog`, from `main` at `bf6563c`. Awaiting the owner's review. **No API route, ranking or mobile code changed.** No fact has been reviewed. Catalog 1.0 is loaded only in a disposable test database, not in the owner's development database or Supabase.
+
+- **Tables (migration `0006`, additive):** `catalog_releases`, `dishes`, `dish_aliases`, `dish_ingredients`, `dish_fact_marks`. A dish's ID is its catalog number. Every dish has a mark for each of its 24 facts; all of 1.0 is marked generated. The downgrade drops the five tables and is tested with rows present.
+- **Identity (`app/catalog/service.py`):** redirects and merges. A split is just a new dish.
+- **Loader (`jobs/load_catalog`):** checks everything first, one transaction, no-op on a repeat, never overwrites a reviewed or source-backed fact, never deletes a dish.
+- **Fixed after an independent review (same day):**
+  - A load could overwrite facts being reviewed at the same moment. Loads and merges now lock the dish tables before reading, and a load writes only the facts that changed.
+  - Which base link a merge or load drops to break a loop is now fixed, and a load repeats what the merges decided. An unprotected link goes before a reviewed one.
+  - A new name for a loaded number needs `--rename <number>`; a reviewed name is kept and reported; a merged dish's name is ignored.
+  - Names are compared in one way everywhere, never more loosely than PostgreSQL's `lower()` ("İskender" and "iskender" are the same). NUL characters are refused.
+  - The order of a list is not a change. Database errors are short messages, without SQL or credentials.
+  - The scorer accepts a release that already has a corrected value, and exits with 2 for a batch without a filled `dishes` list.
+  - A merge keeps a reviewed aliases mark on the target (intended; now documented).
+- **Scorer (`jobs/evaluate_catalog`):** D053's pass mark. The key's v1.1 changes are in `catalog/answer-key-v1.1.json` (22 changes on 20 dishes, generated, unreviewed).
+- **For the owner (D053, "Implementation notes"):** confirm that the 95% is pooled across judgement fields; say whether 90% per field per batch is too strict, since with 8 or 9 key dishes it allows no miss.
+- **Found in catalog 1.0:** two countries are written in two ways (`catalog/README.md`). Fix in a later release before rewards are built.
+- The allowed values were rebuilt from the rules and catalog 1.0, then matched the original `vocab_v1.json` exactly when it was found the same day. A made-up release of 10,095 dishes loaded over 1.0 in about 7 seconds and left the existing dishes unchanged.
+- **MealMe:** the owner said on 2026-12-21 to plan as if MealMe permits our intended use of its data. MealMe has not confirmed it and no licence has been granted. Recorded in D042 as a planning assumption; no source is selected.
+- The `engine` and `db` test fixtures moved from `tests/test_integration.py` to `tests/conftest.py` so both integration files use them.
+- Verified here (disposable PostgreSQL 16 with PostGIS on port 5433): every API check CI runs, the root spike tests and `git diff --check` pass. The mobile checks were not run; `apps/mobile` is unchanged.
+- The full catalog 1.0 loaded in about 5 seconds: 5,495 dishes, 330 base links, 43,532 ingredients, 9,714 aliases (9,730 in the file, less 11 that repeat the dish's name and 5 repeated ones) and 131,880 marks. Every field of every record was compared with the file and matched. A second run changed nothing.
+
 ## 2026-12-18 — Docs brought up to date; catalog decisions D053 and D054
 
 Branch `docs/sync-2026-12-18`, from `main` at `972d873`. **Docs only: no code changed.** Files: `CLAUDE.md` and `AGENTS.md` (kept identical), `DECISIONS.md`, `IMPLEMENTATION_HANDOFF.md`, `README.md`, `PRODUCT.md`, `ARCHITECTURE.md`, `RECOMMENDATIONS.md`, `catalog/README.md`, `catalog/rules-v1.md`, `catalog/run-report-2026-12.md`, `prototypes/README.md` and notes.md. Files under `docs/` are untouched.

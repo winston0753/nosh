@@ -39,7 +39,8 @@ The server product on `main` is a **restaurant-shaped prototype** from the old d
 - **Confirmation.** The user can confirm a restaurant visit with a positive or negative rating, and correct it later. A correction overwrites the old value; no history is kept. "No, I didn't go" and "Remind me later" are only on the phone; nothing is sent to the server.
 - **Progress.** A screen counts confirmed, positively rated new restaurants (the old North Star, D002).
 - **Notifications.** Not built. Two empty database tables exist; nothing sends anything.
-- **Not built at all in the product:** the dish catalog, menus, restaurant branches, dish offerings, dish ranking, the meal area, rewards, the avatar, the journal, and any outside data provider. (Personal mode has its own phone-only dish ranking and journal; see above.)
+- **Dish catalog.** The tables and a loader exist (Milestone 1). Nothing a user sees reads them, and no fact has been reviewed.
+- **Not built at all in the product:** menus, restaurant branches, dish offerings, dish ranking, the meal area, rewards, the avatar, the journal, and any outside data provider. (Personal mode has its own phone-only dish ranking and journal; see above.)
 
 The restaurant prototype is useful as a working base (accounts, schedule, sessions, idempotent writes), but every user-facing feature in §8 must be rebuilt around dishes. For the code's exact shape, see `ARCHITECTURE.md`; for how to check that it works, run the checks in `README.md`.
 
@@ -135,7 +136,7 @@ Each area starts with its implementation status.
 
 ### 9.3 Dish catalog
 
-> **Status:** Not started.
+> **Status:** Built as stored data (Milestone 1, 2026-12-21). Nothing uses it yet, and every fact is still marked generated.
 
 The dish catalog is Nosh's own shared list of dishes (D040, as amended by D046).
 
@@ -327,7 +328,7 @@ Enjoyment rate is the guardrail D033 names. The rest of this list is proposed fo
 - It measures: correct branch, menu presence, item detail, freshness, mapping accuracy, review minutes, cost per usable offering, and license rights to store, process, and display.
 - Pass/fail thresholds are set before any results are looked at.
 - A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants. It found about 18 of 40 (45%). No source is selected, and MealMe's rights to store its content are not resolved.
-- Datafiniti, MealMe, and RelevantData are candidates, not selected. Nothing about their coverage, prices, or licenses is assumed.
+- Datafiniti, MealMe, and RelevantData are candidates, not selected. Nothing about their coverage or prices is assumed, and no licence is confirmed. **Planning assumption (owner, 2026-12-21):** plan as if MealMe permits our intended use of its data. MealMe has not confirmed this, and no licence has been granted.
 - Until the experiment reports, the only supply is the hand-verified San Mateo index.
 
 **How the pilot is run (D044).** Scope above is unchanged.
