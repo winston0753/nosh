@@ -2,9 +2,9 @@
 
 - **Status:** Phase-one baseline, being reconciled with the dish-first pivot
 - **Version:** 0.2
-- **Last updated:** 2026-12-18
+- **Last updated:** 2026-12-21
 
-> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D054). **Everything this document labels "Planned" does not exist yet.** The server product implements no part of D032–D054. The one exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
+> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D054). **Everything this document labels "Planned" does not exist yet.** Of D032–D054, the server product has only the shared dish catalog (D040, D046, D053; Milestone 1), and nothing uses it yet. The other exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
 >
 > This document keeps three things apart:
 >
@@ -18,7 +18,7 @@
 
 - Deliver one complete loop with minimal operational complexity. Today that loop is restaurant suggestion → visit confirmation. The planned first target is: dish onboarding → dish-and-restaurant recommendation → scheduled delivery → actual-dish confirmation → immediate discovery reward → updated profile and a minimal avatar and journal.
 - Keep meal-time recommendation behaviour deterministic, testable, and reconstructable. No LLM call at meal time (D006, D041).
-- Keep the three data classes apart (planned, D034): the shared catalog Nosh owns, provider content from outside sources, and personal data.
+- Keep the three data classes apart (D034; only the shared catalog is built): the shared catalog Nosh owns, provider content from outside sources, and personal data.
 - Support local development and a small private TestFlight cohort (D009).
 - Keep user location, preferences, and meal history private by default.
 
@@ -128,7 +128,7 @@ These are implemented unless marked.
 
 - One API container (planned host: Fly.io, D030; not deployed)
 - Planned: one lightweight scheduler/worker process built from the same codebase (none exists today)
-- Planned: offline batch jobs for acquisition and catalog work, in `services/api/jobs/`
+- Offline batch jobs in `services/api/jobs/`: catalog loading and batch scoring today; acquisition is planned
 - Structured logs
 - GitHub Actions for linting, typing, tests, migration checks, and the simulator regression
 
@@ -152,15 +152,18 @@ nosh/
 │       │   ├── users/           # profile, product-data deletion
 │       │   ├── schedules/       # meal schedule and Home/Work anchors
 │       │   ├── places/
+│       │   ├── catalog/         # dish catalog: tables, checks, loading, merges, scoring (no routes)
 │       │   ├── recommendations/ # policy_v0
 │       │   ├── suggestions/
 │       │   ├── visits/
 │       │   └── notifications/   # table models only
-│       ├── alembic/versions/    # migrations 0001–0005
+│       ├── alembic/versions/    # migrations 0001–0006
 │       ├── tests/
 │       └── jobs/                # same uv project and `app` package as the API
-│           └── ingest_places/
-├── catalog/                 # catalog rules, run report, 500-dish sample (data only)
+│           ├── ingest_places/
+│           ├── load_catalog/     # loads a catalog release
+│           └── evaluate_catalog/ # scores a generated batch
+├── catalog/                 # catalog rules, run report, 500-dish sample, answer-key corrections
 ├── prototypes/              # static web prototypes: lunch pick, catalog explorer
 ├── .claude/skills/          # restaurant, menu and hours gathering skills
 ├── .easignore               # what EAS cloud builds leave out (D051)
@@ -178,7 +181,7 @@ nosh/
 
 Jobs live inside `services/api/jobs/` and import the application as the top-level `app` package, exactly like the API and its tests. Run them from `services/api` as `uv run --frozen python -m jobs.<job>.<module>`; never import through `services.api.app`. The directories describe ownership boundaries, not separately deployed services.
 
-**Planned (not implemented):** new modules inside the same `app` package for the dish catalog, offerings and acquisition, dish experiences, and rewards; new jobs for acquisition, catalog mapping, evaluation, and notification scheduling. Module names are not decided.
+**Planned (not implemented):** new modules inside the same `app` package for offerings and acquisition, dish experiences, and rewards; new jobs for acquisition, catalog mapping, and notification scheduling. Module names are not decided.
 
 ## 6. Component responsibilities
 
@@ -229,9 +232,19 @@ Implemented today (`policy_v0`): load eligible fixture places within a fixed 1,6
 
 Planned: a deterministic dish policy that reads only published offerings, plus the live status/hours eligibility input, with no LLM call (D032, D034, D041). Its weights and the meaning of each response for dishes are open (open questions 6–9). RECOMMENDATIONS.md describes the policy.
 
-### Acquisition and catalog (planned, not implemented)
+### Dish catalog (implemented; not used by the API yet)
 
-Offline jobs that turn outside sources into published dish offerings (flow 1 in section 8). LLMs may help with catalog generation and menu mapping, each with its own evaluation set (D041). The first supply is a hand-verified index for downtown San Mateo (D042).
+`app/catalog/` holds the shared catalog. It has no routes.
+
+- **Checks** (`records.py`, `vocab.py`; pure). Every value is in the vocabulary, names and numbers are unique, parents exist and form no loop, and ingredients have the right shape. The vocabulary matches the original `vocab_v1.json`; the country list is ours (`catalog/README.md`).
+- **Loading** (`loading.py`, `jobs/load_catalog`). All checks run first, then one transaction, so a failure loads nothing. The same file and number again is a no-op. Different contents under a loaded number, or a number older than the newest, is refused. A later release adds dishes and updates only facts still marked generated. It never overwrites a reviewed or source-backed fact; it reports the ones it kept. It writes only the facts that changed; the order of a list such as proteins or aliases does not count as a change. It is refused if a loaded dish is missing, and it never deletes a dish. A new name for a loaded number is refused unless allowed with `--rename <number>`, because the number may have been reused for another dish (D040). A protected name is kept and reported instead, and a merged dish's name is ignored. If the names that result would repeat, ignoring case, the file is refused.
+- **Identity** (`service.py`). `resolve_dish_id` follows a redirect. `merge_dishes` leaves the redirect, keeps redirects one step long, copies the old name and aliases to the target, and repoints base links without making a loop. The target keeps its aliases mark: a merge is an owner decision, so a reviewed list stays protected and can hold copied names nobody reviewed one by one. To break a loop, one base link is dropped: an unprotected one if there is one, then one an earlier merge already emptied, then a merge target's, then the lowest number. A later load uses the same rule, so it repeats what the merges decided. A split is a new dish with a new number. These functions do not commit; the caller does.
+- **Changes at the same time.** Loads and merges take an advisory lock and then lock the four dish tables (`SHARE ROW EXCLUSIVE`) before reading. So they wait for an open review made with plain SQL and see it, and new reviews wait for them. Reads are not blocked. Both need a `READ COMMITTED` transaction and refuse any other.
+- **Scoring** (`evaluation.py`, `jobs/evaluate_catalog`; pure, no database). Compares a batch with the answer key (D053).
+
+### Acquisition (planned, not implemented)
+
+Offline jobs that turn outside sources into published dish offerings (flow 1 in section 8). LLMs may help with menu mapping, with its own evaluation set (D041). The first supply is a hand-verified index for downtown San Mateo (D042).
 
 ### Place ingestion (historical)
 
@@ -241,9 +254,9 @@ Offline jobs that turn outside sources into published dish offerings (flow 1 in 
 
 All user-owned tables include `user_id`, and `created_at`/`updated_at` where applicable. Timestamps are stored in UTC. Meal schedules also store an IANA time-zone name.
 
-### 7.1 Implemented today (migrations 0001–0005)
+### 7.1 Implemented today (migrations 0001–0006)
 
-Fourteen tables. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue.
+Nineteen tables: fourteen restaurant-era ones and five for the dish catalog. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog.
 
 Under the pivot, the restaurant tables below (`user_place_states`, `visits`, and the place-shaped columns of `proposals`) become frozen, read-only history (D036). That is planned; today they are live.
 
@@ -421,23 +434,29 @@ A proposal-backed visit requires a prior `go` response on that exact proposal an
 
 Nothing writes to `device_tokens` or `notification_deliveries` today.
 
+#### Shared dish catalog (migration 0006)
+
+Owned by Nosh (D034): not provider content and not personal data, so a user's deletion never touches it. Filled only by `jobs/load_catalog`. No other table refers to it yet. No foreign key cascades, so a dish cannot be deleted by accident.
+
+- **`catalog_releases`** — one row per loaded version: `edition` and `release` (unique together, D053), `rules_version`, `source_sha256`, `dish_count`, `loaded_at`.
+- **`dishes`** — `id` is the permanent catalog number (D040). The database never generates it. The facts are typed columns: `name`, `home_country` (exactly one, required), `secondary_country`, `cuisine_tags`, `base_dish_id`, `adaptations`, `orderable`, `format`, `role`, `proteins`, `starch`, `methods`, `spice` (0–3), `heaviness` (1–3), `temperature`, `flavours`, `textures`, `typically_contains`, `us_familiarity` (1–4), `meal_fit`, `description`, `note`. Also `merged_into_id` (the redirect), `first_release_id` and `last_release_id` (the newest release loaded while the dish was unmerged). A name is unique, ignoring case, among dishes that are not merged. There is no variant level (D046). `base_dish_id` is for ranking similarity only; it never affects novelty or rewards.
+- **`dish_aliases`** — `dish_id` and `alias`. No ID of their own. Unique within a dish, ignoring case; two dishes may share one.
+- **`dish_ingredients`** — `dish_id`, `name`, `role`, `centrality` (1–3), `position`.
+- **`dish_fact_marks`** — one row for every dish and fact, including the name, aliases and ingredients: `mark` (`generated`, `reviewed` or `source_backed`), `source_reference` (required for `source_backed`), `marked_at` (D040). A merge that copies names keeps the target's `aliases` mark.
+
+Allowed text values are checked in `app/catalog/vocab.py`, not in the database. `typically_contains` describes the usual recipe, not any restaurant's version.
+
 ### 7.2 Planned (not implemented)
 
-> None of the tables in this section exist. They are the minimum set implied by D032–D040, with the catalog shape set by D046. Column-level design is not done; only purposes are described. All are created by additive migrations with tested downgrades, so existing data stays readable (D036).
+> None of the tables in this section exist. They are the minimum set implied by D032–D040. The shared catalog is built (§7.1). Column-level design is not done; only purposes are described. All are created by additive migrations with tested downgrades, so existing data stays readable (D036).
 
 **Three data classes (D034).** Every planned table except `dish_offering` (see below; open question 25) belongs to exactly one class:
 
-1. **Shared catalog** (owned by Nosh): `dish`, `dish_alias`, `dish_trait`.
+1. **Shared catalog** (owned by Nosh): built; see §7.1.
 2. **Provider content** (from outside sources): `menu_item`, and the source-backed parts of `places`/`place_sources`. Every provider-content row is tagged with its source, retrieval date, and expiry, and all content from one source can be purged on its own.
 3. **Personal data** (what a user tells Nosh or does in it): `user_dish_preference`, `dish_experience`, `reward`, and the meal area.
 
 `dish_offering` links catalog to branch. It is Nosh's reviewed, published claim that a branch serves a dish, built from provider evidence; which data class it belongs to, and what happens to it when its source expires or is purged, are not decided (open question 25).
-
-#### Shared catalog
-
-- **`dish`** — the catalog's dishes (D040, amended by D046). Each dish has a permanent ID. There is no variant level and no variant table: a version that eats differently is its own dish, told apart by a qualifier in its name ("Thai fried rice", "Yangzhou fried rice") or by its own name ("nasi goreng"). A dish may carry an optional link to one base dish (miso carbonara → carbonara); the link is used only for ranking similarity and never affects novelty or rewards. Merging two dishes leaves a redirect from the old ID; splitting never moves a user's past experiences. The catalog is versioned. Cuisine comes from here, which replaces per-place cuisine labels for dish work. The target size is about 10,000 dishes.
-- **`dish_alias`** — other names for a dish (D040). Aliases have no IDs of their own: a name is not a different thing to eat. Used when mapping menu text to the catalog.
-- **`dish_trait`** — facts about a dish, such as its home country, its cuisine tags, or its ingredients (D040, D046). Each dish has exactly one home country for unlock purposes: where the dish, as named, was created (for a fusion dish, where the fusion was created). A dish may have several cuisine tags; they never unlock anything (D039, D046). Every fact is marked as generated, reviewed, or source-backed, and a generated fact stays marked generated until the owner reviews it (D047). Whether home country and cuisine tags are stored here or as columns on `dish` is part of the column design, which is not done.
 
 #### Branch registry and provider content
 
@@ -466,7 +485,6 @@ These structures are needed but not decided. No table is added for them here.
 - **Where the meal area is stored (D035).** It is a coarse cell, never a point. Cell size, confirmation, and retention are open question 11.
 - **How system supersession of a proposal is recorded (D037)** — it must be distinct from user responses and carry a reason (open question 24).
 - **How appended correction events for dish experiences are stored (D038)** — on `dish_experience` itself or in a separate event structure (open question 24).
-- **How catalog merge redirects and catalog versions are stored (D040).** Version numbering is decided by D053 ("edition.release"; the 2 December 2026 catalog is 1.0); how versions are stored is not designed.
 - **Source registry and per-source purge (D034)** — how sources, retrieval dates, and expiry are recorded so a purge can find everything from one source.
 
 ## 8. Planned data flows
@@ -688,7 +706,8 @@ Run the checks in `README.md` for current results; this document does not record
 - migrations from an empty database, with rollback;
 - idempotent session and response writes, including genuine concurrent-database tests;
 - authorization boundaries;
-- product-data deletion cleanup.
+- product-data deletion cleanup;
+- catalog loading, protected facts, reviews made during a load or merge, merges and redirects, and the 0006 downgrade with rows present.
 
 Planned additions: notification deduplication; single-commit confirmation with idempotent rewards under concurrency; correction and retraction re-evaluating rewards; per-source purge; deletion of the new personal tables.
 
@@ -703,7 +722,8 @@ Planned additions: notification deduplication; single-commit confirmation with i
 - Retain the existing cuisine-policy simulator as a regression and mechanism test.
 - Compare policy versions on common synthetic or logged sessions.
 - Today: prevent release if a policy recommends visited or ineligible places.
-- Planned: evaluation sets for catalog generation and menu mapping (D041); the dish policy never recommends an offering that is unpublished, ineligible, or against an explicit constraint.
+- Today: a generated catalog batch is scored against the answer key (D053), offline and outside CI, because the key is read from the full catalog.
+- Planned: an evaluation set for menu mapping (D041); the dish policy never recommends an offering that is unpublished, ineligible, or against an explicit constraint.
 
 ## 18. Environments and deployment
 

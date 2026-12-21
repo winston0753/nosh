@@ -10,7 +10,7 @@ This repository holds the parts that are built today:
 |---|---|---|
 | **Suggestion API** | Ranks restaurants for a meal window, runs the Go / Another / Not today / Been here session, and records visits, ratings, history and progress | [`services/api/`](services/api/) |
 | **Mobile app** | Sign-in, meal-time setup, the suggestion screen, visit confirmation, history and progress | [`apps/mobile/`](apps/mobile/) |
-| **Dish catalog** | Labelling rules, a report on how the catalog was generated and scored, and a 500-dish sample | [`catalog/`](catalog/) |
+| **Dish catalog** | Labelling rules, a report on how the catalog was generated and scored, and a 500-dish sample. The API project has its tables, loader and batch scorer | [`catalog/`](catalog/), [`services/api/app/catalog/`](services/api/app/catalog/) |
 | **Dish-first prototypes** | Two web pages: a phone-first lunch pick that suggests one dish at a real San Mateo restaurant, and a catalog explorer | [`prototypes/`](prototypes/) |
 | **Cuisine-policy simulation** | Tests which strategy for picking a cuisine gets people to try the most new places | [`spike/`](spike/) |
 | **Gathering workflow** | Claude Code skills that select a neighbourhood's restaurants and capture their menus and opening hours. The neighbourhood list, its check script and the gathered data are kept outside this repository | [`.claude/skills/`](.claude/skills/) |
@@ -53,7 +53,7 @@ Nosh is moving from suggesting a restaurant to suggesting one specific dish ther
 
 Each batch is scored against hidden answer-key dishes. The answer key was itself drafted by agents, so the scores measure consistency, not accuracy. The [run report](catalog/run-report-2026-12.md) gives the agreement for every field and lists the open problems.
 
-The full catalog (5,495 dishes from 164 countries and places) and the pipeline that made it are kept outside this repository. This repository has the rules, the run report and a [500-dish sample](catalog/catalog-sample.json). Every record is generated and not yet reviewed by a person, and no application code reads the catalog yet. (The personal build bundles the lunch-pick data file, which was built from the full catalog; it does not read the files in `catalog/`.) The full catalog is catalog 1.0, built under rules v1.1; how later versions are numbered and measured is in D053.
+The full catalog (5,495 dishes from 164 countries and places) and the pipeline that made it are kept outside this repository. This repository has the rules, the run report and a [500-dish sample](catalog/catalog-sample.json). Every record is generated and not yet reviewed by a person. The catalog can be loaded into the database (see [below](#dish-catalog)), but no API route, ranking or screen uses it yet. (The personal build bundles the lunch-pick data file, which was built from the full catalog; it does not read the files in `catalog/`.) The full catalog is catalog 1.0, built under rules v1.1; how later versions are numbered and measured is in D053.
 
 ## Tech stack
 
@@ -97,6 +97,28 @@ curl -H "Authorization: Bearer 00000000-0000-0000-0000-000000000001" \
 ```
 
 Local-development sign-in only starts when the app environment is local or test and the database is on localhost.
+
+### Dish catalog
+
+Optional: nothing in the API or the app uses it yet. You need the full catalog file, which is not in this repository. Run `alembic upgrade head` first.
+
+```bash
+cd services/api
+
+DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev \
+  uv run --frozen python -m jobs.load_catalog.loader /path/to/catalog.json 1.0
+```
+
+It takes a few seconds. It checks the whole file first, and any problem means nothing is loaded. Running it again changes nothing. A later file that gives a loaded dish number a new name is refused; if it is still the same dish, add `--rename <number>`, once for each dish. To try it without the full file, load `../../catalog/catalog-sample.json` with `--allow-sample`, but only into the test database: the sample takes the release number, so the full file can no longer load as 1.0.
+
+To score a generated batch against the answer key (no database needed):
+
+```bash
+uv run --frozen python -m jobs.evaluate_catalog.evaluate \
+  --catalog /path/to/catalog.json --batch /path/to/batch.json
+```
+
+It exits with 0 for a pass, 1 for a fail and 2 when a file cannot be used, for example a batch without a filled `dishes` list. The pass mark is D053.
 
 ### Mobile app
 
@@ -214,6 +236,7 @@ services/api/
     api/              Version 1 router
     auth/             Supabase token checks and the local-development adapter
     schedules/        Meal schedule and saved places (home, work)
+    catalog/          Dish catalog: tables, checks, loading, merges, batch scoring
     places/           Restaurant data, PostGIS filtering, "been here" state
     recommendations/  policy_v0 ranking engine (pure functions)
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
@@ -221,14 +244,14 @@ services/api/
     users/            Profile and deletion of product data
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
-  jobs/               Batch jobs (fixture importer)
+  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer)
   alembic/            Database migrations
   tests/              Unit and integration tests
 apps/mobile/
   app/                Screens: sign-in, suggestion, schedule, history, progress, settings, confirmation
   app/personal/       Personal-mode screens (D051): onboarding, today's ticket, confirmation, journal, settings
   src/                API client, auth, hooks and components; src/personal/ holds personal mode's logic
-catalog/              Dish catalog rules, run report and 500-dish sample
+catalog/              Dish catalog rules, run report, 500-dish sample and answer-key corrections
 prototypes/           Dish-first web prototypes: lunch pick and catalog explorer
 spike/                Cuisine-policy simulation
 tests/                Simulation tests

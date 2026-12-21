@@ -7,12 +7,14 @@ Integration tests (marked @pytest.mark.integration) require DATABASE_URL.
 from __future__ import annotations
 
 import os
+import subprocess
 import uuid
 
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 
 def _dev_user_id() -> uuid.UUID:
@@ -74,3 +76,44 @@ async def db_session():
     async with factory() as session:
         yield session
     await engine.dispose()
+
+
+# Default to local port 5433 (db_test); CI overrides via DATABASE_URL env var.
+DB_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://nosh:nosh_dev@localhost:5433/nosh_test")
+DB_SYNC_URL = (
+    DB_URL.replace("asyncpg", "psycopg2")
+    .replace("+asyncpg", "+psycopg2")
+    .replace("postgresql+asyncpg", "postgresql+psycopg2")
+)
+
+# ---------------------------------------------------------------------------
+# Session-scoped engine + schema setup
+# ---------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture(scope="session")
+async def engine():
+    e = create_async_engine(DB_URL, echo=False)
+    subprocess.run(
+        ["uv", "run", "--frozen", "alembic", "upgrade", "head"],
+        check=True,
+        env={**os.environ, "DATABASE_URL": DB_SYNC_URL},
+    )
+    yield e
+    await e.dispose()
+
+
+@pytest_asyncio.fixture
+async def db(engine):
+    """Per-test rollback-isolated session."""
+    async with engine.connect() as conn:
+        await conn.begin()
+        factory = async_sessionmaker(
+            bind=conn,
+            class_=AsyncSession,
+            expire_on_commit=False,
+            join_transaction_mode="create_savepoint",
+        )
+        async with factory() as session:
+            yield session
+        await conn.rollback()

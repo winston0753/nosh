@@ -17,51 +17,11 @@ import uuid
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from tests.conftest import DB_SYNC_URL
 
 pytestmark = pytest.mark.integration
-
-# Default to local port 5433 (db_test); CI overrides via DATABASE_URL env var.
-_DB_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://nosh:nosh_dev@localhost:5433/nosh_test")
-_SYNC_URL = (
-    _DB_URL.replace("asyncpg", "psycopg2")
-    .replace("+asyncpg", "+psycopg2")
-    .replace("postgresql+asyncpg", "postgresql+psycopg2")
-)
-
-# ---------------------------------------------------------------------------
-# Session-scoped engine + schema setup
-# ---------------------------------------------------------------------------
-
-
-@pytest_asyncio.fixture(scope="session")
-async def engine():
-    e = create_async_engine(_DB_URL, echo=False)
-    import subprocess
-
-    subprocess.run(
-        ["uv", "run", "--frozen", "alembic", "upgrade", "head"],
-        check=True,
-        env={**os.environ, "DATABASE_URL": _SYNC_URL},
-    )
-    yield e
-    await e.dispose()
-
-
-@pytest_asyncio.fixture
-async def db(engine):
-    """Per-test rollback-isolated session."""
-    async with engine.connect() as conn:
-        await conn.begin()
-        factory = async_sessionmaker(
-            bind=conn,
-            class_=AsyncSession,
-            expire_on_commit=False,
-            join_transaction_mode="create_savepoint",
-        )
-        async with factory() as session:
-            yield session
-        await conn.rollback()
 
 
 @pytest_asyncio.fixture
@@ -187,7 +147,7 @@ async def test_migration_round_trip():
         ["uv", "run", "--frozen", "alembic", "downgrade", "base"],
         capture_output=True,
         text=True,
-        env={**os.environ, "DATABASE_URL": _SYNC_URL},
+        env={**os.environ, "DATABASE_URL": DB_SYNC_URL},
     )
     assert result.returncode == 0, result.stderr
 
@@ -195,7 +155,7 @@ async def test_migration_round_trip():
         ["uv", "run", "--frozen", "alembic", "upgrade", "head"],
         capture_output=True,
         text=True,
-        env={**os.environ, "DATABASE_URL": _SYNC_URL},
+        env={**os.environ, "DATABASE_URL": DB_SYNC_URL},
     )
     assert result.returncode == 0, result.stderr
 

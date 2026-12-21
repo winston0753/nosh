@@ -1,0 +1,216 @@
+{
+  "about": "Changes that bring the answer key (dishes 1 to 208 of catalog 1.0) up to rules v1.1 (D053). They apply only when a batch is scored; catalog 1.0 is unchanged. All of them are generated judgements that nobody has reviewed.",
+  "catalog": "1.0",
+  "rules": "1.1",
+  "mark": "generated",
+  "corrections": [
+    {
+      "n": 4,
+      "name": "Peking duck",
+      "field": "starch",
+      "from": "wheat dough",
+      "to": "bread",
+      "reason": "The pancake is a griddled wheat flatbread used as a wrap, which v1.1 calls bread."
+    },
+    {
+      "n": 10,
+      "name": "Yangzhou fried rice",
+      "field": "contains",
+      "from": ["pork", "shellfish", "egg", "soy"],
+      "to": ["pork", "shellfish", "egg", "gluten", "soy"],
+      "reason": "Char siu is made with soy sauce, and soy sauce counts as soy and gluten."
+    },
+    {
+      "n": 11,
+      "name": "Jianbing",
+      "field": "role",
+      "from": "snack",
+      "to": "main",
+      "reason": "One filled crepe with egg and fried dough is a whole meal, even though it is street food."
+    },
+    {
+      "n": 24,
+      "name": "Kimchi jjigae",
+      "field": "contains",
+      "from": ["pork", "shellfish", "fish", "soy", "sesame"],
+      "to": ["pork", "shellfish", "fish", "gluten", "soy", "sesame"],
+      "reason": "It lists gochujang, which is usually made with wheat or barley."
+    },
+    {
+      "n": 27,
+      "name": "Tteokbokki",
+      "field": "role",
+      "from": "snack",
+      "to": "main",
+      "reason": "A normal plate of rice cakes and fish cake with egg is a meal, even though it is street food."
+    },
+    {
+      "n": 32,
+      "name": "Pad kra pao",
+      "field": "protein",
+      "from": ["chicken", "egg"],
+      "to": ["pork", "egg"],
+      "reason": "Its own ingredients and allergens name pork, and no chicken."
+    },
+    {
+      "n": 74,
+      "name": "Momo",
+      "field": "role",
+      "from": "small plate",
+      "to": "main",
+      "reason": "A normal plate of momo is a meal; the run 4 report names this case."
+    },
+    {
+      "n": 103,
+      "name": "Shiro wat",
+      "field": "contains",
+      "from": [],
+      "to": ["dairy"],
+      "reason": "Niter kibbeh is spiced butter."
+    },
+    {
+      "n": 126,
+      "name": "Paella valenciana",
+      "field": "contains",
+      "from": [],
+      "to": ["shellfish"],
+      "reason": "It lists snail, and molluscs count as shellfish."
+    },
+    {
+      "n": 137,
+      "name": "Currywurst",
+      "field": "role",
+      "from": "snack",
+      "to": "main",
+      "reason": "A sausage with fries is a meal, even though it is street food."
+    },
+    {
+      "n": 137,
+      "name": "Currywurst",
+      "field": "contains",
+      "from": ["pork"],
+      "to": ["pork", "fish"],
+      "reason": "Worcestershire sauce is made with anchovies."
+    },
+    {
+      "n": 148,
+      "name": "Buffalo wings",
+      "field": "contains",
+      "from": ["dairy"],
+      "to": ["fish", "dairy"],
+      "reason": "Worcestershire sauce is made with anchovies."
+    },
+    {
+      "n": 158,
+      "name": "California roll",
+      "field": "role",
+      "from": "small plate",
+      "to": "main",
+      "reason": "A normal order of rolls is a meal; the catalog calls every other American sushi roll a main."
+    },
+    {
+      "n": 178,
+      "name": "Doubles",
+      "field": "role",
+      "from": "snack",
+      "to": "main",
+      "reason": "A normal portion is a meal, even though it is street food; the run 4 report names this case."
+    },
+    {
+      "n": 179,
+      "name": "Griot",
+      "field": "starch",
+      "from": "root or plantain",
+      "to": "none",
+      "reason": "No plantain or root is in its ingredients, so v1.1 does not allow a starch here."
+    },
+    {
+      "n": 181,
+      "name": "Lomo saltado",
+      "field": "starch",
+      "from": "none",
+      "to": "potato",
+      "reason": "Fried potato is in the stir-fry itself and is marked as defining the dish."
+    },
+    {
+      "n": 189,
+      "name": "Asado",
+      "field": "contains",
+      "from": ["pork", "beef", "gluten"],
+      "to": ["pork", "beef", "dairy", "gluten"],
+      "reason": "It lists provolone, a cheese."
+    },
+    {
+      "n": 191,
+      "name": "Choripán",
+      "field": "role",
+      "from": "snack",
+      "to": "main",
+      "reason": "A whole sausage in a baguette is a meal, even though it is street food."
+    },
+    {
+      "n": 195,
+      "name": "Pabellón criollo",
+      "field": "contains",
+      "from": ["beef"],
+      "to": ["beef", "fish"],
+      "reason": "Worcestershire sauce is made with anchovies."
+    },
+    {
+      "n": 198,
+      "name": "Australian meat pie",
+      "field": "role",
+      "from": "snack",
+      "to": "main",
+      "reason": "One full-size pie is a meal, like the Cornish pasty and Forfar bridie."
+    },
+    {
+      "n": 198,
+      "name": "Australian meat pie",
+      "field": "contains",
+      "from": ["beef", "gluten"],
+      "to": ["beef", "fish", "dairy", "gluten"],
+      "reason": "Worcestershire sauce is made with anchovies, and its pastries are normally made with butter."
+    },
+    {
+      "n": 206,
+      "name": "Musakka",
+      "field": "protein",
+      "from": ["lamb"],
+      "to": ["beef"],
+      "reason": "Its own ingredients and allergens name ground beef, and no lamb."
+    }
+  ],
+  "not_scored": [
+    {
+      "n": 45,
+      "name": "Curry laksa",
+      "field": "ing",
+      "problem": "The laksa paste is not listed by name, only its parts."
+    },
+    {
+      "n": 50,
+      "name": "Rendang",
+      "field": "ing",
+      "problem": "The rempah (spice paste) is not listed by name, only its parts."
+    },
+    {
+      "n": 58,
+      "name": "Fish amok",
+      "field": "ing",
+      "problem": "The kroeung (curry paste) is not listed by name, only its parts."
+    },
+    {
+      "n": 189,
+      "name": "Asado",
+      "field": "ing",
+      "problem": "Chimichurri is listed by name without its two or three defining parts."
+    },
+    {
+      "n": 191,
+      "name": "Choripán",
+      "field": "ing",
+      "problem": "Chimichurri is listed by name without its two or three defining parts."
+    }
+  ]
+}
