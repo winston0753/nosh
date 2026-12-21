@@ -1,13 +1,14 @@
 /**
  * Keeps the scheduled lunch reminders in step with settings and history: on
- * app start, and (debounced) whenever the reminder, taste seeds, events or the
+ * app start, and (debounced) whenever the reminder, taste seeds, events, shown dishes or the
  * lunch window change.  Work runs on the shared serial reminder queue; each
  * run is idempotent.
  *
  * Order matters: the picks a run will announce are saved first, and the
  * notifications are scheduled only if that save worked, so a notification
  * never names a dish Today would not lead with.  With the reminder off or no
- * permission, the stored picks are cleared.  A run started before Erase
+ * permission, the picks still ahead are cleared; those already named stay for
+ * a week so their dishes rest (D055).  A run started before Erase
  * writes nothing.
  */
 
@@ -20,7 +21,7 @@ import { enqueueReminderWork, reminderEpoch } from './reminderQueue';
 const DEBOUNCE_MS = 1000;
 
 export function useReminderSync(): void {
-  const { ready, data, settings, events, lunch, announced, saveAnnounced } = usePersonal();
+  const { ready, data, settings, events, lunch, announced, saveAnnounced, shown } = usePersonal();
   const [permissionTick, setPermissionTick] = useState(0);
   const latest = useRef({ announced, saveAnnounced });
   useEffect(() => {
@@ -37,12 +38,12 @@ export function useReminderSync(): void {
       enqueueReminderWork(async () => {
         const now = new Date();
         const allowed = reminder.enabled && (await hasNotificationPermission());
+        const { announced: prev, saveAnnounced: save } = latest.current;
         const plan = allowed
-          ? planReminders({ reminder, now, data: data.ok ? data.data : null, seeds, events })
+          ? planReminders({ reminder, now, data: data.ok ? data.data : null, seeds, events, shown, announced: prev })
           : [];
         if (epoch !== reminderEpoch()) return; // erased meanwhile
-        const { announced: prev, saveAnnounced: save } = latest.current;
-        const next = allowed ? mergeAnnounced(prev, plan, now) : {};
+        const next = mergeAnnounced(prev, plan, reminder, now);
         if (JSON.stringify(next) !== JSON.stringify(prev)) {
           try {
             await save(next);
@@ -60,5 +61,5 @@ export function useReminderSync(): void {
       });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [ready, data, reminder, seeds, events, lunch.key, permissionTick]);
+  }, [ready, data, reminder, seeds, events, shown, lunch.key, permissionTick]);
 }

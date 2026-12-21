@@ -1181,6 +1181,32 @@ Also:
 - This answers the remaining part of open question 1.
 - D040's "do not guess" principle still holds: step 2 applies only when exactly one dish fits.
 
+## D055 — Personal mode: no dish twice in one lunch, and a week's rest after it is shown
+
+- **Status:** Accepted 2026-12-21 by the owner, for the personal build only (D051). Implemented
+- **Date:** 2026-12-21
+- **Relates to:** D011, D041, D051, D052; open questions 9 and 21
+
+### Context
+
+With chicken teriyaki as the only dish picked in onboarding, all three picks for a lunch were chicken teriyaki, at three restaurants. The ranking scored each dish at each restaurant separately, gave a liked dish a fixed high score, and Another removed the dish only at the restaurant passed. Nothing carried over from day to day, so the same picks returned daily.
+
+### Decision
+
+- **Within a lunch, each dish is offered once.** Another removes the dish at every restaurant for that lunch.
+- **Across days, a dish shown in the past seven days scores half.** Shown means its ticket was on screen, a lunch reminder named it, or the user answered it with Go or Another. It is rested, not removed: it can return when nothing else scores higher.
+- **A pick on screen stays for that lunch** until the user passes it, even if the reminder is replanned. The lunch being ranked never rests its own picks, and "See the three again" shows the same dishes in the same order.
+- The reminder plan uses the same rule, and each planned pick counts as shown for the lunches after it. A reminder cancelled before it fires counts for nothing, and none is sent once all three picks were passed.
+
+### Scoped to the personal build
+
+This answers open question 21 for the owner's phone only. The product's rule stays open. A pass is still not a dislike.
+
+### Consequences
+
+- The dishes shown are kept on the phone by lunch window for about a week, outside the event log, and Erase removes them.
+- Later picks in a week can be looser matches to the user's taste.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -1207,7 +1233,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 18. **Sign-in identity deletion.** Deleting an account should also delete the sign-in identity; the mechanism is not designed (today only product data is deleted).
 19. **Earlier tester-readiness work.** **Answered by D048 (2026-11-17):** no general offline write queue; Milestone 5 stores and retries an unsent after-meal confirmation; Milestone 6 has the EAS/TestFlight build and the Fly.io deployment (D030); the owner makes real icons before the first TestFlight build.
 20. **Initial dish preferences (cold start).** What onboarding asks about dishes, and how those answers shape suggestions for a new user who has no dish experiences yet.
-21. **Repetition.** Whether the same dish, or the same branch, may be proposed again within a session or in back-to-back meal windows.
+21. **Repetition.** Whether the same dish, or the same branch, may be proposed again within a session or in back-to-back meal windows. The personal build has its own answer (D055); the product's stays open.
 22. **Variants and the North Star (D033, D039).** **Answered by D046 (2026-11-17):** there is no variant level; a newly named version (miso carbonara after carbonara) is its own dish, so it counts as a personally-new dish and gets a journal entry and a discovery moment. It unlocks a cosmetic only if its home country is new to the user.
 23. **Nothing eligible.** What the user sees when no published offering is eligible, and whether any rule may be relaxed. Explicit constraints may not.
 24. **Planned schema details.** How variants are represented relative to dishes: **answered by D046 (2026-11-17)** — no variant level; each version is its own dish with an optional link to one base dish. Still open: how a system-superseded proposal and its reason are recorded, separate from user responses (D037); whether appended corrections live on the dish experience or in a separate event structure (D038); and whether dish proposals keep filling the existing `proposals.place_id` and `cuisine_id` columns or those columns become nullable (the new offering reference itself is decided, D032).

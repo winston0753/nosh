@@ -9,15 +9,19 @@
  *    liked dish gets a fixed familiar score (0.42).  With no liked dishes,
  *    familiar dishes score higher (popular fallback).
  * 3. A dish already eaten counts for less (×0.7).
- * 4. Each Another on a restaurant multiplies its dishes by 0.8; the passed
- *    dish-at-restaurant is removed.
- * 5. Ties break by dish ID, then restaurant name.
+ * 4. A dish shown at a lunch in the past week counts for less (×0.5), so other
+ *    dishes get a turn (D055).
+ * 5. Each Another on a restaurant multiplies its dishes by 0.8.  The passed dish
+ *    is removed at every restaurant for this lunch, so the picks are always
+ *    different dishes (D055).
+ * 6. Ties break by not shown recently, then dish ID, then restaurant name.
  */
 
 import type { DayKey, Dish, Offer, PilotData, Restaurant } from './types';
 
 export const LIKED_SCORE = 0.42;
 export const TRIED_FACTOR = 0.7;
+export const RECENT_FACTOR = 0.5;
 export const ANOTHER_PENALTY = 0.8;
 export const MIN_OPEN_MINUTES = 30;
 
@@ -29,6 +33,8 @@ export interface RankInput {
   liked: readonly number[];
   /** Dishes already eaten. */
   tried: readonly number[];
+  /** Dishes shown at earlier lunches in the past week (`recentDishes`). */
+  recent?: readonly number[];
   /** Passed candidates, as `candidateKey(dishId, restaurantName)`. */
   skip: readonly string[];
   /** Number of Anothers per restaurant name in this meal. */
@@ -80,14 +86,15 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
     .filter((x): x is { r: Restaurant; until: number } => x.until !== null);
   const tried = new Set(input.tried);
   const liked = new Set(input.liked);
-  const skip = new Set(input.skip);
+  const recent = new Set(input.recent ?? []);
+  const passed = new Set(input.skip.map((k) => Number(k.split('@')[0])));
   const cands: Candidate[] = [];
 
   for (const { r, until } of open) {
     for (const o of r.offers) {
       const d = data.dishes[o.d];
       if (!isLunchMain(d)) continue;
-      if (skip.has(candidateKey(o.d, r.name))) continue;
+      if (passed.has(o.d)) continue;
       let s: number;
       let why: string;
       if (liked.has(o.d)) {
@@ -115,6 +122,7 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
           : 'Something new for you.';
       }
       if (tried.has(o.d)) s *= TRIED_FACTOR;
+      if (recent.has(o.d)) s *= RECENT_FACTOR;
       s *= Math.pow(ANOTHER_PENALTY, input.penalties[r.name] ?? 0);
       cands.push({
         restaurant: r,
@@ -132,6 +140,7 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
   cands.sort(
     (a, b) =>
       b.score - a.score ||
+      Number(recent.has(a.dishId)) - Number(recent.has(b.dishId)) ||
       a.dishId - b.dishId ||
       a.restaurant.name.localeCompare(b.restaurant.name),
   );
