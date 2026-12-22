@@ -1,7 +1,7 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-12-21
+- **Last updated:** 2026-12-22
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
@@ -1083,7 +1083,7 @@ This build departs from rules written for the server product. The departures app
 
 ## D052 — Personal mode: the lunch ticket screen, and a reminder that names the pick
 
-- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Merged as PR #19 (2026-12-16)
+- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Merged as PR #19 (2026-12-16). To be amended by D056 (accepted 2026-12-22, not implemented): the app still works as described here
 - **Date:** 2026-12-16
 - **Relates to:** D035, D037, D044, D050, D051; open questions 9 and 12
 
@@ -1206,6 +1206,30 @@ This answers open question 21 for the owner's phone only. The product's rule sta
 
 - The dishes shown are kept on the phone by lunch window for about a week, outside the event log, and Erase removes them.
 - Later picks in a week can be looser matches to the user's taste.
+
+## D056 — Personal mode: the taste map redesign
+
+- **Status:** Accepted 2026-12-22 by the owner, for the personal build only (D051). Not implemented: only a throwaway risk test exists. Recorded by Claude from the owner's approval of the build plan
+- **Date:** 2026-12-22
+- **Relates to:** amends D052; keeps D037, D051, D055
+
+### Decision
+
+- **One map replaces the separate screens.** Dishes are towns on a map of five flavor regions. Three views share it: Flavor country, Today and You.
+- **The map shows 13 towns a day,** 6 tried and 7 not, and about 3 change each day. Tried towns are in color, untried ones in pencil.
+- **Parts of D052 that this replaces:** the lunch ticket, swiping left for another pick, and tearing the stub to Go. They become the map's Today view, swiping up for another pick, and sliding to go.
+- **What stays:** how lunch is picked, the stored data, Go being final once recorded (D037), everything on the phone (D051), and a dish's week of rest (D055). The old screens keep working until the last step of the plan.
+- **New libraries:** `@shopify/react-native-skia` draws the map; `react-native-reanimated`, `react-native-worklets` and `react-native-gesture-handler` move it. They stay at the versions Expo SDK 58 expects, so that Expo Go can run them.
+- **The map is tested on the owner's phone first** (`docs/tastemap/m0-checklist.md`).
+
+### If the test fails
+
+Step down in this order and test again: Skia with fewer effects; `react-native-svg` with three fixed views; three still maps.
+
+### Consequences
+
+- The app gets larger, because Skia adds native code to the next TestFlight build.
+- Expo SDK 58 stays for the whole redesign.
 
 ## Open questions
 
