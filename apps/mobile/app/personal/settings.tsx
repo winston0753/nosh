@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, SafeAreaView, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button } from '../../src/personal/components/Ui';
+import { mapTestEnabled } from '../../src/personal/mapTest/enabled';
 import { syncReminder } from '../../src/personal/notifications';
 import { usePersonal } from '../../src/personal/PersonalProvider';
 import { formatReminderTime, shiftReminder, type ReminderSettings } from '../../src/personal/reminder';
@@ -111,6 +112,14 @@ export default function PersonalSettingsScreen() {
           menu before you go. Everything you do here stays on this phone.
         </Text>
         <Button label="Erase Nosh data on this phone" onPress={erase} />
+
+        {mapTestEnabled && (
+          <>
+            <Text style={styles.h2}>Developer</Text>
+            <Button label="Map test (development only)" onPress={() => router.push('/personal/map-test')} />
+            <Text style={styles.hint}>A trial of the new map. It saves nothing and is not in the TestFlight app.</Text>
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

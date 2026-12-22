@@ -1,5 +1,14 @@
 # Project Notes
 
+## 2026-12-22 — Taste map, step 0: the map risk test (D056)
+
+Branch `tastemap/m0-map-risk-test`, from `main` at `adaf9ee`. **Not yet run on a phone.** The owner runs it with `docs/tastemap/m0-checklist.md`.
+
+- New hidden screen `/personal/map-test`, opened from a Developer row in Settings. The row and the screen exist only in Expo Go or a development bundle. Code: `apps/mobile/src/personal/mapTest/`. It reads the pilot data and stores nothing. It is throwaway.
+- The map and Skia load only when the screen opens.
+- Reanimated, Gesture Handler and Worklets came in through Expo Router at newer versions than SDK 58 expects (4.8.1, 3.5.1, 0.14.1). They are now direct dependencies at 4.7.1, ~3.3.0 and 0.13.3. Skia 2.14.0 is new.
+- No existing screen, storage key, reminder or ranking code changed, apart from the Settings row.
+
 ## 2026-12-21 — Personal mode: stop repeated picks (D055)
 
 Branch `personal/no-repeat-picks`, rebased on `main` at `46125ec`. **Only `apps/mobile` personal mode, DECISIONS.md (D055, open question 21) and notes.md changed; no dependency changed.**
