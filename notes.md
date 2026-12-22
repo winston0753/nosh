@@ -16,6 +16,7 @@ Branch `milestone-2/offerings`, from `main` at `85e3af3`. **No API route, rankin
 - **The cuisine step is weak.** Tried with a cuisine for 255 restaurants, it mapped 90 lines, and many were poor ("Sausage" as Texas smoked sausage). It never applies today, because no loaded restaurant has a cuisine.
 - **Fixed after an independent review:** an old sheet can no longer approve a merged dish or undo a newer decision or answer; answered questions can be listed and corrected; an answer or a bracket no longer hides a contradicting protein; spreadsheets cannot rewrite `seen`; a mapping waits for a catalog merge. The counts and samples above are from before these fixes.
 - **Not built:** the San Mateo hand-verified index itself, adapters for other sources, the source comparison, and removal of expired rows. Two known gaps: an extra word stops a match ("Super Burrito"), and combo meals named only "Combo" match a South Sudanese dish.
+- **Docs:** `CLAUDE.md`, `AGENTS.md`, `IMPLEMENTATION_HANDOFF.md`, `PRODUCT.md`, `ARCHITECTURE.md` and the introduction of `DECISIONS.md` now describe `main` with this slice merged.
 
 ## 2026-12-22 — Docs brought up to date after PRs #22 to #25
 

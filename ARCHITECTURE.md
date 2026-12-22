@@ -4,7 +4,7 @@
 - **Version:** 0.2
 - **Last updated:** 2026-12-22
 
-> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055). **Everything this document labels "Planned" does not exist yet.** Of D032–D055, the server product has only the shared dish catalog (D040, D046, D053; Milestone 1) and provider menu items (part of D034; the first piece of Milestone 2), and no route or ranking uses them yet. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
+> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055, and D057, which is only proposed). **Everything this document labels "Planned" does not exist yet.** Of these, the server product has only the shared dish catalog (D040, D046, D053; Milestone 1), and provider menu items and dish offerings (part of D034, and D054; the first two pieces of Milestone 2), and no route or ranking uses them yet. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
 >
 > This document keeps three things apart:
 >
@@ -18,7 +18,7 @@
 
 - Deliver one complete loop with minimal operational complexity. Today that loop is restaurant suggestion → visit confirmation. The planned first target is: dish onboarding → dish-and-restaurant recommendation → scheduled delivery → actual-dish confirmation → immediate discovery reward → updated profile and a minimal avatar and journal.
 - Keep meal-time recommendation behaviour deterministic, testable, and reconstructable. No LLM call at meal time (D006, D041).
-- Keep the three data classes apart (D034; only the shared catalog is built): the shared catalog Nosh owns, provider content from outside sources, and personal data.
+- Keep the three data classes apart (D034; the dish-first personal data is not built): the shared catalog Nosh owns, provider content from outside sources, and personal data.
 - Support local development and a small private TestFlight cohort (D009).
 - Keep user location, preferences, and meal history private by default.
 
@@ -128,7 +128,7 @@ These are implemented unless marked.
 
 - One API container (planned host: Fly.io, D030; not deployed)
 - Planned: one lightweight scheduler/worker process built from the same codebase (none exists today)
-- Offline batch jobs in `services/api/jobs/`: catalog loading and batch scoring today; acquisition is planned
+- Offline batch jobs in `services/api/jobs/`: catalog loading and batch scoring, menu loading and purge, menu mapping, offering review and mapping scoring today; acquisition from further sources is planned
 - Structured logs
 - GitHub Actions for linting, typing, tests, migration checks, and the simulator regression
 
@@ -154,16 +154,20 @@ nosh/
 │       │   ├── places/
 │       │   ├── catalog/         # dish catalog: tables, checks, loading, merges, scoring (no routes)
 │       │   ├── menus/           # provider menu items: table, reading a pull, loading, purge (no routes)
+│       │   ├── offerings/       # dish offerings: mapping, review, publishing, scoring (no routes)
 │       │   ├── recommendations/ # policy_v0
 │       │   ├── suggestions/
 │       │   ├── visits/
 │       │   └── notifications/   # table models only
-│       ├── alembic/versions/    # migrations 0001–0007
+│       ├── alembic/versions/    # migrations 0001–0008
 │       ├── tests/
 │       └── jobs/                # same uv project and `app` package as the API
 │           ├── ingest_places/
 │           ├── load_catalog/     # loads a catalog release
 │           ├── load_menus/       # loads a MealMe pull; purges a source
+│           ├── map_menus/        # maps stored menus to catalog dishes
+│           ├── review_offerings/ # review sheets; publish and unpublish
+│           ├── evaluate_menu_mapping/ # scores the menu mapping
 │           └── evaluate_catalog/ # scores a generated batch
 ├── catalog/                 # catalog rules, run report, 500-dish sample, answer-key corrections
 ├── prototypes/              # static web prototypes: lunch pick, catalog explorer
@@ -532,7 +536,7 @@ These structures are needed but not decided. No table is added for them here.
 
 ## 8. Planned data flows
 
-> **Planned — none of these flows exist.** Today the app requests a session, `policy_v0` ranks fixture places, and the user confirms a restaurant visit.
+> **Planned — none of these flows exists end to end.** Of flow 1, the steps from a MealMe pull to publishing are built as batch jobs (§6), with no real offering published. Today the app requests a session, `policy_v0` ranks fixture places, and the user confirms a restaurant visit.
 
 ```text
 (1) OFFLINE ACQUISITION  (batch jobs; LLM allowed with evaluation sets, D041)
