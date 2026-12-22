@@ -14,7 +14,28 @@ import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+
+def is_test_database(url: str) -> bool:
+    """Tell whether the database's name has the word "test" in it, as in nosh_test."""
+    try:
+        name = make_url(url).database or ""
+    except ArgumentError:
+        return False
+    return "test" in name.lower().split("_")
+
+
+# The integration tests empty tables, so they must never reach real data.  This
+# stops the whole run, because unit tests build the app from the same variable.
+if "DATABASE_URL" in os.environ and not is_test_database(os.environ["DATABASE_URL"]):
+    pytest.exit(
+        "DATABASE_URL does not name a test database (such as nosh_test). "
+        "Tests delete data, so nothing was run. Unset it or point it at db_test.",
+        returncode=4,
+    )
 
 
 def _dev_user_id() -> uuid.UUID:

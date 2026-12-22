@@ -624,7 +624,7 @@ A dish the user tried and did not enjoy still counts as tried; a falling enjoyme
 
 ## D034 — Supply model: a published dish-offering index built offline
 
-- **Status:** Accepted (not implemented)
+- **Status:** Accepted. Partly implemented (2026-12-22, migration 0007): provider menu items with source, retrieval time and expiry, a loader for a MealMe pull, and a purge by source. Review and published offerings are not built, and ranking does not read any of it
 - **Date:** 2026-11-10
 - **Supersedes:** D021, D022, and D027 as the supply model
 

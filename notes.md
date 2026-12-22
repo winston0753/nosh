@@ -1,5 +1,20 @@
 # Project Notes
 
+## 2026-12-22 — Milestone 2, first slice: provider menu items
+
+Branch `milestone-2/menu-items`, from `main` at `adaf9ee`. Uncommitted, awaiting the owner's review. **No API route, ranking or mobile code changed.** MealMe has not confirmed that its content may be stored (D042). The loader has run only against a disposable test database.
+
+- **Migration `0007` (additive):** `menu_items`, tied to a branch through `place_sources`, with source, retrieval time and expiry, and an unreviewed catalog match (`dish_id`, `match_tier`). No `dish_offering`.
+- **Loader and purge (`jobs/load_menus`):** both only report unless given `--apply`. Rules are in `ARCHITECTURE.md` §6; commands are in `README.md`.
+- **Suggestions stay on fixture places.** `policy_v0` already drops places without a cuisine, and the loader writes none. That is a side effect, not a rule, so registered branches also get status `unpublished`, which the ranking's `active` filter excludes. A test covers a branch with a cuisine.
+- **Expiry of 30 days is a placeholder.** Nothing removes expired rows yet.
+- **Dates have no time.** A different menu from the day already stored is left out unless `--replace-same-day`.
+- **A purge can leave a place behind** if something refers to it. Its metadata then says its facts came from the purged source.
+- **pytest refuses a database whose name lacks the word `test`,** because the integration tests empty tables.
+- **Coordinates are ours, geocoded.** In the real pull, each of the 272 stores returned so far has a `location` identical to the search centre, so it is the street address we searched with, not an independent store coordinate.
+- **Seen in a real pull:** MealMe gives no menu sections, so `section` holds option-group names. Items priced by option come with a price of 0 and are stored without a price.
+- `tests/test_catalog_integration.py` now empties `menu_items` with the catalog tables, because it refers to `dishes`.
+
 ## 2026-12-21 — Personal mode: stop repeated picks (D055)
 
 Branch `personal/no-repeat-picks`, rebased on `main` at `46125ec`. **Only `apps/mobile` personal mode, DECISIONS.md (D055, open question 21) and notes.md changed; no dependency changed.**

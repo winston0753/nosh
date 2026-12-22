@@ -36,7 +36,10 @@ pytestmark = pytest.mark.integration
 async def catalog_db(db: AsyncSession) -> AsyncSession:
     """An empty catalog, inside the transaction that ``db`` rolls back."""
     await db.execute(
-        text("TRUNCATE dish_fact_marks, dish_ingredients, dish_aliases, dishes, catalog_releases")
+        text(
+            "TRUNCATE menu_items, dish_fact_marks, dish_ingredients, dish_aliases, dishes, "
+            "catalog_releases"
+        )
     )
     return db
 
@@ -470,7 +473,8 @@ async def test_merge_keeps_a_reviewed_alias_mark(catalog_db: AsyncSession) -> No
 async def committed_catalog(engine: AsyncEngine) -> AsyncIterator[AsyncEngine]:
     """An empty catalog that several connections can see.  Emptied again afterwards."""
     empty = text(
-        "TRUNCATE dish_fact_marks, dish_ingredients, dish_aliases, dishes, catalog_releases"
+        "TRUNCATE menu_items, dish_fact_marks, dish_ingredients, dish_aliases, dishes, "
+        "catalog_releases"
     )
     async with engine.begin() as conn:
         await conn.execute(empty)
