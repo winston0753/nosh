@@ -1,7 +1,7 @@
 # Nosh Implementation Handoff
 
-- **Last updated:** 2026-12-21
-- **Direction:** dish-first pivot (D032–D043, with later additions D044–D054). **The server product has only the dish catalog's tables, loader and evaluation (Milestone 1), which nothing uses yet.** The other exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only.
+- **Last updated:** 2026-12-22
+- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055). **The server product has only the dish catalog's tables, loader and evaluation (Milestone 1) and a table of provider menu items with its loader and purge (the first piece of Milestone 2). No route, ranking or screen uses them yet.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
 
 This file tells the next person (or Claude session) what exists, what has been agreed but not built, and what is only history. It keeps those three apart on purpose:
 
@@ -31,14 +31,14 @@ Treat these root documents as authoritative:
 
 If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material under `docs/` is historical research and never overrides the root documents.
 
-## Where things stand (2026-12-21)
+## Where things stand (2026-12-22)
 
 **Confirm this against Git before acting on it.** Run `git status`, `git log --oneline -5`, and `gh pr list`. This text is a snapshot and goes stale.
 
 ### Where the last session left off
 
-- **Milestone 1 is built** on branch `milestone-1/dish-catalog`, from `main` at `bf6563c`. It awaits the owner's review and is not on `main`. The next milestone is 2.
-- `main` is at `bf6563c`. PRs #1–#21 are merged. Since PR #7 (the dish-first pivot documents):
+- **Milestone 1 is on `main`** (PR #22). **Milestone 2 is started:** its first piece, the `menu_items` table with a loader and a purge, is on `main` (PR #25). The offering tables are not.
+- `main` is at `85e3af3`. PRs #1–#25 are merged. Since PR #7 (the dish-first pivot documents):
   - #8 (2026-11-17): decisions D044–D048 and the pilot-data note below.
   - #9 (2026-12-03): the catalog rules and a 500-dish sample in `catalog/`.
   - #10 (2026-12-05): `README.md` rewritten.
@@ -51,10 +51,15 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
   - #19 (2026-12-16): the lunch-ticket Today screen and a reminder that names the pick (D052).
   - #20 (2026-12-17): the app is linked to its Expo (EAS) project.
   - #21 (2026-12-18): documents brought up to date; D053 and D054.
+  - #22 (2026-12-21): Milestone 1: the dish catalog's tables (migration `0006`), loader, merges and batch scoring.
+  - #23 (2026-12-21): personal mode stops repeating a dish within a lunch, and rests it for a week after it is shown (D055).
+  - #24 (2026-12-21): the 35 country names that catalog 1.1 needs, so the loader accepts it.
+  - #25 (2026-12-22): the `menu_items` table (migration `0007`), with a loader and a purge.
 - **Apple and TestFlight.** The Apple Developer Program was approved on 2026-12-13, and the app exists in App Store Connect. The first personal-mode build was uploaded to TestFlight on 2026-12-16 with `npx eas-cli build -p ios --profile personal --auto-submit`, run from `apps/mobile`. This is the owner's personal build only; the product's tester build is still Milestone 6.
-- **Catalog.** The full catalog (5,495 dishes, rules v1.1, 2 December 2026) was generated outside the repository; D053 names it catalog 1.0. The repository holds a 500-dish sample, the rules, the run report and the answer-key corrections in `catalog/`. The full catalog must stay outside the repository. It loads and verifies in a disposable test database. It is **not** loaded into the owner's development database or Supabase, and no fact in it has been reviewed.
+- **Catalog.** The full catalog (5,495 dishes, rules v1.1, 2 December 2026) was generated outside the repository; D053 names it catalog 1.0. The repository holds a 500-dish sample, the rules, the run report and the answer-key corrections in `catalog/`. The full catalog must stay outside the repository. Catalog 1.1 (21 December 2026) has 10,000 dishes and also stays outside the repository; it passes the automatic checks but not D053's pass mark, and the owner accepted it with that known gap (`catalog/README.md`). No fact in either has been reviewed.
 - **Source experiment.** A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants. It found about 18 of 40 (45%): San Mateo 5 of 10, North Beach (San Francisco) 8 of 10, San Jose 5 of 10, SoHo (New York) 1 of 10. The results are in the git-ignored `data/pilot/` folder. No source is selected, and MealMe's rights to store its content are not resolved. **Planning assumption (owner, 2026-12-21):** plan as if MealMe permits our intended use of its data. MealMe has not confirmed this, and no licence has been granted.
 - **New decisions on 2026-12-18:** D053 (the catalog's evaluation set, pass mark and version numbers) and D054 (how a menu line that names only a generic dish is mapped).
+- **New decision on 2026-12-21:** D055 (no repeated picks), for the personal build only.
 - **Pilot data set (local only).** A crawl of restaurants' own sites exists on the owner's machine under `data/pilot/`. It is gitignored and **not in the repository**. The skills that gather it are committed in `.claude/skills/` (`gather-neighborhood` for one area, `gather-all` for every area still to do). Summary: 14 areas, 500 restaurants with menus, about 50,600 menu lines. About 120 restaurants need manual capture, and 9 areas are below their target of 40 restaurants; the owner has deferred both.
 - All of the pilot data is **generated, unreviewed** crawl data. It is relevant to Milestone 2 (the San Mateo hand-verified index, and the "crawling restaurants' own sites" arm of the source experiment), but it is **not** the hand-verified index and nothing has been published from it.
 - The owner has set aside D045 (text messages as a second channel). It stays proposed; do not build on it.
@@ -65,7 +70,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 
 ## Part A — What is implemented today
 
-The code on `main` is a working **local** prototype of the **old, restaurant-shaped** product. It was checkpointed as "Milestone 0.1 — Working Local Foundation". It runs on a developer's machine. The server product is **not** ready for outside testers, and nothing a user sees models dishes: the dish catalog (Milestone 1) is stored but not used. The owner's personal build (below) is a separate, phone-only dish loop and is on TestFlight for the owner only.
+The code on `main` is a working **local** prototype of the **old, restaurant-shaped** product. It was checkpointed as "Milestone 0.1 — Working Local Foundation". It runs on a developer's machine. The server product is **not** ready for outside testers, and nothing a user sees models dishes: the dish catalog (Milestone 1) and the provider menu items (Milestone 2) have tables and loaders, but no route or ranking reads them. The owner's personal build (below) is a separate, phone-only dish loop and is on TestFlight for the owner only.
 
 ### Old milestones, as they stand
 
@@ -84,7 +89,7 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Data.** 14 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`, `saved_anchors`. Migrations `0001`–`0005`. Migration `0006` adds five catalog tables (Milestone 1) and `0007` adds `menu_items` (Milestone 2); see `ARCHITECTURE.md` §7.1.
 
-**Supply.** Suggestions read only the `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. Since 2026-12-22 (branch `milestone-2/menu-items`) `jobs/load_menus` can also register `mealme` branches with their menus; they are `unpublished` and never suggested. No Google provider exists.
+**Supply.** Suggestions read only the `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. Since 2026-12-22 (PR #25) `jobs/load_menus` can also register `mealme` branches with their menus; they are `unpublished` and never suggested. No Google provider exists.
 
 **Ranking.** Only `policy_v0` exists. It hard-excludes any place marked `visited` or `not_interested`, inactive places, places already proposed in the session, and places with no cuisine. The search radius is fixed at 1,600 m. The per-meal price ceiling is stored but not used anywhere.
 
@@ -98,7 +103,7 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Notifications.** Two tables only. No worker, no device routes. `expo-notifications` is used only by personal mode, for its local reminder.
 
-**Personal mode (D051, added 2026-12-11).** An owner-only build (`EXPO_PUBLIC_NOSH_MODE=personal`) runs a dish-first loop entirely on the phone from bundled, git-ignored San Mateo data, with no sign-in or server. It uses `expo-notifications` for a local weekday reminder. D052 (2026-12-16) made the Today screen a one-screen lunch ticket and made the reminder name the pick. It has 110 dish pictures and the real app icon, and was uploaded to TestFlight on 2026-12-16. It does not implement any milestone below; the server-backed pilot plan is unchanged.
+**Personal mode (D051, added 2026-12-11).** An owner-only build (`EXPO_PUBLIC_NOSH_MODE=personal`) runs a dish-first loop entirely on the phone from bundled, git-ignored San Mateo data, with no sign-in or server. It uses `expo-notifications` for a local weekday reminder. D052 (2026-12-16) made the Today screen a one-screen lunch ticket and made the reminder name the pick. D055 (2026-12-21) offers each dish once per lunch and halves the score of a dish shown in the past seven days. It has 110 dish pictures and the real app icon, and was uploaded to TestFlight on 2026-12-16. It does not implement any milestone below; the server-backed pilot plan is unchanged.
 
 **Deletion.** `DELETE /v1/me/product-data` removes the user's product data but not their Supabase sign-in identity.
 
@@ -110,18 +115,18 @@ The full route and table detail lives in `ARCHITECTURE.md`. Do not recreate any 
 
 ## Part B — Accepted but not implemented
 
-The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D054 (except D049, D051 and D052, which are about the mobile versions and the personal build). Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **Only Milestone 1 exists in the server product's code** (D050 is built only in personal mode). Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
+The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D055 (except D049, D051, D052 and D055, which are about the mobile versions and the personal build). Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **Only Milestone 1 and the first piece of Milestone 2 exist in the server product's code** (D050 is built only in personal mode). Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
 
 Where a milestone touches something still undecided, it names the open question by its number in the `DECISIONS.md` Open questions list. Do not build on an assumed answer.
 
 ### New milestones
 
-The milestones are an ordered queue. Work goes in this order; Milestone 2 is next.
+The milestones are an ordered queue. Work goes in this order; Milestone 2 is under way.
 
 | # | Milestone | Status |
 |---|---|---|
-| 1 | Catalog schema, identity rules, seed, evaluation set | Built on branch `milestone-1/dish-catalog` (2026-12-21); awaiting the owner's review |
-| 2 | Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel | First slice built on branch `milestone-2/menu-items` (2026-12-22), awaiting the owner's review; the rest not started |
+| 1 | Catalog schema, identity rules, seed, evaluation set | Built and merged (PR #22, 2026-12-21) |
+| 2 | Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel | Started: the `menu_items` table, loader and purge are merged (PR #25, 2026-12-22); the rest is not built |
 | 3 | Dish onboarding and profile | Not started |
 | 4 | Dish ranking with an additive proposals migration | Not started |
 | 5 | Single-commit refactor, dish experience, rewards | Not started |
@@ -136,15 +141,14 @@ Also queued, now that Milestone 1 lays down the catalog: **design the agent cata
 
 **Implements:** D040 as amended by D046, D041, D047 (interim review), D053, and the "shared catalog" data class in D034.
 
-**Status: built (2026-12-21), awaiting the owner's review.** Migration `0006`, `app/catalog/`, `jobs/load_catalog/`, `jobs/evaluate_catalog/`. Commands are in `README.md`; the tables are in `ARCHITECTURE.md` §7.1.
+**Status: built and merged (PR #22, 2026-12-21).** Migration `0006`, `app/catalog/`, `jobs/load_catalog/`, `jobs/evaluate_catalog/`. Commands are in `README.md`; the tables are in `ARCHITECTURE.md` §7.1.
 
 What it does not do, and what is left:
 
-- Nothing uses the catalog yet: no API route, no ranking, no app screen.
+- No API route, ranking or app screen uses the catalog yet. Only `menu_items` refers to it.
 - No fact has been reviewed. There is no review tool: marks can be set only in the database.
-- Catalog 1.0 is not loaded into the owner's development database or Supabase. The owner runs the loader when ready.
 - The allowed values match the original `vocab_v1.json`, which is kept outside the repository (`catalog/README.md`).
-- Catalog 1.0 writes two countries in two ways ("DR Congo" / "Democratic Republic of the Congo"; "Ivory Coast" / "Côte d'Ivoire"). A later release must settle this before Milestone 5 builds rewards, or one country could unlock two.
+- Catalog 1.0 writes two countries in two ways ("DR Congo" / "Democratic Republic of the Congo"; "Ivory Coast" / "Côte d'Ivoire"). Catalog 1.1 settles on "DR Congo" and "Côte d'Ivoire" (`catalog/README.md`). This matters before Milestone 5 builds rewards, or one country could unlock two.
 - Two points on the pass mark await the owner (D053, "Implementation notes").
 
 **Done looks like:**
@@ -154,7 +158,7 @@ What it does not do, and what is left:
 - A dish may carry an optional link to one base dish (miso carbonara → carbonara), used only for ranking similarity, never for novelty or rewards (D046).
 - IDs are permanent. A merge leaves a redirect from the old ID. A split never moves a user's past experiences.
 - Every catalog fact is marked generated, reviewed, or source-backed, and the catalog is versioned.
-- A first seed of the catalog is loaded. (Done in a disposable test database only. The long-term target is about 10,000 dishes, built as an intentional workstream with the founder hands-on.)
+- A first seed of the catalog is loaded. (Done in a disposable test database; see `notes.md`, 2026-12-21. The long-term target is about 10,000 dishes, built as an intentional workstream with the founder hands-on.)
 - An evaluation set exists for offline LLM catalog generation. Its contents, pass mark and version numbering are decided by D053: the existing answer key updated to rules v1.1, a two-level pass mark per batch, and "edition.release" numbers (the 2 December catalog is 1.0). The menu-mapping evaluation set is still open (question 17).
 - Generated facts stay marked generated until the owner reviews them by hand (D047). Contested-origin home countries are settled by the owner in that review (D046).
 
@@ -164,7 +168,7 @@ What it does not do, and what is left:
 
 **Implements:** D034, D042, and the kept D022 rule (Google content other than place IDs is not stored).
 
-**Status: first slice built (2026-12-22), awaiting the owner's review.** Migration `0007` (`menu_items`), `app/menus/` and `jobs/load_menus/` (loader and purge). It stores a MealMe pull's menus with unreviewed catalog matches. Commands are in `README.md`; the table is in `ARCHITECTURE.md` §7.1. Not built: offerings, review, the San Mateo index, the source comparison, and removal of expired rows. MealMe has not confirmed storage rights, and no source is selected.
+**Status: started. The first piece is merged (PR #25, 2026-12-22).** Migration `0007` (`menu_items`), `app/menus/` and `jobs/load_menus/` (loader and purge). It stores a MealMe pull's menus with unreviewed catalog matches. Commands are in `README.md`; the table is in `ARCHITECTURE.md` §7.1. Not built: offerings, review, the San Mateo index, the source comparison, and removal of expired rows. MealMe has not confirmed storage rights, and no source is selected.
 
 **Done looks like:**
 
@@ -328,7 +332,7 @@ These match `DECISIONS.md`. They apply to all new work.
 
 ## Next
 
-**No implementation starts until the owner asks.** Milestone 1 awaits the owner's review. Milestone 2 is next.
+**No implementation starts until the owner asks.** Milestone 1 is merged. Milestone 2 is under way: the offering tables, review and the San Mateo index are still to build.
 
 Settled on 2026-11-17: one home country per dish and no variant level (questions 1, 22, and the first part of 24; D046); who reviews generated facts (the reviewer part of question 17; D047); and where the earlier tester-readiness work goes (question 19; D048).
 
@@ -376,7 +380,7 @@ Never commit these files or print their values.
 - The API runs from `services/api` with `uv run fastapi dev app/main.py --host 0.0.0.0`.
 - Expo runs from `apps/mobile` with `npx expo start -c`.
 - The owner tests in Expo Go on a physical iPhone. Xcode is not installed, so the simulator is unavailable.
-- On 2026-10-26 the development database was migrated to `0005`. Migration `0006` has not been applied to it.
+- On 2026-10-26 the development database was migrated to `0005`. Run `alembic current` to see where it is now.
 - Full setup and verification commands are in `README.md`.
 
 ### Working with this owner
