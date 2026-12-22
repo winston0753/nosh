@@ -21,4 +21,6 @@ def mapping_dishes() -> list[dict[str, Any]]:
         raw_dish(8, "Hawaiian pizza", tags=["American"]),
         raw_dish(9, "Bombay masala toast", aliases=["Masala toast sandwich"], tags=["Indian"]),
         raw_dish(10, "Club sandwich", tags=["American"]),
+        raw_dish(11, "Chicken korma", tags=["Indian"], protein=["chicken"]),
+        raw_dish(12, "Lamb korma", tags=["Indian"], protein=["lamb"]),
     ]

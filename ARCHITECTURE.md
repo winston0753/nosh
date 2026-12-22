@@ -257,13 +257,13 @@ Planned: a deterministic dish policy that reads only published offerings, plus t
 
 `app/offerings/` turns stored menus into offerings (D034, D054). It has no routes. The choices the owner has not made are in D057.
 
-- **Mapping a line** (`mapping.py`; pure, no model call). Names are compared whole, after folding case, accents, punctuation, plurals and menu numbers; a line that only resembles a dish is "not in the catalog". Words for a protein or a portion at either end of a name are set aside, and the protein is recorded. A line that names only a kind of dish ("fried rice": the end of two or more dish names) follows D054: its own text, then the restaurant's cuisine, then a question for the owner. The pull's own `dish_id` and `match_tier` are never used for this; the reviewer sees them for comparison.
+- **Mapping a line** (`mapping.py`; pure, no model call). Names are compared whole, after folding case, accents, punctuation, plurals and menu numbers; a line that only resembles a dish is "not in the catalog". Words for a protein or a portion at either end of a name are set aside, and the protein is recorded, also one in brackets. A line with another protein than the dish is named after is not that dish. A line that names only a kind of dish ("fried rice": the end of two or more dish names) follows D054: its own text, then the restaurant's cuisine, then a question for the owner. The pull's own `dish_id` and `match_tier` are never used for this; the reviewer sees them for comparison.
 - **The mapping job** (`service.py`, `jobs/map_menus`). A dry run unless `--apply`; one transaction. Brings offerings, evidence and questions in line with every stored menu; a repeat changes nothing. It approves and publishes nothing. It follows merged dishes, removes offerings no line supports (a rejection stays), and returns an approved offering to pending if every line the reviewer saw is gone. Run it after a menu load, a catalog load, a merge or new answers.
-- **Review** (`jobs/review_offerings`). Writes a CSV sheet of offerings or questions and reads the filled sheet back. A decision is skipped if the menu lines changed after the sheet was written. Sheets hold menu content: never commit one.
+- **Review** (`jobs/review_offerings`). Writes a CSV sheet of offerings or questions and reads the filled sheet back. Each row has a `seen` value for what it showed: the dish, its menu lines and the review, or the answer to the question. A row that would change something is skipped if that is no longer current. Answered questions can be listed again to correct them; an answer does not cover a line whose protein contradicts it. Sheets hold menu content: never commit one.
 - **Publishing** (`publish`, `unpublish` in the same job). Only approved offerings, and only from sources named in `OFFERING_PUBLISHABLE_SOURCES` (empty by default).
 - **The published index** (`published_offerings` in `service.py`) is the one query ranking may read. It asks for a published, approved offering of a current dish with at least one menu line that the reviewer saw, from an allowed source, and not expired. So a purge, a replaced menu, an expiry or a merge withdraws an offering without any job running.
 - **Scoring** (`evaluation.py`, `jobs/evaluate_menu_mapping`; no database). Precision and recall against hand-labelled lines. The real set and its pass mark are open question 17.
-- Loads, purges, mappings and reviews take the same advisory lock, so they run one at a time.
+- Loads, purges, mappings and reviews take the same advisory lock, so they run one at a time. A mapping then also takes the catalog lock, so no merge or catalog load commits halfway through it.
 
 ### Acquisition (planned, not implemented)
 
@@ -751,7 +751,7 @@ Run the checks in `README.md` for current results; this document does not record
 - authorization boundaries;
 - product-data deletion cleanup;
 - menu loading, replacement, per-source purge, registered branches staying out of suggestions, and the 0007 downgrade with rows present;
-- offerings: mapping repeats, review of changed menus, publishing, expiry, merges, purge, two mappings at once, and the 0008 downgrade with rows present;
+- offerings: mapping repeats, review of changed menus, publishing, expiry, merges, purge, old review sheets, two mappings at once, a merge during a mapping, and the 0008 downgrade with rows present;
 - catalog loading, protected facts, reviews made during a load or merge, merges and redirects, and the 0006 downgrade with rows present.
 
 Planned additions: notification deduplication; single-commit confirmation with idempotent rewards under concurrency; correction and retraction re-evaluating rewards; deletion of the new personal tables.

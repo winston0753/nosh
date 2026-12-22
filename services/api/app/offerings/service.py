@@ -11,7 +11,7 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Final, Literal, NamedTuple, TypeVar
 
 from sqlalchemy import (
@@ -29,6 +29,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.catalog.models import Dish, DishAlias, DishIngredient
+from app.catalog.service import lock_catalog
 from app.core.errors import NoshError
 from app.menus.models import MenuItem
 from app.menus.service import PULLED_AS, lock_menus
@@ -69,6 +70,8 @@ class MapReport:
     mapped: Counter[str] = field(default_factory=Counter)
     lines_asked: int = 0
     lines_answered_none: int = 0
+    # The answer is a dish named after another protein than the line's.
+    lines_answer_unfit: int = 0
     # Kept for reference (D054).  Nothing is added to the catalog.
     not_in_catalog: Counter[str] = field(default_factory=Counter)
     offerings: int = 0
@@ -118,6 +121,17 @@ async def load_catalog(db: AsyncSession) -> Catalog:
     )
 
 
+async def _load_cuisines(db: AsyncSession) -> dict[uuid.UUID, list[str]]:
+    cuisines: dict[uuid.UUID, list[str]] = defaultdict(list)
+    for place_id, name in await db.execute(
+        select(PlaceCuisine.place_id, Cuisine.display_name).join(
+            Cuisine, Cuisine.id == PlaceCuisine.cuisine_id
+        )
+    ):
+        cuisines[place_id].append(name)
+    return cuisines
+
+
 async def map_menus(db: AsyncSession, *, apply: bool) -> MapReport:
     """Bring offerings, evidence and questions in line with the stored menus.
 
@@ -125,6 +139,9 @@ async def map_menus(db: AsyncSession, *, apply: bool) -> MapReport:
     the reviewer saw is still there and still means the same dish.
     """
     await lock_menus(db)
+    # A merge that commits halfway through would make a reviewed offering look
+    # unsupported.  Whoever needs both locks takes them in this order.
+    await lock_catalog(db)
     async with db.begin_nested() as changes:
         report = await _map(db)
         if not apply:
@@ -143,13 +160,7 @@ async def _map(db: AsyncSession) -> MapReport:
     }
     await _follow_merges(db, redirects, report)
     catalog = await load_catalog(db)
-    cuisines: dict[uuid.UUID, list[str]] = defaultdict(list)
-    for place_id, name in await db.execute(
-        select(PlaceCuisine.place_id, Cuisine.display_name).join(
-            Cuisine, Cuisine.id == PlaceCuisine.cuisine_id
-        )
-    ):
-        cuisines[place_id].append(name)
+    cuisines = await _load_cuisines(db)
     questions = {
         (question.place_id, question.kind): question
         for question in await db.scalars(select(MenuQuestion))
@@ -184,6 +195,11 @@ async def _map(db: AsyncSession) -> MapReport:
                 continue
             if question.dish_id is None:
                 report.lines_answered_none += 1
+                continue
+            # One answer covers "Balti" and "Shrimp Balti", but if it is "Chicken
+            # balti" the second is still not that dish.
+            if catalog.contradicts(question.dish_id, found.protein):
+                report.lines_answer_unfit += 1
                 continue
             found = Mapping(Outcome.MAPPED, question.dish_id, Method.OWNER, found.protein)
         if found.dish_id is None or found.method is None:
@@ -377,7 +393,8 @@ class ReviewOffering:
     status: str
     published: bool
     lines: tuple[MenuLine, ...]
-    # Identifies what was shown.  A decision on anything else is refused.
+    # Identifies the dish, menu lines and review shown.  A decision on anything
+    # else is refused.
     seen: str
 
 
@@ -388,6 +405,13 @@ class ReviewQuestion:
     restaurant: str
     kind: str
     candidates: tuple[tuple[int, str], ...]
+    # The name and description of each menu line the answer is about.
+    lines: tuple[tuple[str, str | None], ...]
+    answered: bool
+    # None in an answered question means that no dish fits.
+    answer: tuple[int, str] | None
+    # Identifies the answer shown.  Another answer since then is not overwritten.
+    seen: str
 
 
 @dataclass
@@ -396,7 +420,7 @@ class DecisionReport:
     unchanged: list[uuid.UUID] = field(default_factory=list)
     # Removed since, or never there.
     unknown: list[uuid.UUID] = field(default_factory=list)
-    # The menu lines behind it changed after it was listed.
+    # Its dish, menu lines, review or answer changed after it was listed.
     stale: list[uuid.UUID] = field(default_factory=list)
 
 
@@ -413,8 +437,29 @@ async def _check_store(db: AsyncSession, store: str) -> None:
         )
 
 
-def _seen(lines: Iterable[str]) -> str:
-    return hashlib.sha256("\0".join(sorted(set(lines))).encode()).hexdigest()[:16]
+def _seen(*parts: object) -> str:
+    """Identify what a sheet showed.
+
+    The prefix keeps a spreadsheet from reading a value such as 12345678901234e5
+    as a number and writing it back changed.
+    """
+    return "s-" + hashlib.sha256("\0".join(map(str, parts)).encode()).hexdigest()[:16]
+
+
+def _offering_seen(offering: DishOffering, lines: Iterable[str]) -> str:
+    # The dish, because a merge changes it in place.  The time of the review,
+    # because a newer decision may have the same status as the one shown.
+    return _seen(
+        offering.dish_id, offering.status, _time(offering.reviewed_at), *sorted(set(lines))
+    )
+
+
+def _question_seen(question: MenuQuestion) -> str:
+    return _seen(question.dish_id, _time(question.answered_at))
+
+
+def _time(at: datetime | None) -> float | None:
+    return None if at is None else at.timestamp()
 
 
 async def list_offerings(
@@ -464,7 +509,9 @@ async def list_offerings(
             status=offering.status,
             published=offering.published_at is not None,
             lines=tuple(lines[offering.id]),
-            seen=_seen(line_key(line.name, line.description) for line in lines[offering.id]),
+            seen=_offering_seen(
+                offering, (line_key(line.name, line.description) for line in lines[offering.id])
+            ),
         )
         for offering, restaurant, store_name, dish, country in await db.execute(query)
         if lines[offering.id]
@@ -487,7 +534,8 @@ async def decide_offerings(
     """Record the owner's decisions, each as (offering, ``seen``, verdict).
 
     Approving does not publish.  Rejecting withdraws a published offering.
-    Repeating a decision changes nothing.
+    Repeating the decision in force changes nothing.  One that would change it is
+    refused unless ``seen`` is of the current dish, menu lines and review.
     """
     _once([offering_id for offering_id, _, _ in decisions])
     await lock_menus(db)
@@ -513,13 +561,15 @@ async def decide_offerings(
         found = offerings.get(offering_id)
         if found is None:
             report.unknown.append(offering_id)
-        elif not lines[offering_id] or _seen(lines[offering_id]) != seen:
+        elif not lines[offering_id]:
             report.stale.append(offering_id)
         elif (
             found.status == _STATUS[verdict]
             and set(found.reviewed_lines or ()) == (lines[offering_id])
         ):
             report.unchanged.append(offering_id)
+        elif _offering_seen(found, lines[offering_id]) != seen:
+            report.stale.append(offering_id)
         else:
             found.status = _STATUS[verdict]
             found.reviewed_at = now
@@ -531,18 +581,47 @@ async def decide_offerings(
     return report
 
 
-async def list_questions(db: AsyncSession, *, store: str | None = None) -> list[ReviewQuestion]:
-    """List the open questions, with the dishes each could mean."""
+async def _question_lines(
+    db: AsyncSession, places: Collection[uuid.UUID]
+) -> dict[tuple[uuid.UUID, str], tuple[tuple[str, str | None], ...]]:
+    """Return the lines behind each question.  They are not stored, so map them again."""
+    if not places:
+        return {}
+    catalog, cuisines = await load_catalog(db), await _load_cuisines(db)
+    lines: dict[tuple[uuid.UUID, str], dict[tuple[str, str | None], None]] = defaultdict(dict)
+    for chunk in _chunks(places):
+        for place_id, name, description in await db.execute(
+            select(PlaceSource.place_id, MenuItem.name, MenuItem.description)
+            .join(PlaceSource, PlaceSource.id == MenuItem.place_source_id)
+            .where(PlaceSource.place_id.in_(chunk))
+            .order_by(MenuItem.name, MenuItem.id)
+        ):
+            found = catalog.map_line(name, description, cuisines.get(place_id, ()))
+            if found.kind is not None:
+                lines[place_id, found.kind][name, description] = None
+    return {key: tuple(found) for key, found in lines.items()}
+
+
+async def list_questions(
+    db: AsyncSession, *, answered: bool | None = False, store: str | None = None
+) -> list[ReviewQuestion]:
+    """List the open questions, with the dishes each could mean.
+
+    ``answered=True`` lists the answered ones, to correct them; None lists all.
+    """
     query = (
         select(MenuQuestion, Place.canonical_name, _store_name())
         .join(Place, Place.id == MenuQuestion.place_id)
-        .where(MenuQuestion.answered_at.is_(None))
         .order_by(_store_name(), Place.canonical_name, MenuQuestion.kind)
     )
+    if answered is not None:
+        query = query.where(MenuQuestion.answered_at.is_not(None) == answered)
     if store is not None:
         await _check_store(db, store)
         query = query.where(_store_name() == store)
     names = {dish_id: name for dish_id, name in await db.execute(select(Dish.id, Dish.name))}
+    rows = (await db.execute(query)).all()
+    lines = await _question_lines(db, {question.place_id for question, _, _ in rows})
     return [
         ReviewQuestion(
             id=question.id,
@@ -550,20 +629,27 @@ async def list_questions(db: AsyncSession, *, store: str | None = None) -> list[
             restaurant=restaurant,
             kind=question.kind,
             candidates=tuple((dish, names[dish]) for dish in question.candidate_dish_ids),
+            lines=lines.get((question.place_id, question.kind), ()),
+            answered=question.answered_at is not None,
+            answer=None
+            if question.dish_id is None
+            else (question.dish_id, names[question.dish_id]),
+            seen=_question_seen(question),
         )
-        for question, restaurant, store_name in await db.execute(query)
+        for question, restaurant, store_name in rows
     ]
 
 
 async def answer_questions(
-    db: AsyncSession, answers: Sequence[tuple[uuid.UUID, int | None]]
+    db: AsyncSession, answers: Sequence[tuple[uuid.UUID, str, int | None]]
 ) -> DecisionReport:
-    """Record what each kind of dish means at its restaurant; None means no dish fits.
+    """Record what each kind of dish means, each as (question, ``seen``, dish).
 
-    The answers take effect when the menus are next mapped.  The offerings that
-    follow from them still wait for review.
+    A dish of None means that none fits.  An answer given since ``seen`` was listed
+    is not overwritten.  The answers take effect when the menus are next mapped.
+    The offerings that follow from them still wait for review.
     """
-    _once([question_id for question_id, _ in answers])
+    _once([question_id for question_id, _, _ in answers])
     await lock_menus(db)
     dishes = {
         dish_id: (merged_into or dish_id, orderable)
@@ -571,7 +657,7 @@ async def answer_questions(
             select(Dish.id, Dish.merged_into_id, Dish.orderable)
         )
     }
-    bad = sorted({d for _, d in answers if d is not None and not dishes.get(d, (0, False))[1]})
+    bad = sorted({d for _, _, d in answers if d is not None and not dishes.get(d, (0, False))[1]})
     if bad:
         raise NoshError(
             code="review_dish_unusable",
@@ -579,7 +665,7 @@ async def answer_questions(
             status_code=422,
         )
     report = DecisionReport()
-    wanted = {id_: None if dish is None else dishes[dish][0] for id_, dish in answers}
+    wanted = {id_: (seen, None if dish is None else dishes[dish][0]) for id_, seen, dish in answers}
     found: dict[uuid.UUID, MenuQuestion] = {}
     for chunk in _chunks(wanted):
         for question in await db.scalars(
@@ -589,13 +675,16 @@ async def answer_questions(
         ):
             found[question.id] = question
     now = await db.scalar(select(func.now()))
-    for question_id, dish_id in wanted.items():
+    for question_id, (seen, dish_id) in wanted.items():
         if question_id not in found:
             report.unknown.append(question_id)
             continue
         question = found[question_id]
         if question.answered_at is not None and question.dish_id == dish_id:
             report.unchanged.append(question_id)
+            continue
+        if _question_seen(question) != seen:
+            report.stale.append(question_id)
             continue
         question.dish_id, question.answered_at = dish_id, now
         report.changed.append(question_id)

@@ -37,6 +37,7 @@ def _print_report(report: MapReport) -> None:
         print(f"    {method}: {report.mapped[method]}")
     print(f"  waiting for the owner's answer: {report.lines_asked}")
     print(f"  the owner said no dish fits: {report.lines_answered_none}")
+    print(f"  the owner's answer is a dish of another protein: {report.lines_answer_unfit}")
     print(f"  not in the catalog: {report.not_in_catalog.total()}")
     for name, count in report.not_in_catalog.most_common(_MOST_COMMON):
         print(f"    {name}: {count}")

@@ -170,6 +170,7 @@ OFFERING_PUBLISHABLE_SOURCES=mealme \
 ```
 
 - `decision` is `approve` or `reject`; `answer` is a dish number or `none`. Empty rows are skipped, so a sheet can be done in parts.
+- To change a decision or an answer, write a new sheet with `offerings ... --status approved` (or `rejected`) or `questions ... --status answered`. A row in an older sheet never replaces a newer decision or answer; it is skipped and listed.
 - No source may be published until `OFFERING_PUBLISHABLE_SOURCES` names it, because no source has granted the right.
 - Loading a newer menu withdraws that restaurant's offerings until you map again.
 - The sheets hold menu content from outside sources. Never commit one.

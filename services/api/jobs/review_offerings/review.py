@@ -12,7 +12,9 @@ Supported invocation (from ``services/api``, with ``DATABASE_URL`` set)::
 ``offerings`` and ``questions`` write a sheet with an empty last column.  Fill in
 ``decision`` with approve or reject, and ``answer`` with a dish number or none;
 rows left empty are skipped.  ``decide`` and ``answer`` read the sheet back.  A
-decision is refused if the menu lines changed after the sheet was written.
+row is refused if the dish, its menu lines or an earlier decision or answer
+changed after the sheet was written.  To change a decision or an answer, write a
+new sheet: ``offerings --status approved`` or ``questions --status answered``.
 
 Approving does not publish.  ``publish`` needs OFFERING_PUBLISHABLE_SOURCES.
 Everything that changes the database only reports unless given ``--apply``.
@@ -27,7 +29,7 @@ import asyncio
 import csv
 import sys
 import uuid
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterable, Iterator
 from datetime import timedelta
 from pathlib import Path
 from typing import Final, get_args
@@ -53,6 +55,7 @@ from app.offerings.service import (
 from jobs.load_menus.loader import error_text, run_in_transaction
 
 _NO_DISH: Final = "none"
+_ANSWERED: Final[dict[str, bool | None]] = {"open": False, "answered": True, "all": None}
 _VERDICTS: Final[tuple[Verdict, ...]] = get_args(Verdict)
 
 
@@ -61,7 +64,7 @@ def _arguments() -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in [
         ("offerings", "write the offerings to review to a new CSV file"),
-        ("questions", "write the open questions to a new CSV file"),
+        ("questions", "write the questions to answer to a new CSV file"),
     ]:
         command = commands.add_parser(name, help=text)
         command.add_argument("sheet", type=Path)
@@ -69,6 +72,10 @@ def _arguments() -> argparse.Namespace:
         if name == "offerings":
             command.add_argument(
                 "--status", choices=[*Status, "all"], default=Status.PENDING, help="default pending"
+            )
+        else:
+            command.add_argument(
+                "--status", choices=[*_ANSWERED], default="open", help="default open"
             )
     for name, text in [
         ("decide", "record the decisions in a sheet of offerings"),
@@ -100,6 +107,11 @@ def _write_sheet(path: Path, header: list[str], rows: list[list[object]]) -> Non
         writer.writerows([_cell(value) for value in row] for row in rows)
 
 
+def _lines_cell(lines: Iterable[tuple[str, str | None]]) -> str:
+    texts = (f"{name}: {description}" if description else name for name, description in lines)
+    return " | ".join(dict.fromkeys(texts))
+
+
 def _offering_row(offering: ReviewOffering) -> list[object]:
     lines = offering.lines
     return [
@@ -113,11 +125,7 @@ def _offering_row(offering: ReviewOffering) -> list[object]:
         "published" if offering.published else offering.status,
         ", ".join(sorted({line.method for line in lines})),
         ", ".join(sorted({line.protein for line in lines if line.protein})),
-        " | ".join(
-            dict.fromkeys(
-                line.name + (f": {line.description}" if line.description else "") for line in lines
-            )
-        ),
+        _lines_cell((line.name, line.description) for line in lines),
         ", ".join(sorted({line.pull_match for line in lines if line.pull_match})),
         "",
     ]
@@ -125,14 +133,30 @@ def _offering_row(offering: ReviewOffering) -> list[object]:
 
 def _question_row(question: ReviewQuestion) -> list[object]:
     dishes = "; ".join(f"{dish} {name}" for dish, name in question.candidates)
-    return [question.id, question.store, question.restaurant, question.kind, dishes, ""]
+    current = ""
+    if question.answered:
+        current = _NO_DISH if question.answer is None else "{} {}".format(*question.answer)
+    return [
+        question.id,
+        question.seen,
+        question.store,
+        question.restaurant,
+        question.kind,
+        _lines_cell(question.lines),
+        dishes,
+        current,
+        "",
+    ]
 
 
 _OFFERING_HEADER: Final = [
     *("id", "seen", "store", "restaurant", "dish_id", "dish", "home_country", "status"),
     *("mapped_by", "protein", "menu_lines", "pull_match", "decision"),
 ]
-_QUESTION_HEADER: Final = ["id", "store", "restaurant", "kind", "dishes", "answer"]
+_QUESTION_HEADER: Final = [
+    *("id", "seen", "store", "restaurant", "kind", "menu_lines", "dishes"),
+    *("current_answer", "answer"),
+]
 
 
 def _bad_sheet(path: Path, message: str) -> NoshError:
@@ -168,13 +192,13 @@ def _read_decisions(path: Path) -> list[tuple[uuid.UUID, str, Verdict]]:
     return decisions
 
 
-def _read_answers(path: Path) -> list[tuple[uuid.UUID, int | None]]:
-    answers: list[tuple[uuid.UUID, int | None]] = []
-    for number, id_, row in _filled_rows(path, "answer"):
+def _read_answers(path: Path) -> list[tuple[uuid.UUID, str, int | None]]:
+    answers: list[tuple[uuid.UUID, str, int | None]] = []
+    for number, id_, row in _filled_rows(path, "seen", "answer"):
         text = row["answer"].lower()
         if text != _NO_DISH and not (text.isascii() and text.isdigit()):
             raise _bad_sheet(path, f"row {number}: an answer is a dish number or {_NO_DISH}")
-        answers.append((id_, None if text == _NO_DISH else int(text)))
+        answers.append((id_, row["seen"], None if text == _NO_DISH else int(text)))
     return answers
 
 
@@ -183,7 +207,7 @@ def _print_decisions(report: DecisionReport) -> None:
     print(f"Already recorded: {len(report.unchanged)}")
     for title, ids in [
         ("Skipped, no longer there", report.unknown),
-        ("Skipped, the menu changed after the sheet was written", report.stale),
+        ("Skipped, changed after the sheet was written (write a new sheet)", report.stale),
     ]:
         print(f"{title}: {len(ids)}")
         for id_ in ids:
@@ -203,7 +227,10 @@ async def _run(arguments: argparse.Namespace) -> None:
         return
     if command == "questions":
         questions = await run_in_transaction(
-            lambda db: list_questions(db, store=arguments.store), apply=False
+            lambda db: list_questions(
+                db, answered=_ANSWERED[arguments.status], store=arguments.store
+            ),
+            apply=False,
         )
         _write_sheet(arguments.sheet, _QUESTION_HEADER, [_question_row(q) for q in questions])
         print(f"{len(questions)} questions written to {arguments.sheet}")

@@ -78,6 +78,28 @@ def test_another_protein_than_the_dish_is_named_after_is_not_that_dish() -> None
     assert CATALOG.map_line("Shrimp Mapo Tofu").dish_id is None
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        *("Balti (Vegetable)", "Balti [Prawns]", "B2. Balti (Vegetable)", "Balti (Crab)"),
+        *("Balti (our own vegetable recipe)", "Mapo Tofu (Shrimp)"),
+    ],
+)
+def test_brackets_do_not_hide_another_protein(name: str) -> None:
+    assert CATALOG.map_line(name).dish_id is None
+
+
+def test_protein_in_brackets_is_reported_like_any_other() -> None:
+    assert CATALOG.map_line("Balti (Chicken)") == Mapping(
+        Outcome.MAPPED, 5, Method.ALIAS, "chicken"
+    )
+    assert CATALOG.map_line("Balti (mild)") == Mapping(Outcome.MAPPED, 5, Method.ALIAS)
+    long = CATALOG.map_line("Pad Thai (rice noodles, shrimp)")
+    assert long == Mapping(Outcome.MAPPED, 4, Method.NAME, "shrimp")
+    asked = CATALOG.map_line("Korma (slow cooked shrimp)")
+    assert (asked.outcome, asked.kind, asked.protein) == (Outcome.ASK_OWNER, "korma", "shrimp")
+
+
 def test_kind_of_dish_follows_the_owners_order() -> None:
     # 1. The line's own words come before the restaurant's cuisine.
     own = CATALOG.map_line("Fried Rice", "Our Yangzhou fried rice", ["Thai"])

@@ -1215,7 +1215,7 @@ This answers open question 21 for the owner's phone only. The product's rule sta
 
 ### Context
 
-Building offerings (Milestone 2) needed answers that no decision gives. Each was built in the most cautious way: when in doubt, nothing is suggested. None of these is an owner decision.
+Building offerings (Milestone 2) needed answers that no decision gives. Each was built in the most cautious way: when in doubt, nothing is suggested. None of these is an owner decision. A review of the code added rows 11 to 13 on the same day. They describe what the code already did, and they are not all the most cautious answer.
 
 ### Proposed
 
@@ -1229,14 +1229,19 @@ Building offerings (Milestone 2) needed answers that no decision gives. Each was
 | 6 | When does a description "clearly describe" a dish (D054, step 1)? | Only when the text has the dish's name, or its distinguishing words followed by "style". Ingredients alone never decide | Also match on the dish's defining ingredients |
 | 7 | When does a cuisine "point to exactly one dish" (D054, step 2)? | When one dish of that kind has the cuisine's tag, or, among several, one is named after it ("Thai fried rice"). The dish's own name must end in the kind | Only dishes named after the cuisine |
 | 8 | Where does a restaurant's cuisine come from? | From `place_cuisines`, which nothing fills for loaded restaurants. So step 2 does not apply yet and those lines go to the owner | Fill it from the gathered restaurant lists, or from what most of the menu is |
-| 9 | What counts as a choice of protein? | A fixed list of words at either end of a name (`app/offerings/mapping.py`). It does not apply when the dish is named after another protein | Always ask the owner |
+| 9 | What counts as a choice of protein? | A fixed list of words at either end of a name (`app/offerings/mapping.py`). It does not apply when the dish is named after another protein (row 13 has an exception), whether that protein is beside the name, in brackets, or in a line that the owner's answer for its kind of dish would cover | Always ask the owner |
 | 10 | What are the menu-mapping evaluation set and pass mark? (question 17) | Not chosen. The scorer reports and gives no verdict unless a mark is passed to it | For the owner to set |
+| 11 | Which other words are ignored at either end of a name? | A fixed list of "decoration" words, such as "special", "house", "side", "half" and "kid" (`_DECORATION` in `app/offerings/mapping.py`). So "Kid's Pad Thai" and "Side Pad Thai" count as Pad thai | Ignore fewer words, for example not "side", "half" and "kid", which are smaller or different servings, or "house" and "special", which can mean the restaurant's own dish |
+| 12 | What happens to a review when its dish is merged into another? | The offering moves to the dish it became at the next mapping, and keeps its approval and published state, without a new review. If the restaurant already has an offering of that dish, that one's review wins, even a pending one, and the moved one is deleted | Return every moved offering to pending |
+| 13 | Is another protein ever accepted for a dish named after one? | Yes, if the catalog lists that protein for the dish. "Pork Mapo Tofu" is Mapo tofu, because the catalog says mapo tofu has pork | Never accept one the dish is not named after |
+
+**Known limitation.** Matching on the description ignores negation. A "Pizza" described as "No Hawaiian style here" can be read as Hawaiian pizza. A protein in brackets is read the same way, so "(no shrimp)" counts as shrimp. The owner's review is what catches these.
 
 The source experiment's thresholds (question 3) and the budget (question 2) were not needed and stay open.
 
 ### Consequences
 
-- Changing 1 or 2 is a setting. Changing 3, 4 or 5 is a small code change. Changing 6 to 9 changes which offerings the next mapping finds.
+- Changing 1 or 2 is a setting. Changing 3, 4 or 5 is a small code change. Changing 6 to 9, 11 or 13 changes which offerings the next mapping finds. Changing 12 is a small code change.
 - Each real restaurant menu now needs the owner's review before anything from it can be suggested. `notes.md` (2026-12-22) has the size of that work.
 
 ## Open questions

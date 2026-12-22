@@ -139,20 +139,28 @@ def _contains(text: Words, phrase: Words) -> bool:
     return any(text[at : at + size] == phrase for at in range(len(text) - size + 1))
 
 
-def _readings(name: str) -> list[Words]:
-    """The ways to read a menu name, the most literal first."""
+def _readings(name: str) -> list[tuple[Words, Words]]:
+    """The ways to read a menu name, the most literal first.
+
+    Beside each are the proteins in the brackets it leaves out: "Balti (Vegetable)"
+    is no more a chicken balti than "Vegetable Balti" is.
+    """
     plain = _PARENTHESES.sub(" ", name)
-    texts = [name, plain, _MENU_CODE.sub("", name), _MENU_CODE.sub("", plain)]
-    readings = [words(text) for text in texts]
+    left_out = words(" ".join(_PARENTHESES.findall(name)))
+    proteins = tuple(word for word in left_out if word in _NAMED_PROTEINS)
+    texts = [(name, ()), (plain, proteins)]
+    texts += [(_MENU_CODE.sub("", text), hidden) for text, hidden in texts]
+    readings = [(words(text), hidden) for text, hidden in texts]
     # "Mapo Tofu 麻婆豆腐" names one dish twice.
-    readings += [tuple(word for word in reading if word.isascii()) for reading in readings]
-    return [reading for reading in dict.fromkeys(readings) if reading]
+    readings += [(tuple(word for word in read if word.isascii()), h) for read, h in readings]
+    return [reading for reading in dict.fromkeys(readings) if reading[0]]
 
 
-def _without_edges(reading: Words) -> Iterator[list[tuple[Words, str | None]]]:
+def _without_edges(reading: Words, hidden: Words) -> Iterator[list[tuple[Words, str | None]]]:
     """Yield what is left after taking protein and decoration words off the ends.
 
-    Each step takes off one word more, so the longest name that fits wins.
+    Each step takes off one word more, so the longest name that fits wins.  Beside
+    it are the proteins taken off, and the ``hidden`` ones from brackets.
     """
     loose = _PROTEINS | _DECORATION | _LINKS
     front = next((n for n, word in enumerate(reading) if word not in loose), len(reading))
@@ -171,7 +179,7 @@ def _without_edges(reading: Words) -> Iterator[list[tuple[Words, str | None]]]:
             if any(edge and set(edge) <= _LINKS for edge in taken):
                 continue
             proteins = [word for edge in taken for word in edge if word in _PROTEINS]
-            step.append((rest, " ".join(proteins) or None))
+            step.append((rest, " ".join(dict.fromkeys((*proteins, *hidden))) or None))
         yield step
 
 
@@ -222,7 +230,7 @@ class Catalog:
         self, name: str, description: str | None = None, cuisines: Collection[str] = ()
     ) -> Mapping:
         """Map one line.  ``cuisines`` are the restaurant's, written as catalog cuisine tags."""
-        steps = [step for reading in _readings(name) for step in _without_edges(reading)]
+        steps = [step for reading in _readings(name) for step in _without_edges(*reading)]
         shared: tuple[int, ...] = ()
         kind: tuple[Words, str | None] | None = None
         for step in steps:
@@ -230,7 +238,7 @@ class Catalog:
                 found = {dish: protein for rest, protein in step for dish in index.get(rest, ())}
                 if len(found) == 1:
                     ((dish_id, protein),) = found.items()
-                    if self._contradicts(dish_id, protein):
+                    if self.contradicts(dish_id, protein):
                         continue
                     return Mapping(Outcome.MAPPED, dish_id, method, protein)
                 if found and not shared:
@@ -247,7 +255,7 @@ class Catalog:
             return Mapping(Outcome.NOT_IN_CATALOG)
         rest, protein = kind
         candidates = shared or tuple(sorted(self._kinds[rest]))
-        possible = tuple(dish for dish in candidates if not self._contradicts(dish, protein))
+        possible = tuple(dish for dish in candidates if not self.contradicts(dish, protein))
 
         described = self._described(rest, possible, (words(name), words(description or "")))
         if described is not None:
@@ -259,13 +267,15 @@ class Catalog:
             Outcome.ASK_OWNER, protein=protein, kind=" ".join(rest), candidates=candidates
         )
 
-    def _contradicts(self, dish_id: int, protein: str | None) -> bool:
+    def contradicts(self, dish_id: int, protein: str | None) -> bool:
         """Tell whether the dish is named after another protein than the line's.
 
         "Vegetable balti" is not the restaurant's version of "Chicken balti".  "Pork
         mapo tofu" is one of "Mapo tofu", because the catalog says that has pork.
+
+        False for a dish that is not in this catalog.
         """
-        named = self._proteins[dish_id]
+        named = self._proteins.get(dish_id)
         if protein is None or not named:
             return False
         chosen = _proteins_in(protein.split())

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import os
+import re
 import subprocess
 import uuid
 from collections.abc import AsyncIterator
@@ -288,6 +289,115 @@ async def test_decision_on_a_changed_or_removed_offering_is_refused(
     assert caught.value.code == "review_decision_repeated"
 
 
+async def test_sheet_written_before_a_merge_cannot_approve_the_other_dish(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Mapo Tofu")
+    await _map(offering_db)
+    (listed,) = await _offerings(offering_db)
+    await merge_dishes(offering_db, 7, 4)
+    await _map(offering_db)
+    (moved,) = await _offerings(offering_db)
+    assert (moved.id, moved.dish_id) == (listed.id, 4)
+
+    report = await decide_offerings(offering_db, [(listed.id, listed.seen, "approve")])
+    assert (report.stale, report.changed) == ([listed.id], [])
+    assert (await _offerings(offering_db))[0].status == "pending"
+
+
+async def test_old_sheet_does_not_reverse_a_newer_decision(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Pad Thai")
+    await _map(offering_db)
+    (first,) = await _offerings(offering_db)
+    await decide_offerings(offering_db, [(first.id, first.seen, "approve")])
+    (second,) = await _offerings(offering_db)
+    await decide_offerings(offering_db, [(second.id, second.seen, "reject")])
+
+    for old in (first, second):
+        report = await decide_offerings(offering_db, [(old.id, old.seen, "approve")])
+        assert (report.stale, report.changed) == ([old.id], [])
+    (now,) = await _offerings(offering_db)
+    assert now.status == "rejected"
+    # The same status, recorded at another time, is another review.
+    await offering_db.execute(
+        update(DishOffering).values(reviewed_at=func.now() + timedelta(minutes=1))
+    )
+    report = await decide_offerings(offering_db, [(now.id, now.seen, "approve")])
+    assert report.stale == [now.id]
+    # A sheet written now can still change it.
+    assert len((await _decide(offering_db, "approve")).changed) == 1
+
+
+async def test_seen_is_never_a_number_to_a_spreadsheet(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Pad Thai", "Fried Rice")
+    await _map(offering_db)
+    (offering,), (question,) = await _offerings(offering_db), await list_questions(offering_db)
+    for seen in (offering.seen, question.seen):
+        assert re.fullmatch("s-[0-9a-f]{16}", seen)
+
+
+async def test_answered_question_can_be_listed_and_corrected(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Fried Rice")
+    await _map(offering_db)
+    (first,) = await list_questions(offering_db)
+    assert (first.answered, first.answer) == (False, None)
+    await answer_questions(offering_db, [(first.id, first.seen, 2)])
+    await _map(offering_db)
+    assert await list_questions(offering_db) == []
+
+    (wrong,) = await list_questions(offering_db, answered=True)
+    assert (wrong.answered, wrong.answer) == (True, (2, "Yangzhou fried rice"))
+    assert wrong.lines == (("Fried Rice", None),)
+    assert await list_questions(offering_db, answered=None) == [wrong]
+    corrected = await answer_questions(offering_db, [(wrong.id, wrong.seen, 1)])
+    assert corrected.changed == [wrong.id]
+    await _map(offering_db)
+    assert [o.dish_id for o in await _offerings(offering_db)] == [1]
+
+    # Neither older sheet brings the old answer back.
+    for old in (first, wrong):
+        report = await answer_questions(offering_db, [(old.id, old.seen, 2)])
+        assert (report.stale, report.changed) == ([old.id], [])
+    (now,) = await list_questions(offering_db, answered=True)
+    assert now.answer == (1, "Thai fried rice")
+    await answer_questions(offering_db, [(now.id, now.seen, None)])
+    (none,) = await list_questions(offering_db, answered=True)
+    assert (none.answered, none.answer) == (True, None)
+
+
+async def test_answer_does_not_cover_a_line_with_another_protein(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Korma", "Shrimp Korma", "Korma (Tofu)", "Pad Thai")
+    await _map(offering_db)
+    (question,) = await list_questions(offering_db)
+    # The owner sees every line the answer is about.
+    assert [name for name, _ in question.lines] == ["Korma", "Korma (Tofu)", "Shrimp Korma"]
+    await answer_questions(offering_db, [(question.id, question.seen, 11)])
+    report = await _map(offering_db)
+    assert (report.mapped["owner"], report.lines_answer_unfit) == (1, 2)
+    korma = next(o for o in await _offerings(offering_db) if o.dish_id == 11)
+    assert [item.name for item in korma.lines] == ["Korma"]
+
+
+async def test_answer_that_can_no_longer_be_ordered_does_not_stop_the_mapping(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Shrimp Korma", "Korma")
+    await _map(offering_db)
+    (question,) = await list_questions(offering_db)
+    await answer_questions(offering_db, [(question.id, question.seen, 11)])
+    await offering_db.execute(update(Dish).where(Dish.id == 11).values(orderable=False))
+    await _map(offering_db)
+    assert await _index(offering_db) == []
+
+
 async def test_question_is_asked_once_and_remembered_for_that_restaurant(
     offering_db: AsyncSession, area: Path
 ) -> None:
@@ -300,8 +410,10 @@ async def test_question_is_asked_once_and_remembered_for_that_restaurant(
     assert [dish for dish, _ in first.candidates] == [1, 2, 3]
     assert [q.id for q in await list_questions(offering_db, store="north/b")] == [second.id]
 
-    assert (await answer_questions(offering_db, [(first.id, 2)])).changed == [first.id]
-    assert (await answer_questions(offering_db, [(first.id, 2)])).unchanged == [first.id]
+    assert (await answer_questions(offering_db, [(first.id, first.seen, 2)])).changed == [first.id]
+    assert (await answer_questions(offering_db, [(first.id, first.seen, 2)])).unchanged == [
+        first.id
+    ]
     report = await _map(offering_db)
     assert (report.mapped["owner"], report.open_questions) == (2, 1)
     (offering,) = await _offerings(offering_db, Status.PENDING)  # still to be reviewed
@@ -314,7 +426,9 @@ async def test_question_is_asked_once_and_remembered_for_that_restaurant(
     assert len(await list_questions(offering_db)) == 1
 
     # "No dish fits" is an answer too.
-    await answer_questions(offering_db, [(second.id, None), (uuid.uuid4(), 1)])
+    await answer_questions(
+        offering_db, [(second.id, second.seen, None), (uuid.uuid4(), second.seen, 1)]
+    )
     report = await _map(offering_db)
     assert (report.lines_answered_none, report.open_questions) == (2, 0)
 
@@ -324,7 +438,7 @@ async def test_answer_must_be_a_catalog_dish(offering_db: AsyncSession, area: Pa
     await _map(offering_db)
     (question,) = await list_questions(offering_db)
     with pytest.raises(NoshError) as caught:
-        await answer_questions(offering_db, [(question.id, 999)])
+        await answer_questions(offering_db, [(question.id, question.seen, 999)])
     assert caught.value.code == "review_dish_unusable"
     assert len(await list_questions(offering_db)) == 1
 
@@ -385,7 +499,7 @@ async def test_merged_dish_moves_its_offerings_and_answers(
     await _load(offering_db, area, "b", "Mapo Tofu", "Pad Thai")
     await _map(offering_db)
     (question,) = await list_questions(offering_db)
-    await answer_questions(offering_db, [(question.id, 3)])
+    await answer_questions(offering_db, [(question.id, question.seen, 3)])
     await _decide(offering_db, "approve")
     await _publish(offering_db)
     assert await _index(offering_db) == [4, 7, 7]
@@ -422,7 +536,7 @@ async def test_purge_removes_what_was_built_from_the_source(
     await offering_db.flush()
     await _map(offering_db)
     questions = await list_questions(offering_db)
-    await answer_questions(offering_db, [(question.id, 1) for question in questions])
+    await answer_questions(offering_db, [(q.id, q.seen, 1) for q in questions])
     await _map(offering_db)
     await _decide(offering_db, "approve")
     await publish_offerings(
@@ -503,6 +617,26 @@ async def test_two_mappings_at_once_write_each_offering_once(committed: AsyncEng
     assert sorted(report.questions_added for report in reports) == [0, 1]
 
 
+async def test_mapping_waits_for_a_merge_and_keeps_the_review(committed: AsyncEngine) -> None:
+    async with AsyncSession(committed) as session, session.begin():
+        await _map(session)
+        await _decide(session, "approve")
+
+    async def run() -> MapReport:
+        async with AsyncSession(committed) as session, session.begin():
+            return await _map(session)
+
+    async with AsyncSession(committed) as merging, merging.begin():
+        await merge_dishes(merging, 4, 8)
+        mapping = asyncio.create_task(run())
+        done, _ = await asyncio.wait({mapping}, timeout=1)
+        assert not done  # a merge halfway through a mapping could lose the review
+    assert (await mapping).moved_to_merged_dish == 1
+    async with AsyncSession(committed) as session:
+        (offering,) = await _offerings(session)
+        assert (offering.dish_id, offering.status) == (8, "approved")
+
+
 def _run(module: str, *arguments: str, **environment: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["uv", "run", "--frozen", "python", "-m", module, *arguments],
@@ -550,6 +684,11 @@ async def test_jobs_take_a_menu_to_the_published_index(
     ok(review, "questions", str(questions))
     assert [row["kind"] for row in _fill(questions, "answer", "1")] == ["fried rice"]
     ok(review, "answer", str(questions), "--apply")
+    answered = tmp_path / "answered.csv"
+    ok(review, "questions", str(answered), "--status", "answered")
+    (row,) = _fill(answered, "answer", "2")
+    assert (row["menu_lines"], row["current_answer"]) == ("'=Fried Rice", "1 Thai fried rice")
+    ok(review, "answer", str(answered))
     ok("jobs.map_menus.mapper", "--apply")
 
     sheet = tmp_path / "offerings.csv"
