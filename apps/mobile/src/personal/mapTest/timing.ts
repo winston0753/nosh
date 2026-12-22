@@ -1,7 +1,7 @@
 /** Sums of frame gaps for the map risk test. */
 
-/** A gap this long means at least one missed frame, even at 60 frames a second. */
-const SLOW_MS = 25;
+/** A gap this many times the usual one means at least one missed frame, at 60 or 120 frames a second. */
+const SLOW_TIMES = 1.5;
 
 export interface Timing {
   frames: number;
@@ -10,13 +10,14 @@ export interface Timing {
   worst: number;
 }
 
-export function addGap(t: Timing, gap: number): Timing {
-  'worklet';
+/** Sums one glide.  Its middle gap stands for the phone's usual one, so no refresh rate is assumed. */
+export function timingOf(gaps: readonly number[]): Timing {
+  const usual = [...gaps].sort((a, b) => a - b)[Math.floor((gaps.length - 1) / 2)] ?? 0;
   return {
-    frames: t.frames + 1,
-    ms: t.ms + gap,
-    slow: t.slow + (gap > SLOW_MS ? 1 : 0),
-    worst: Math.max(t.worst, gap),
+    frames: gaps.length,
+    ms: gaps.reduce((sum, gap) => sum + gap, 0),
+    slow: gaps.filter((gap) => gap > usual * SLOW_TIMES).length,
+    worst: Math.max(0, ...gaps),
   };
 }
 

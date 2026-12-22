@@ -1,7 +1,7 @@
 import type { Dish } from '../types';
 import { cameraAt, countryCamera, screenToMap, settleTab, todayAmount, todayCamera, youCamera } from '../mapTest/camera';
 import { buildTestMap, dayAt, REGION_NAMES, SPOTS, townAt } from '../mapTest/testMap';
-import { addGap, addTiming, perSecond } from '../mapTest/timing';
+import { addTiming, perSecond, timingOf } from '../mapTest/timing';
 
 /** Invented dishes, about as many as the pilot data has. */
 function invented(count: number): Record<string, Dish> {
@@ -95,11 +95,18 @@ describe('map test camera', () => {
 
 describe('map test timing', () => {
   it('counts frames, slow frames and the longest gap', () => {
-    const none = { frames: 0, ms: 0, slow: 0, worst: 0 };
-    const run = [16, 17, 50, 17].reduce(addGap, none);
+    const none = timingOf([]);
+    expect(none).toEqual({ frames: 0, ms: 0, slow: 0, worst: 0 });
+    const run = timingOf([16, 17, 50, 17]);
     expect(run).toEqual({ frames: 4, ms: 100, slow: 1, worst: 50 });
     expect(perSecond(run)).toBe(40);
     expect(perSecond(none)).toBe(0);
     expect(addTiming(run, run)).toEqual({ frames: 8, ms: 200, slow: 2, worst: 50 });
+  });
+
+  it('judges a slow frame by the usual gap, not by a fixed refresh rate', () => {
+    expect(timingOf([8, 9, 17, 8, 8]).slow).toBe(1);
+    expect(timingOf([16, 17, 17, 16, 17]).slow).toBe(0);
+    expect(timingOf([16, 17, 33, 16, 17]).slow).toBe(1);
   });
 });

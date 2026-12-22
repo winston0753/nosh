@@ -299,7 +299,8 @@ function Bowl() {
   );
 }
 
-function shorten(name: string): string {
+function shorten(name: string | undefined): string {
+  if (!name) return '';
   return name.length > 17 ? `${name.slice(0, 16).trimEnd()}…` : name;
 }
 

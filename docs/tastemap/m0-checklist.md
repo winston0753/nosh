@@ -8,13 +8,19 @@ Only the map's movement is being tested. The regions are rough guesses, the "tri
 
 ## Before you start
 
-- Turn off automatic App Store updates on the iPhone (Settings, App Store, App Updates). Expo Go is due to move to the next version in early January, and this app needs the current one (SDK 58).
+- Turn off automatic App Store updates on the iPhone (Settings, Apps, App Store, App Updates; on iOS 17 and older: Settings, App Store, App Updates). Expo Go is due to move to the next version in early January, and this app needs the current one (SDK 58).
 - In iPhone Settings, turn off **Low Power Mode** (Battery) and **Reduce Motion** (Accessibility, Motion). Either one changes the animation.
 - Put the iPhone and the Mac on the same Wi-Fi.
 
 ## Open the test
 
-On the Mac, in Terminal, from the `nosh` folder:
+On the Mac, in Terminal, from the `nosh` folder, first see which branch you are on and write its name down. You need it to go back afterwards.
+
+```bash
+git branch --show-current
+```
+
+Then:
 
 ```bash
 git fetch origin
@@ -49,18 +55,20 @@ The numbers update when a glide ends. "UI" is the part of the phone that moves t
 
 ## Pass or fail
 
+First write down your iPhone model, because the right fps depends on it. Most iPhones show up to 60 frames a second. Pro models from the iPhone 13 Pro on, and some newer standard models, show up to 120; Apple calls this "ProMotion" in the phone's tech specs. On a 120 Hz iPhone the UI fps should sit near 120.
+
 Tap **Reset numbers** before each check. Your eyes decide; the numbers back them up.
 
 - [ ] **1. It follows your finger.** Make 30 tab swipes in a row (the "tab swipes" count helps). Pass: the map stays under your finger and you see no stutter.
-  Numbers that back it up, on the "Since reset" line: UI 55 fps or more, slow frames no more than 1 in 100, longest no more than 50 ms.
+  Numbers that back it up, on the "Since reset" line: UI fps at least 90 percent of your phone's maximum (55 or more on a 60 Hz iPhone, 108 or more on a 120 Hz one), slow frames no more than 1 in 100, longest no more than 50 ms.
 - [ ] **2. The color flood is clean.** Go into Today and back out 10 times (the "floods" count helps). Pass: the color opens and closes every time without a hitch or a flash. Same numbers as check 1.
 - [ ] **3. It stays sharp.** Look closely at Today. Pass: the edge of the circle and the road look crisp. The painting may look slightly soft; ignore that, because larger cut-outs come in step 2.
-- [ ] **4. Every town answers the first tap.** On Flavor country, tap each town once. Pass: it says "13 of 13 towns tapped" after 13 taps.
+- [ ] **4. Every town answers the first tap.** On Flavor country, tap each town once. Tap the part of the town you can see: on a small phone, or with large text, the bottom panel can cover the lowest towns. Pass: it says "13 of 13 towns tapped" after 13 taps.
 - [ ] **5. Memory stays level.** See below. Pass: after five minutes of use, memory has grown by less than 30 MB and stays under 300 MB.
 
 The numbers in checks 1 and 2 are starting limits that Claude added. The limits in check 5 come from the plan, which also calls them starting limits.
 
-If the phone shows more than 60 fps, that is fine: some iPhones run at up to 120.
+A "slow frame" took at least one and a half times as long as that glide's usual frame, so the count works on both kinds of iPhone. If a 120 Hz iPhone sits near 60 fps, check that Low Power Mode is off and the phone is not hot, then try again. If it stays near 60, write that down even if the map looks smooth.
 
 ### Check 5: memory
 
@@ -104,7 +112,9 @@ If everything passes, step 1 (the real map data) can start.
 
 ## Go back to the normal app
 
+Switch back to the branch you wrote down at the start. Put its name in place of `your-branch`:
+
 ```bash
-git switch main
+git switch your-branch
 npm ci
 ```
