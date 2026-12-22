@@ -12,6 +12,9 @@ A place that a visit, suggestion, place state, cuisine or other source refers to
 stays, with the name, address and location the source gave.  Its metadata then
 names the purged source.  Later purges list it, and remove it once nothing
 refers to it.
+
+Dish offerings built only from the source go, reviewed and published ones
+included, and so do the owner's answers for those restaurants.
 """
 
 from __future__ import annotations
@@ -47,6 +50,8 @@ async def main() -> None:
         f"Content from {arguments.source}" + (f", {arguments.store}:" if arguments.store else ":")
     )
     print(f"  menu items: {report.menu_items}")
+    print(f"  dish offerings built from them, reviewed ones included: {report.offerings}")
+    print(f"  menu questions, answered ones included: {report.menu_questions}")
     print(f"  place sources: {report.place_sources}")
     print(f"  places: {report.places}")
     print(f"  places kept, another source lists them: {report.places_kept_other_source}")

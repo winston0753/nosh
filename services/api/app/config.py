@@ -5,6 +5,7 @@ from enum import StrEnum
 from functools import lru_cache
 from urllib.parse import urlparse
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Only true loopback addresses are considered local.  0.0.0.0 and *.local are NOT.
@@ -62,6 +63,13 @@ class Settings(BaseSettings):
     # A native mobile app does not need CORS; leave empty to disable entirely.
     cors_origins: str = ""
 
+    # Dish offerings.  Both defaults are the cautious answer to a question the
+    # owner has not decided (D057).
+    # Comma-separated menu sources whose offerings may be published.  Empty: none.
+    offering_publishable_sources: str = ""
+    # Days a published offering outlives the expiry of its last menu line.
+    offering_expiry_grace_days: int = Field(default=0, ge=0)
+
     # App
     api_version: str = "0.1.0"
     log_level: str = "INFO"
@@ -92,6 +100,10 @@ class Settings(BaseSettings):
         if not self.cors_origins:
             return []
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def publishable_sources(self) -> list[str]:
+        return [s.strip() for s in self.offering_publishable_sources.split(",") if s.strip()]
 
     @property
     def supabase_issuer(self) -> str:
