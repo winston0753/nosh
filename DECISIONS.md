@@ -1007,6 +1007,8 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 
 2026-12-16 follow-up, same rule, approved by the owner: `expo` ~58.1.4, `expo-notifications` ~58.1.12, `expo-router` ~58.1.1 and `jest-expo` ~58.0.17 (with the lunch-ticket change, D052).
 
+2026-12-22 follow-up, same rule: CI's check failed again on `main`, so `expo` ~58.1.5, `expo-linking` ~58.0.18, `expo-router` ~58.1.2 and `jest-expo` ~58.0.18. The app stays on SDK 58 and React Native 0.88.2.
+
 ### Alternatives rejected
 
 - **Leave the versions and accept a failing check:** a red CI step on `main` hides new failures, and Expo tests its SDK against these versions.

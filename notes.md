@@ -17,6 +17,14 @@ Branch `milestone-2/offerings`, from `main` at `85e3af3`. **No API route, rankin
 - **Fixed after an independent review:** an old sheet can no longer approve a merged dish or undo a newer decision or answer; answered questions can be listed and corrected; an answer or a bracket no longer hides a contradicting protein; spreadsheets cannot rewrite `seen`; a mapping waits for a catalog merge. The counts and samples above are from before these fixes.
 - **Not built:** the San Mateo hand-verified index itself, adapters for other sources, the source comparison, and removal of expired rows. Two known gaps: an extra word stops a match ("Super Burrito"), and combo meals named only "Combo" match a South Sudanese dish.
 
+## 2026-12-22 — Expo 58.1.5 and three related patches (D049)
+
+Branch `chore/expo-58.1.5`, from `main` at `85e3af3`. **Only `apps/mobile/package.json`, `package-lock.json`, the version strings in CLAUDE.md and AGENTS.md, DECISIONS.md and notes.md changed.**
+
+- CI's Mobile job failed on `main` at `npx expo install --check`. Updated under D049's rule: `expo` 58.1.4 → 58.1.5, `expo-linking` 58.0.17 → 58.0.18, `expo-router` 58.1.1 → 58.1.2, `jest-expo` 58.0.17 → 58.0.18. No other direct dependency changed; the lockfile also moves packages these depend on.
+- Verified here (Node 22.24.0, npm 10.9.9): `npm ci`, `npm run typecheck`, `npm run lint`, and `npm test -- --runInBand` (14 suites, 173 tests) pass.
+- **Not verified here, because the sandbox blocks Expo's servers:** `npx expo install --check` ran only in offline mode, against the version list bundled with `expo` 58.1.5 (up to date). `npx expo-doctor` passed 18 of 20 checks; the app config schema and React Native Directory checks could not reach the network. CI must confirm both commands.
+
 ## 2026-12-22 — Milestone 2, first slice: provider menu items
 
 Branch `milestone-2/menu-items`, from `main` at `adaf9ee`. Uncommitted, awaiting the owner's review. **No API route, ranking or mobile code changed.** MealMe has not confirmed that its content may be stored (D042). The loader has run only against a disposable test database.
