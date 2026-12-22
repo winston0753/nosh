@@ -143,7 +143,45 @@ Loading the same pull again changes nothing; a newer pull replaces a store's ite
 - `--replace-same-day`: pulls carry a date but no time, so a different menu from the day already stored is left out unless you add this. A new dish match or expiry applies without it.
 - `--without-matches`: ignore `dish_matches.csv`.
 
-A purge removes the menu items and source rows, but not always the place. A place that a visit, suggestion, place state, cuisine or other source refers to stays, with the name, address and location MealMe gave. Its metadata records that, later purges list it, and loading the restaurant again uses the same place.
+A purge removes the menu items and source rows, but not always the place. A place that a visit, suggestion, place state, cuisine or other source refers to stays, with the name, address and location MealMe gave. Its metadata records that, later purges list it, and loading the restaurant again uses the same place. A purge also removes the dish offerings, reviews and answers built only from that source.
+
+### Dish offerings
+
+Optional: no API route, ranking or screen uses them. This maps the stored menus to catalog dishes, takes your review, and publishes what you approve. The choices it makes where nothing is decided are in D057.
+
+```bash
+cd services/api
+export DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev
+
+# 1. Map. Report only; add --apply to write. Run it again after loading menus or
+#    a catalog, merging dishes, or answering questions.
+uv run --frozen python -m jobs.map_menus.mapper
+
+# 2. Write a sheet, fill in its last column, and read it back (add --apply).
+#    Both take --store <area>/<slug> to do one restaurant at a time.
+uv run --frozen python -m jobs.review_offerings.review questions questions.csv
+uv run --frozen python -m jobs.review_offerings.review answer questions.csv
+uv run --frozen python -m jobs.review_offerings.review offerings offerings.csv
+uv run --frozen python -m jobs.review_offerings.review decide offerings.csv
+
+# 3. Publish what is approved (add --apply). `unpublish` takes it back.
+OFFERING_PUBLISHABLE_SOURCES=mealme \
+  uv run --frozen python -m jobs.review_offerings.review publish --store <area>/<slug>
+```
+
+- `decision` is `approve` or `reject`; `answer` is a dish number or `none`. Empty rows are skipped, so a sheet can be done in parts.
+- No source may be published until `OFFERING_PUBLISHABLE_SOURCES` names it, because no source has granted the right.
+- Loading a newer menu withdraws that restaurant's offerings until you map again.
+- The sheets hold menu content from outside sources. Never commit one.
+
+To score the mapping against lines labelled by hand (no database; the format is in `app/offerings/evaluation.py`, with an invented example in `tests/data/`):
+
+```bash
+uv run --frozen python -m jobs.evaluate_menu_mapping.evaluate \
+  --catalog /path/to/catalog.json --labelled /path/to/labelled.json
+```
+
+It only reports unless you add `--min-precision` or `--min-recall`: no pass mark is decided (open question 17).
 
 ### Mobile app
 
@@ -263,6 +301,7 @@ services/api/
     schedules/        Meal schedule and saved places (home, work)
     catalog/          Dish catalog: tables, checks, loading, merges, batch scoring
     menus/            Provider menu items: table, reading a pull, loading, purge
+    offerings/        Dish offerings: mapping menu lines, review, publishing, scoring
     places/           Restaurant data, PostGIS filtering, "been here" state
     recommendations/  policy_v0 ranking engine (pure functions)
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
@@ -270,7 +309,7 @@ services/api/
     users/            Profile and deletion of product data
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
-  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge)
+  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, menu mapping, offering review, mapping scorer)
   alembic/            Database migrations
   tests/              Unit and integration tests
 apps/mobile/

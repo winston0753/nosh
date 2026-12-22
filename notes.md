@@ -1,5 +1,21 @@
 # Project Notes
 
+## 2026-12-22 — Milestone 2, second slice: offerings, review and mapping
+
+Branch `milestone-2/offerings`, from `main` at `85e3af3`. **No API route, ranking or mobile code changed.** Nothing has run against the owner's development database, and no real offering has been reviewed or published.
+
+- **Migration `0008` (additive):** `dish_offerings`, `offering_evidence`, `menu_questions`. `places` stays the branch registry.
+- **Mapping (`app/offerings/`, `jobs/map_menus`):** D054's order, whole names only, no model. It does not use the pull's own matches (`menu_items.dish_id`): among those, "likely" has bare "Fried Rice" as Fujian fried rice.
+- **Review and publishing (`jobs/review_offerings`):** CSV sheets, then a separate publish step.
+- **Scorer (`jobs/evaluate_menu_mapping`):** with an invented example. The real set and pass mark stay open (question 17).
+- **Awaiting the owner: D057,** ten cautious choices made where nothing is decided. By default no source may be published.
+- **Purge** now also removes offerings, reviews and answers built only from that source.
+- **Real scale,** in a disposable database (catalog 1.3; 794 restaurants, 71,600 lines): the job takes about 6 seconds. 11,977 lines map (8,456 by name, 3,452 by alias, 69 by description) to 10,850 offerings at 763 restaurants, 464 of them in downtown San Mateo. 3,287 lines raise 2,671 questions, against D054's expectation that bare generic lines are rare. 56,336 are not in the catalog, drinks and sides included.
+- **Against the pull's 14,841 strong matches:** 8,817 map to the same dish, 39 to another, and 5,985 are not mapped, mostly because the line has words the dish's name lacks. Of its 7,429 likely ones, 395 map to the same dish.
+- **How good it looks:** one reading of random samples by the agent that built it, not an evaluation. About 5 of 100 name and alias offerings looked wrong or doubtful, mostly aliases ("Veggie Patty" as Jamaican vegetable patty). About 9 of 30 description ones did.
+- **The cuisine step is weak.** Tried with a cuisine for 255 restaurants, it mapped 90 lines, and many were poor ("Sausage" as Texas smoked sausage). It never applies today, because no loaded restaurant has a cuisine.
+- **Not built:** the San Mateo hand-verified index itself, adapters for other sources, the source comparison, and removal of expired rows. Two known gaps: an extra word stops a match ("Super Burrito"), and combo meals named only "Combo" match a South Sudanese dish.
+
 ## 2026-12-22 — Milestone 2, first slice: provider menu items
 
 Branch `milestone-2/menu-items`, from `main` at `adaf9ee`. Uncommitted, awaiting the owner's review. **No API route, ranking or mobile code changed.** MealMe has not confirmed that its content may be stored (D042). The loader has run only against a disposable test database.
