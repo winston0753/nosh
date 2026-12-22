@@ -4,7 +4,7 @@ You are continuing the phase-one Nosh MVP in this repository.
 
 Nosh is an iOS-first app that proactively suggests one specific dish at a specific restaurant branch on the user's meal schedule, then confirms what the user actually ate and whether they enjoyed it.
 
-**The server product today is still the earlier restaurant-shaped prototype.** It suggests one nearby restaurant, not a dish. Of the dish-first decisions (D032–D054 in `DECISIONS.md`), the server has only the dish catalog's tables, loader and evaluation (Milestone 1); the API, the ranking and the app do not use them. The other exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only. Never describe a planned feature as if it exists.
+**The server product today is still the earlier restaurant-shaped prototype.** It suggests one nearby restaurant, not a dish. Of the dish-first decisions (D032–D055 in `DECISIONS.md`), the server has only the dish catalog's tables, loader and evaluation (Milestone 1) and a table of provider menu items with its loader and purge (the first piece of Milestone 2); the API, the ranking and the app do not use them. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only. Never describe a planned feature as if it exists.
 
 ## Before you change anything
 
@@ -26,9 +26,9 @@ Read these before changing code:
 
 Root documents are canonical. Files under `docs/` are historical research. `DECISIONS.md` explains how to read each decision's status line (Implemented, Accepted (not implemented), Proposed, Superseded, Amended).
 
-## Current state (as of 2026-12-21)
+## Current state (as of 2026-12-22)
 
-`main` is at `bf6563c`. PRs #1–#21 are merged. Milestone 1 (the dish catalog) is built on branch `milestone-1/dish-catalog` and awaits the owner's review; it is not on `main` yet. The local foundation works end to end for restaurants. The owner's personal build (D051) has been on TestFlight since 2026-12-16; the product's own tester build is still Milestone 6, and the product is not ready for external testers. Start with "Where the last session left off" in `IMPLEMENTATION_HANDOFF.md`.
+`main` is at `85e3af3`. PRs #1–#25 are merged. Milestone 1 (the dish catalog) is on `main` (PR #22), and so is the first piece of Milestone 2, the `menu_items` table (PR #25). The offering tables are not. The local foundation works end to end for restaurants. The owner's personal build (D051) has been on TestFlight since 2026-12-16; the product's own tester build is still Milestone 6, and the product is not ready for external testers. Start with "Where the last session left off" in `IMPLEMENTATION_HANDOFF.md`.
 
 This section has three separate parts. Keep them separate when you write about the project.
 
@@ -36,20 +36,21 @@ This section has three separate parts. Keep them separate when you write about t
 
 **Do not recreate the backend, database, migrations, API, or Expo foundation. Extend what exists.**
 
-- **Backend:** FastAPI modular monolith in `services/api/` (own uv project, `nosh-api`), SQLAlchemy 2 async + asyncpg, Alembic migrations `0001`–`0006`, `/health/live`, `/health/ready`, and OpenAPI. A deterministic `policy_v0` restaurant engine ranks 20 fictional San Francisco fixture places. Per-user meal schedule and Home/Work anchors; suggestion sessions keyed by user and meal window with Go / Another / Not today / Been here already; restaurant visit confirmation, rating, correction, history, progress, and product-data deletion. None of that models a dish.
-- **Dish catalog (Milestone 1; not used by the API yet):** `app/catalog/` has the tables (`catalog_releases`, `dishes`, `dish_aliases`, `dish_ingredients`, `dish_fact_marks`), the automatic checks, merges with redirects, and the batch scorer. `jobs/load_catalog` loads a release; `jobs/evaluate_catalog` scores a batch against the answer key (D053). The full catalog stays outside the repository; never commit it or a bulk copy. Every fact is marked generated; **no fact has been reviewed**. Catalog 1.0 has been loaded only into a disposable test database, not into the owner's development database or Supabase.
-- **Database:** Docker Compose PostGIS 16-3.4. `db` (port 5432, `nosh_dev`) is persistent development data; `db_test` (port 5433, `nosh_test`, `--profile test`) is disposable. pgvector is intentionally absent (D013).
+- **Backend:** FastAPI modular monolith in `services/api/` (own uv project, `nosh-api`), SQLAlchemy 2 async + asyncpg, Alembic migrations `0001`–`0007`, `/health/live`, `/health/ready`, and OpenAPI. A deterministic `policy_v0` restaurant engine ranks 20 fictional San Francisco fixture places. Per-user meal schedule and Home/Work anchors; suggestion sessions keyed by user and meal window with Go / Another / Not today / Been here already; restaurant visit confirmation, rating, correction, history, progress, and product-data deletion. None of that models a dish.
+- **Dish catalog (Milestone 1; not used by the API yet):** `app/catalog/` has the tables (`catalog_releases`, `dishes`, `dish_aliases`, `dish_ingredients`, `dish_fact_marks`), the automatic checks, merges with redirects, and the batch scorer. `jobs/load_catalog` loads a release; `jobs/evaluate_catalog` scores a batch against the answer key (D053). The full catalog stays outside the repository; never commit it or a bulk copy. Every fact is marked generated; **no fact has been reviewed**. The loader accepts the country names of catalog 1.1 (PR #24): 10,000 dishes, which passes the automatic checks but not D053's pass mark; the owner accepted it with that known gap (`catalog/README.md`).
+- **Provider menu items (first piece of Milestone 2; not used by the API yet):** migration `0007` adds `menu_items`: one line of a source's menu for one branch, with its source, retrieval time and expiry, and an unreviewed catalog match. `app/menus/` and `jobs/load_menus` load a MealMe pull and purge one source or one store; both only report unless given `--apply`. Branches are registered in the existing `places` and `place_sources` tables as `unpublished`, so they are never suggested. Nothing removes expired rows yet. MealMe has not confirmed that its content may be stored (D042). Never commit a pull.
+- **Database:** Docker Compose PostGIS 16-3.4. `db` (port 5432, `nosh_dev`) is persistent development data; `db_test` (port 5433, `nosh_test`, `--profile test`) is disposable. pytest refuses a database whose name lacks the word `test`. pgvector is intentionally absent (D013).
 - **Mobile:** Expo SDK 58 app in `apps/mobile/` with Expo `~58.1.4`, Expo Router `~58.1.1`, React Native 0.88.2 (D049), React 19.3, strict TypeScript, TanStack Query, and Supabase email-code sign-in. Every session is anchored at a hard-coded San Francisco placeholder location, and Go opens Apple Maps. Do not upgrade or downgrade Expo, React Native, or Expo Router without a recorded decision. **D049 (implemented):** patch updates within SDK 58 that `npx expo install --check` asks for are applied under D049's rule.
 - **Jobs:** batch jobs live in `services/api/jobs/` and import the app as `app`; run from `services/api` with `uv run --frozen python -m jobs.ingest_places.importer`.
 - **Notifications:** two tables only (`device_tokens`, `notification_deliveries`). There is no worker and no device route.
-- **Personal mode (D051, 2026-12-11; D052, 2026-12-16; both implemented, owner's phone only):** with `EXPO_PUBLIC_NOSH_MODE=personal`, the app skips sign-in and the backend and runs an owner-only dish-first loop on the phone from bundled, git-ignored San Mateo data (`apps/mobile/app/personal/`, `apps/mobile/src/personal/`): dish pick, Go / Another / Not today, dine in / takeout / delivery handoff, after-meal confirmation, on-device history and a local weekday reminder. D052 (2026-12-16) made Today a one-screen lunch ticket and made the reminder name the pick. It has 110 dish pictures, the real app icon, and an EAS project link; the first personal build was uploaded to TestFlight on 2026-12-16. Its departures from the product rules apply only to the owner's phone. It is not the server-backed pilot; the milestones below are unchanged.
+- **Personal mode (D051, 2026-12-11; D052, 2026-12-16; D055, 2026-12-21; all implemented, owner's phone only):** with `EXPO_PUBLIC_NOSH_MODE=personal`, the app skips sign-in and the backend and runs an owner-only dish-first loop on the phone from bundled, git-ignored San Mateo data (`apps/mobile/app/personal/`, `apps/mobile/src/personal/`): dish pick, Go / Another / Not today, dine in / takeout / delivery handoff, after-meal confirmation, on-device history and a local weekday reminder. D052 (2026-12-16) made Today a one-screen lunch ticket and made the reminder name the pick. D055 (2026-12-21) offers each dish once per lunch and halves the score of a dish shown in the past seven days. It has 110 dish pictures, the real app icon, and an EAS project link; the first personal build was uploaded to TestFlight on 2026-12-16. Its departures from the product rules apply only to the owner's phone. It is not the server-backed pilot; the milestones below are unchanged.
 - **Tests:** run the checks in `README.md` for current results. Do not rely on test counts written anywhere.
 
 Still decided and unchanged: bundle identifier `com.winstontang.nosh` (D029); Fly.io with Supabase Postgres (D030, not deployed); private cohort (D009); no background location (D010; D017 as amended by D035).
 
-### 2. Accepted but not implemented (the dish-first pivot, 2026-11-10, with additions to 2026-12-18)
+### 2. Accepted but not implemented (the dish-first pivot, 2026-11-10, with additions to 2026-12-21)
 
-D040, D046 and D053 are built for the catalog itself (Milestone 1, above). Nothing that uses the catalog is built.
+D040, D046 and D053 are built for the catalog itself (Milestone 1, above). D034 is partly built: provider menu items with source, retrieval time and expiry, and a purge by source (above). Review, published offerings and everything a user would see are not built.
 
 Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside).
 
@@ -73,6 +74,9 @@ Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, 
 - **D050 — Dine in or takeout/delivery (2026-12-10):** after Go, the app asks "Dine in, or takeout/delivery?"; dine in opens a maps app, takeout/delivery opens a delivery app by link. Nosh never places the order. Built only in personal mode so far.
 - **D053 — Catalog evaluation and versions (2026-12-18):** generated dishes are measured against the existing answer key (updated to rules v1.1), 8 to 10 key dishes hidden per batch. Must-be-right facts need 90% exact match, judgement fields 95% within one step, automatic checks 100%; a failing batch is redone. Catalog versions are "edition.release"; the 5,495-dish catalog of 2 December 2026 is catalog 1.0.
 - **D054 — Generic menu lines (2026-12-18):** a line such as "fried rice" is mapped from its own name and description first, then from the restaurant's cuisine if exactly one dish fits (marked inferred), otherwise the owner decides once per restaurant. A choice of protein is the restaurant's version, not a different dish.
+- **D055 — No repeated picks (2026-12-21):** implemented, for the personal build only (above). The product's own rule on repeats stays open (question 21).
+
+Awaiting the owner (D053, "Implementation notes"): whether the 95% is pooled across the judgement fields, and whether the 90% marks are too strict for one batch.
 
 ### 3. Historical or superseded
 
@@ -83,10 +87,10 @@ Kept as history only; do not build on them:
 
 ## Next: the dish-first milestones
 
-They are an ordered queue. Milestone 1 is built and awaits the owner's review. Milestones 2 to 7 are **not started**; Milestone 2 is next. `prototypes/` holds two static web prototypes (lunch pick and catalog explorer). See `IMPLEMENTATION_HANDOFF.md` for detail.
+They are an ordered queue. Milestone 1 is built and merged. Milestone 2 is **started**: only its `menu_items` table, loader and purge are on `main`. Milestones 3 to 7 are **not started**. `prototypes/` holds two static web prototypes (lunch pick and catalog explorer). See `IMPLEMENTATION_HANDOFF.md` for detail.
 
-1. Catalog schema, identity rules, seed, evaluation set. *(Built, awaiting review.)*
-2. Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel.
+1. Catalog schema, identity rules, seed, evaluation set. *(Built, PR #22.)*
+2. Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel. *(Started: `menu_items`, PR #25. The offering tables and the index are not built.)*
 3. Dish onboarding and profile.
 4. Dish ranking with an additive proposals migration.
 5. Single-commit refactor, dish experience, rewards.
@@ -101,7 +105,7 @@ Start any of this work only when the user asks, and keep each change reviewable.
 
 ## Non-negotiable rules
 
-Rules about unbuilt behaviour are rules for future work. They do not describe the current code. They apply to the server-backed product; the owner-only personal mode has the scoped exceptions recorded in D051 and D052 (for example, its reminder names a dish without a meal area).
+Rules about unbuilt behaviour are rules for future work. They do not describe the current code. They apply to the server-backed product; the owner-only personal mode has the scoped exceptions recorded in D051, D052 and D055 (for example, its reminder names a dish without a meal area).
 
 - Expo React Native with strict TypeScript for mobile.
 - FastAPI modular monolith for the backend.

@@ -2,7 +2,7 @@
 
 - **Status:** Requirements for the dish-first direction. **Almost nothing described here is built yet** (see §2)
 - **Version:** 0.2 (replaces 0.1, the restaurant-first baseline of 2026-10-20)
-- **Last updated:** 2026-12-18
+- **Last updated:** 2026-12-22
 - **Product name:** Nosh
 
 This document says what Nosh should do. It does not say what the code does today. The decisions it relies on are in `DECISIONS.md`, which is the source of truth; where this document and `DECISIONS.md` disagree, `DECISIONS.md` wins.
@@ -10,7 +10,7 @@ This document says what Nosh should do. It does not say what the code does today
 Three kinds of statement appear below, and each is labelled:
 
 - **Built** — the code does this today.
-- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D054, dated 2026-11-10 to 2026-12-18), but no code exists yet in the server product. The one exception is the owner-only personal mode (D051, D052), which runs a dish loop on the owner's phone only.
+- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D055, dated 2026-11-10 to 2026-12-21), but not in the server product's code. Two parts have stored data only, which no user sees: the dish catalog (§9.3) and provider menu items (§9.4). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
 - **Superseded / historical** — part of the old restaurant-first direction (version 0.1), kept only so readers can see what changed.
 
 Anything not yet decided is listed in §17, "Open questions", which points to the list at the end of `DECISIONS.md`.
@@ -40,7 +40,8 @@ The server product on `main` is a **restaurant-shaped prototype** from the old d
 - **Progress.** A screen counts confirmed, positively rated new restaurants (the old North Star, D002).
 - **Notifications.** Not built. Two empty database tables exist; nothing sends anything.
 - **Dish catalog.** The tables and a loader exist (Milestone 1). Nothing a user sees reads them, and no fact has been reviewed.
-- **Not built at all in the product:** menus, restaurant branches, dish offerings, dish ranking, the meal area, rewards, the avatar, the journal, and any outside data provider. (Personal mode has its own phone-only dish ranking and journal; see above.)
+- **Provider menu items.** A table, a loader for one source's menus (MealMe) and a purge exist (the first piece of Milestone 2). Nothing a user sees reads them. No source is selected.
+- **Not built at all in the product:** dish offerings, dish ranking, the meal area, rewards, the avatar and the journal. (Personal mode has its own phone-only dish ranking and journal; see above.)
 
 The restaurant prototype is useful as a working base (accounts, schedule, sessions, idempotent writes), but every user-facing feature in §8 must be rebuilt around dishes. For the code's exact shape, see `ARCHITECTURE.md`; for how to check that it works, run the checks in `README.md`.
 
@@ -136,7 +137,7 @@ Each area starts with its implementation status.
 
 ### 9.3 Dish catalog
 
-> **Status:** Built as stored data (Milestone 1, 2026-12-21). Nothing uses it yet, and every fact is still marked generated.
+> **Status:** Built as stored data (Milestone 1, 2026-12-21). Nothing a user sees uses it yet, and every fact is still marked generated.
 
 The dish catalog is Nosh's own shared list of dishes (D040, as amended by D046).
 
@@ -155,7 +156,7 @@ The dish catalog is Nosh's own shared list of dishes (D040, as amended by D046).
 
 ### 9.4 Restaurant and menu acquisition; the published offering index
 
-> **Status:** Not started. No source is selected. Today's code reads 20 fictional fixture restaurants only.
+> **Status:** Started. A table for provider menu items, a loader for a MealMe pull and a purge exist (2026-12-22). Review and published offerings are not built. No source is selected. Suggestions still read only the 20 fictional fixture restaurants.
 
 An **offering** is one dish that one branch serves. The **published offering index** is Nosh's stored list of reviewed offerings (D034).
 

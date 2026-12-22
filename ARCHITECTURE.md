@@ -2,9 +2,9 @@
 
 - **Status:** Phase-one baseline, being reconciled with the dish-first pivot
 - **Version:** 0.2
-- **Last updated:** 2026-12-21
+- **Last updated:** 2026-12-22
 
-> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D054). **Everything this document labels "Planned" does not exist yet.** Of D032–D054, the server product has only the shared dish catalog (D040, D046, D053; Milestone 1), and nothing uses it yet. The other exception is the owner-only personal mode (D051, D052), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
+> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055). **Everything this document labels "Planned" does not exist yet.** Of D032–D055, the server product has only the shared dish catalog (D040, D046, D053; Milestone 1) and provider menu items (part of D034; the first piece of Milestone 2), and no route or ranking uses them yet. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
 >
 > This document keeps three things apart:
 >

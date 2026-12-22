@@ -1,5 +1,14 @@
 # Project Notes
 
+## 2026-12-22 — Docs brought up to date after PRs #22 to #25
+
+Branch `docs/sync-2026-12-22`, from `main` at `85e3af3`. **Docs only: no code changed.** Files: `CLAUDE.md` and `AGENTS.md` (kept identical), `IMPLEMENTATION_HANDOFF.md`, `PRODUCT.md`, `README.md`, `ARCHITECTURE.md` and notes.md.
+
+- Merged since the last sync: Milestone 1 (PR #22), personal mode's no-repeat rule (PR #23, D055), catalog 1.1's country names (PR #24) and the `menu_items` table with its loader and purge (PR #25). The entries below that say "awaiting the owner's review" were written before those merges.
+- **PR #24 (2026-12-21), not recorded here until now:** `app/catalog/vocab.py` gained the 35 country names that catalog 1.1 needs; the loader refused that release without them. `catalog/README.md` describes the release and its known gap against D053's pass mark.
+- Milestone 2 has only `menu_items` on `main`. The offering tables, review and the San Mateo index are not built.
+- D053's two pass-mark readings still await the owner.
+
 ## 2026-12-22 — Milestone 2, first slice: provider menu items
 
 Branch `milestone-2/menu-items`, from `main` at `adaf9ee`. Uncommitted, awaiting the owner's review. **No API route, ranking or mobile code changed.** MealMe has not confirmed that its content may be stored (D042). The loader has run only against a disposable test database.
