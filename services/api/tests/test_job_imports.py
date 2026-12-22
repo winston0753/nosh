@@ -21,6 +21,8 @@ JOB_MODULES = [
     "jobs.ingest_places.importer",
     "jobs.load_catalog.loader",
     "jobs.evaluate_catalog.evaluate",
+    "jobs.load_menus.loader",
+    "jobs.load_menus.purge",
 ]
 
 

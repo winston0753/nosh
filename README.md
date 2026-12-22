@@ -120,6 +120,31 @@ uv run --frozen python -m jobs.evaluate_catalog.evaluate \
 
 It exits with 0 for a pass, 1 for a fail and 2 when a file cannot be used, for example a batch without a filled `dishes` list. The pass mark is D053.
 
+### Provider menus
+
+Optional: no API route, ranking or screen uses them. This stores the menus of a MealMe pull, a folder that is not in this repository (menus are third-party content; never commit one). MealMe has not confirmed that its content may be stored (D042). Run `alembic upgrade head` first, and load the catalog release the pull's `dish_matches.csv` files were made with.
+
+```bash
+cd services/api
+
+# Report only. Add --apply to load.
+DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev \
+  uv run --frozen python -m jobs.load_menus.loader /path/to/pull
+
+# Report only. Add --apply to remove; add --store <area>/<slug> for one store.
+DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev \
+  uv run --frozen python -m jobs.load_menus.purge mealme
+```
+
+Loading the same pull again changes nothing; a newer pull replaces a store's items. The report lists every store that was skipped or left alone, and every stored one that this pull can no longer load, which keeps its old menu. Loader options:
+
+- `--expires-after-days <days>`: default 30, a placeholder until a licence states a term.
+- `--accept-review <area>/<slug>`: load a store whose match needs review. Repeat it for each store.
+- `--replace-same-day`: pulls carry a date but no time, so a different menu from the day already stored is left out unless you add this. A new dish match or expiry applies without it.
+- `--without-matches`: ignore `dish_matches.csv`.
+
+A purge removes the menu items and source rows, but not always the place. A place that a visit, suggestion, place state, cuisine or other source refers to stays, with the name, address and location MealMe gave. Its metadata records that, later purges list it, and loading the restaurant again uses the same place.
+
 ### Mobile app
 
 ```bash
@@ -219,7 +244,7 @@ uv run --frozen alembic upgrade head
 uv run --frozen alembic check    # should report no new upgrade operations
 ```
 
-Run `downgrade` only against the test database. The development database on port 5432 only ever runs `upgrade head`.
+The tests empty tables, so pytest refuses to start if `DATABASE_URL` names a database without the word `test` in its name, such as `nosh_dev`. Run `downgrade` only against the test database. The development database on port 5432 only ever runs `upgrade head`.
 
 Mobile:
 
@@ -237,6 +262,7 @@ services/api/
     auth/             Supabase token checks and the local-development adapter
     schedules/        Meal schedule and saved places (home, work)
     catalog/          Dish catalog: tables, checks, loading, merges, batch scoring
+    menus/            Provider menu items: table, reading a pull, loading, purge
     places/           Restaurant data, PostGIS filtering, "been here" state
     recommendations/  policy_v0 ranking engine (pure functions)
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
@@ -244,7 +270,7 @@ services/api/
     users/            Profile and deletion of product data
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
-  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer)
+  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge)
   alembic/            Database migrations
   tests/              Unit and integration tests
 apps/mobile/

@@ -153,15 +153,17 @@ nosh/
 │       │   ├── schedules/       # meal schedule and Home/Work anchors
 │       │   ├── places/
 │       │   ├── catalog/         # dish catalog: tables, checks, loading, merges, scoring (no routes)
+│       │   ├── menus/           # provider menu items: table, reading a pull, loading, purge (no routes)
 │       │   ├── recommendations/ # policy_v0
 │       │   ├── suggestions/
 │       │   ├── visits/
 │       │   └── notifications/   # table models only
-│       ├── alembic/versions/    # migrations 0001–0006
+│       ├── alembic/versions/    # migrations 0001–0007
 │       ├── tests/
 │       └── jobs/                # same uv project and `app` package as the API
 │           ├── ingest_places/
 │           ├── load_catalog/     # loads a catalog release
+│           ├── load_menus/       # loads a MealMe pull; purges a source
 │           └── evaluate_catalog/ # scores a generated batch
 ├── catalog/                 # catalog rules, run report, 500-dish sample, answer-key corrections
 ├── prototypes/              # static web prototypes: lunch pick, catalog explorer
@@ -242,6 +244,15 @@ Planned: a deterministic dish policy that reads only published offerings, plus t
 - **Changes at the same time.** Loads and merges take an advisory lock and then lock the four dish tables (`SHARE ROW EXCLUSIVE`) before reading. So they wait for an open review made with plain SQL and see it, and new reviews wait for them. Reads are not blocked. Both need a `READ COMMITTED` transaction and refuse any other.
 - **Scoring** (`evaluation.py`, `jobs/evaluate_catalog`; pure, no database). Compares a batch with the answer key (D053).
 
+### Provider menus (implemented; not used by the API)
+
+`app/menus/` stores the menus of a MealMe pull. It has no routes. MealMe has not confirmed that its content may be stored (D042).
+
+- **Reading** (`pull.py`; no database). Only stores whose match verdict is `match` are used; one marked `review` needs `--accept-review`. A store is skipped and listed if its menu is empty, its files cannot be used, the search names a service other than Grubhub, or the matched store has no `location`. One MealMe id matched to several restaurants skips all of them. Lines marked `unreadable` are left out and counted. Lines with the same section, name, description and written price load once. Dish matches made from other menus refuse the whole pull.
+- **Coordinates.** A registered branch's location is the geocoded street address we searched with, not an independent store coordinate: for all 272 stores the real pull had returned by 2026-12-22, MealMe's `location` was identical to the search centre. It cannot confirm that the right store was matched.
+- **Loading** (`service.py`, `jobs/load_menus/loader.py`). A dry run unless `--apply`; one transaction. The dry run does the same writes and takes them back, so it also lists and skips the stores the database would refuse. A newer pull replaces that store's items, an older one is left out, and the same one changes nothing. Pulls carry a date and no time, so other content from the stored day is left out and listed unless `--replace-same-day`; a new dish match or expiry still applies. A restaurant that comes back under a new MealMe id keeps its branch, unless that id is stored for another restaurant, which refuses the store. Stored branches that a pull can no longer load keep their menu and are listed. A matched dish that is not in the loaded catalog refuses the load. Nothing is added to the catalog.
+- **Purge** (`service.py`, `jobs/load_menus/purge.py`). A dry run unless `--apply`; one transaction. Removes one source's items, its `place_sources` rows, and the places it registered that nothing else refers to; `--store` limits it to one store. A place that a visit, suggestion, place state, cuisine or other source refers to stays, with the name, address and location the source gave. Its metadata then has `facts_from_purged_source`. Later purges list it, or remove it once nothing refers to it; a later load of the same restaurant uses it again.
+
 ### Acquisition (planned, not implemented)
 
 Offline jobs that turn outside sources into published dish offerings (flow 1 in section 8). LLMs may help with menu mapping, with its own evaluation set (D041). The first supply is a hand-verified index for downtown San Mateo (D042).
@@ -254,9 +265,9 @@ Offline jobs that turn outside sources into published dish offerings (flow 1 in 
 
 All user-owned tables include `user_id`, and `created_at`/`updated_at` where applicable. Timestamps are stored in UTC. Meal schedules also store an IANA time-zone name.
 
-### 7.1 Implemented today (migrations 0001–0006)
+### 7.1 Implemented today (migrations 0001–0007)
 
-Nineteen tables: fourteen restaurant-era ones and five for the dish catalog. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog.
+Twenty tables: fourteen restaurant-era ones, five for the dish catalog and one for provider menu items. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`.
 
 Under the pivot, the restaurant tables below (`user_place_states`, `visits`, and the place-shaped columns of `proposals`) become frozen, read-only history (D036). That is planned; today they are live.
 
@@ -306,16 +317,16 @@ Optional Home/Work spots that the API accepts as a session anchor (D020). The ap
 - `location` PostGIS geography point
 - `address`
 - `status`
-- `metadata` JSONB for non-critical source fields
+- `metadata` JSONB for non-critical source fields. `jobs/load_menus` writes `pulled_as` (our `<area>/<slug>`), which is how it recognises a restaurant, and a purge writes `facts_from_purged_source` (§6)
 - `created_at`, `updated_at`
 
-Today it holds the 20 fixture places; names and addresses are stored and returned.
+It holds the 20 fixture places, whose names and addresses are stored and returned, and any branch `jobs/load_menus` registers. Those have status `unpublished`, and `policy_v0` reads only `active` places, so a registered branch is never suggested.
 
 #### `place_sources`
 
 - `id` UUID
 - `place_id`
-- `provider` (today only `fixture`)
+- `provider` (`fixture`, or `mealme` for branches that `jobs/load_menus` registers)
 - `provider_place_id`
 - `source_updated_at`
 - `last_seen_at`
@@ -436,7 +447,7 @@ Nothing writes to `device_tokens` or `notification_deliveries` today.
 
 #### Shared dish catalog (migration 0006)
 
-Owned by Nosh (D034): not provider content and not personal data, so a user's deletion never touches it. Filled only by `jobs/load_catalog`. No other table refers to it yet. No foreign key cascades, so a dish cannot be deleted by accident.
+Owned by Nosh (D034): not provider content and not personal data, so a user's deletion never touches it. Filled only by `jobs/load_catalog`. Only `menu_items` refers to it. No foreign key cascades, so a dish cannot be deleted by accident.
 
 - **`catalog_releases`** — one row per loaded version: `edition` and `release` (unique together, D053), `rules_version`, `source_sha256`, `dish_count`, `loaded_at`.
 - **`dishes`** — `id` is the permanent catalog number (D040). The database never generates it. The facts are typed columns: `name`, `home_country` (exactly one, required), `secondary_country`, `cuisine_tags`, `base_dish_id`, `adaptations`, `orderable`, `format`, `role`, `proteins`, `starch`, `methods`, `spice` (0–3), `heaviness` (1–3), `temperature`, `flavours`, `textures`, `typically_contains`, `us_familiarity` (1–4), `meal_fit`, `description`, `note`. Also `merged_into_id` (the redirect), `first_release_id` and `last_release_id` (the newest release loaded while the dish was unmerged). A name is unique, ignoring case, among dishes that are not merged. There is no variant level (D046). `base_dish_id` is for ranking similarity only; it never affects novelty or rewards.
@@ -446,14 +457,26 @@ Owned by Nosh (D034): not provider content and not personal data, so a user's de
 
 Allowed text values are checked in `app/catalog/vocab.py`, not in the database. `typically_contains` describes the usual recipe, not any restaurant's version.
 
+#### `menu_items` (migration 0007)
+
+Provider content (D034): one line of a source's menu for one branch. Filled only by `jobs/load_menus`. No route or ranking reads it.
+
+- `id` UUID
+- `place_source_id` — the branch's `place_sources` row; deleting that row deletes its items
+- `source` (today only `mealme`), `provider_item_id` nullable
+- `section` nullable, `name`, `description` nullable. MealMe gives no menu sections; the pull fills `section` with the names of the item's option groups
+- `price_cents` nullable: a source price of 0 is stored as NULL, meaning no single price was given
+- `source_url`, `retrieved_at`, `expires_at`, `created_at`. No image URL is stored
+- `dish_id` nullable and `match_tier` — an **unreviewed, generated** catalog match. Both are set or neither is. It is evidence for a later review, never a published offering. If the dish has been merged since, follow its redirect
+
 ### 7.2 Planned (not implemented)
 
-> None of the tables in this section exist. They are the minimum set implied by D032–D040. The shared catalog is built (§7.1). Column-level design is not done; only purposes are described. All are created by additive migrations with tested downgrades, so existing data stays readable (D036).
+> None of the tables in this section exist, except `menu_items` and the reuse of `places` and `place_sources`. They are the minimum set implied by D032–D040. The shared catalog is built (§7.1). Column-level design is not done; only purposes are described. All are created by additive migrations with tested downgrades, so existing data stays readable (D036).
 
 **Three data classes (D034).** Every planned table except `dish_offering` (see below; open question 25) belongs to exactly one class:
 
 1. **Shared catalog** (owned by Nosh): built; see §7.1.
-2. **Provider content** (from outside sources): `menu_item`, and the source-backed parts of `places`/`place_sources`. Every provider-content row is tagged with its source, retrieval date, and expiry, and all content from one source can be purged on its own.
+2. **Provider content** (from outside sources): `menu_items` (built; see §7.1), and the source-backed parts of `places`/`place_sources`. Every provider-content row is tagged with its source, retrieval date, and expiry, and all content from one source can be purged on its own.
 3. **Personal data** (what a user tells Nosh or does in it): `user_dish_preference`, `dish_experience`, `reward`, and the meal area.
 
 `dish_offering` links catalog to branch. It is Nosh's reviewed, published claim that a branch serves a dish, built from provider evidence; which data class it belongs to, and what happens to it when its source expires or is purged, are not decided (open question 25).
@@ -461,7 +484,7 @@ Allowed text values are checked in `app/catalog/vocab.py`, not in the database. 
 #### Branch registry and provider content
 
 - **`places` and `place_sources` (reused)** — become the registry of restaurant branches. A branch is one physical restaurant location. The existing fixture rows stay as history. Google content other than place IDs is not stored (D034, keeping the D022 rule).
-- **`menu_item`** — one item as it appears on a source's menu for a branch (D034). Provider content: tagged with source, retrieval date, and expiry; purgeable per source. Menu evidence shows a dish is offered, not that it is good.
+- **`menu_items`** — built; see §7.1. Menu evidence shows a dish is offered, not that it is good.
 
 #### Published offerings
 
@@ -485,7 +508,7 @@ These structures are needed but not decided. No table is added for them here.
 - **Where the meal area is stored (D035).** It is a coarse cell, never a point. Cell size, confirmation, and retention are open question 11.
 - **How system supersession of a proposal is recorded (D037)** — it must be distinct from user responses and carry a reason (open question 24).
 - **How appended correction events for dish experiences are stored (D038)** — on `dish_experience` itself or in a separate event structure (open question 24).
-- **Source registry and per-source purge (D034)** — how sources, retrieval dates, and expiry are recorded so a purge can find everything from one source.
+- **Source registry (D034)** — whether sources need a table of their own. Today a source is the `provider` / `source` text, which is enough for a purge. Nothing removes expired rows yet.
 
 ## 8. Planned data flows
 
@@ -707,9 +730,10 @@ Run the checks in `README.md` for current results; this document does not record
 - idempotent session and response writes, including genuine concurrent-database tests;
 - authorization boundaries;
 - product-data deletion cleanup;
+- menu loading, replacement, per-source purge, registered branches staying out of suggestions, and the 0007 downgrade with rows present;
 - catalog loading, protected facts, reviews made during a load or merge, merges and redirects, and the 0006 downgrade with rows present.
 
-Planned additions: notification deduplication; single-commit confirmation with idempotent rewards under concurrency; correction and retraction re-evaluating rewards; per-source purge; deletion of the new personal tables.
+Planned additions: notification deduplication; single-commit confirmation with idempotent rewards under concurrency; correction and retraction re-evaluating rewards; deletion of the new personal tables.
 
 ### Contract tests (planned)
 
@@ -768,7 +792,7 @@ The API remains a standard container with environment-based configuration; no Fl
 - Secrets outside the repository
 - Coordinates excluded from routine logs and error reports; the planned meal area is a coarse cell, never a point
 - Explicit account deletion and scheduled-job cancellation
-- Provider content tagged with source, retrieval date, and expiry, and purgeable per source (planned, D034)
+- Provider content tagged with source, retrieval date, and expiry, and purgeable per source (D034)
 - Each source's license rules represented in acquisition and display code once its rights are established (D042)
 - Untrusted provider text never inserted into model prompts without isolation and validation
 

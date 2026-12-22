@@ -82,9 +82,9 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Everything is about places, not dishes.** Proposals, the candidate queue, the API responses (`place_id`, `place_name`, `cuisine_name`, `distance_meters`, `address`), the mobile card, and visits all refer to a restaurant. `proposals.place_id` and `proposals.cuisine_id` are required columns.
 
-**Data.** 14 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`, `saved_anchors`. Migrations `0001`–`0005`. Migration `0006` adds five catalog tables (Milestone 1; `ARCHITECTURE.md` §7.1).
+**Data.** 14 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`, `saved_anchors`. Migrations `0001`–`0005`. Migration `0006` adds five catalog tables (Milestone 1) and `0007` adds `menu_items` (Milestone 2); see `ARCHITECTURE.md` §7.1.
 
-**Supply.** Only a `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. No Google provider exists.
+**Supply.** Suggestions read only the `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. Since 2026-12-22 (branch `milestone-2/menu-items`) `jobs/load_menus` can also register `mealme` branches with their menus; they are `unpublished` and never suggested. No Google provider exists.
 
 **Ranking.** Only `policy_v0` exists. It hard-excludes any place marked `visited` or `not_interested`, inactive places, places already proposed in the session, and places with no cuisine. The search radius is fixed at 1,600 m. The per-meal price ceiling is stored but not used anywhere.
 
@@ -121,7 +121,7 @@ The milestones are an ordered queue. Work goes in this order; Milestone 2 is nex
 | # | Milestone | Status |
 |---|---|---|
 | 1 | Catalog schema, identity rules, seed, evaluation set | Built on branch `milestone-1/dish-catalog` (2026-12-21); awaiting the owner's review |
-| 2 | Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel | Not started |
+| 2 | Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel | First slice built on branch `milestone-2/menu-items` (2026-12-22), awaiting the owner's review; the rest not started |
 | 3 | Dish onboarding and profile | Not started |
 | 4 | Dish ranking with an additive proposals migration | Not started |
 | 5 | Single-commit refactor, dish experience, rewards | Not started |
@@ -163,6 +163,8 @@ What it does not do, and what is left:
 **What it is.** Where dishes meet restaurants. An **offering** is "this dish is on the menu at this branch". Nosh publishes offerings only after an offline process: sources → adapters → branch match → source-backed menu items → mapping to the catalog → review → published offering. In plain terms: an *adapter* is a small piece of code that reads one source's format; *branch match* means working out which physical restaurant a menu belongs to; *source-backed* means the item can be traced to the source it came from.
 
 **Implements:** D034, D042, and the kept D022 rule (Google content other than place IDs is not stored).
+
+**Status: first slice built (2026-12-22), awaiting the owner's review.** Migration `0007` (`menu_items`), `app/menus/` and `jobs/load_menus/` (loader and purge). It stores a MealMe pull's menus with unreviewed catalog matches. Commands are in `README.md`; the table is in `ARCHITECTURE.md` §7.1. Not built: offerings, review, the San Mateo index, the source comparison, and removal of expired rows. MealMe has not confirmed storage rights, and no source is selected.
 
 **Done looks like:**
 
