@@ -17,6 +17,7 @@ import { usePersonal } from '../PersonalProvider';
 import { cameraAt, screenToMap, settleTab, type MapPoint } from './camera';
 import { MapScene } from './MapScene';
 import { buildTestMap, dayAt, townAt, type TestMap } from './testMap';
+import { TabSlider } from './TabSlider';
 import { perSecond, type Timing } from './timing';
 import { useFrameStats } from './useFrameStats';
 
@@ -206,19 +207,7 @@ function MapTest({ map }: { map: TestMap }) {
       </GestureDetector>
 
       <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
-        <View style={styles.tabs}>
-          {TABS.map((name, i) => (
-            <Pressable
-              key={name}
-              onPress={() => goTo(i)}
-              style={[styles.tab, i === tabNow && styles.tabOn]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: i === tabNow }}
-            >
-              <Text style={[styles.tabText, i === tabNow && styles.tabTextOn]}>{name}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <TabSlider labels={TABS} tab={tab} selected={tabNow} onSelect={goTo} />
       </View>
 
       <View style={[styles.panel, { paddingBottom: insets.bottom + 10 }]}>
@@ -271,11 +260,6 @@ function Small({ label, onPress, disabled }: { label: string; onPress: () => voi
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  tabs: { flexDirection: 'row', backgroundColor: '#fbf6ec', borderRadius: 26, padding: 4 },
-  tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 22 },
-  tabOn: { backgroundColor: '#2a1f17' },
-  tabText: { fontSize: 16, fontWeight: '700', color: '#2a1f17' },
-  tabTextOn: { color: '#fbf6ec' },
   panel: {
     position: 'absolute',
     left: 0,
