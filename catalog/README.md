@@ -34,5 +34,10 @@ The key is dishes 1 to 208 of the full catalog, read from that file and not copi
   - **Jianbing** (11): a griddled wrap whose starch was left as wheat dough, while Peking duck's became bread.
 - They apply when a batch is scored. Catalog 1.0 is unchanged. If a later release adopts a change, the key still works: a correction accepts a dish that already has the new value.
 
+## Catalog 1.1
+Catalog 1.1 (21 December 2026, rules v1.1) has 10,000 dishes from 202 countries and places: the 5,495 of catalog 1.0 with their numbers and names unchanged, plus 4,505 new ones numbered from 5,496. The full file stays outside this repository, like 1.0.
+
+It passes every automatic check but not the D053 pass mark. On 460 hidden answers it matched 98.5% on format, 95.2% on role, 96.5% on main starch, 87.6% on main protein and 72.0% on the exact allergen list. It caught 95% of the key's single allergen flags. Home country was given to the drafters, so it was not tested. Five of 46 batches pass every mark. The owner accepted the release with that known gap on 21 December 2026. Every fact stays marked as generated, and allergen flags must not be shown as safety advice.
+
 ## Known problem in catalog 1.0
-Two countries are written in two ways: "DR Congo" (6 dishes) and "Democratic Republic of the Congo" (1), and "Ivory Coast" (2) and "Côte d'Ivoire" (4). A later release must settle on one of each before rewards are built, because a cosmetic unlocks per country (D039). So "164 countries and places" is really 162.
+Two countries are written in two ways: "DR Congo" (6 dishes) and "Democratic Republic of the Congo" (1), and "Ivory Coast" (2) and "Côte d'Ivoire" (4). Catalog 1.1 settles on "DR Congo" and "Côte d'Ivoire", because a cosmetic unlocks per country (D039). So "164 countries and places" is really 162.
