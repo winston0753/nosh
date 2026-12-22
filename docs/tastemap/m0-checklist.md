@@ -14,24 +14,28 @@ Only the map's movement is being tested. The regions are rough guesses, the "tri
 
 ## Open the test
 
-On the Mac, in Terminal, from the `nosh` folder, first see which branch you are on and write its name down. You need it to go back afterwards.
+These steps make a second folder, `~/Developer/nosh-maptest`, that holds the test branch. Nothing in your main folder, `~/Developer/nosh`, changes: its files and branch stay as they are, and the data command only reads the pilot data file there.
+
+On the Mac, in Terminal:
 
 ```bash
-git branch --show-current
-```
-
-Then:
-
-```bash
+cd ~/Developer/nosh
 git fetch origin
-git switch tastemap/m0-map-risk-test
-cd apps/mobile
+git worktree add ../nosh-maptest tastemap/m0-map-risk-test
+cd ../nosh-maptest/apps/mobile
 npm ci
-npm run copy-pilot-data
+npm run copy-pilot-data -- ~/Developer/nosh/data/pilot/netlify/nosh-lunch-pick/data.json
 EXPO_PUBLIC_NOSH_MODE=personal npx expo start -c --no-dev --minify
 ```
 
-If `git switch` complains about unsaved changes, stop and ask before going on.
+If `~/Developer/nosh-maptest` already exists from an earlier run, skip the `git worktree add` line. Update that folder instead, then carry on from the `cd ../nosh-maptest/apps/mobile` line:
+
+```bash
+cd ~/Developer/nosh-maptest
+git pull
+```
+
+If a git command shows an error, stop and ask before going on.
 
 On the iPhone:
 
@@ -74,9 +78,10 @@ A "slow frame" took at least one and a half times as long as that glide's usual 
 
 This check needs development mode, so do it separately. The map will feel slower; ignore that.
 
-1. In Terminal, press Control-C, then run:
+1. In Terminal, press Control-C, then run this from the test folder:
 
    ```bash
+   cd ~/Developer/nosh-maptest/apps/mobile
    EXPO_PUBLIC_NOSH_MODE=personal npx expo start -c
    ```
 
@@ -112,9 +117,13 @@ If everything passes, step 1 (the real map data) can start.
 
 ## Go back to the normal app
 
-Switch back to the branch you wrote down at the start. Put its name in place of `your-branch`:
+In Terminal, press Control-C. Nothing else is needed, because your main folder never changed.
+
+If you want to remove the extra folder later, run:
 
 ```bash
-git switch your-branch
-npm ci
+cd ~/Developer/nosh
+git worktree remove ../nosh-maptest
 ```
+
+This deletes the `nosh-maptest` folder only.
