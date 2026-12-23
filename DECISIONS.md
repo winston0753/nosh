@@ -1229,7 +1229,7 @@ The "Proposed" and "Alternative" columns are kept as they were put to the owner.
 | 2 | What happens when the menu behind a published offering expires? (question 25) | It leaves the published index at that moment. The review stays. `OFFERING_EXPIRY_GRACE_DAYS` is 0 | Keep it for some days by raising the setting, or until a newer menu says otherwise | Accepted |
 | 3 | What happens when a source is purged, and which data class is an offering in? (question 25) | An offering is treated as derived from provider content. Those with no other source are deleted, with their reviews and the owner's answers for that restaurant | Keep Nosh's own reviews and answers, unpublished, and use them if the restaurant is loaded again | Accepted |
 | 4 | Must every mapping be reviewed? | Yes, every offering, however it was mapped, and publishing is a separate step after approval | Approve whole-name matches automatically once an evaluation set passes a mark | Accepted, until a menu-mapping pass mark exists (row 10). After that, whole-name matches may be approved automatically. Nothing is built for that |
-| 5 | How long does a review last? | A newer menu withdraws an offering until the menus are mapped again. An approval then holds only if at least one menu line the reviewer saw is unchanged (name and description). A rejection holds until a purge | Keep an approval for as long as the dish is still mapped | Accepted |
+| 5 | How long does a review last? | A newer menu withdraws an offering until the menus are mapped again. An approval then holds only if at least one menu line the reviewer saw is unchanged (name and description). A rejection holds until a purge | Keep an approval for as long as the dish is still mapped | Accepted. Because row 12 changed, a merge that moves an offering also sends it back for review, a rejected one included |
 | 6 | When does a description "clearly describe" a dish (D054, step 1)? | Only when the text has the dish's name, or its distinguishing words followed by "style". Ingredients alone never decide | Also match on the dish's defining ingredients | Accepted |
 | 7 | When does a cuisine "point to exactly one dish" (D054, step 2)? | When one dish of that kind has the cuisine's tag, or, among several, one is named after it ("Thai fried rice"). The dish's own name must end in the kind | Only dishes named after the cuisine | Accepted |
 | 8 | Where does a restaurant's cuisine come from? | From `place_cuisines`, which nothing fills for loaded restaurants. So step 2 does not apply yet and those lines go to the owner | Fill it from the gathered restaurant lists, or from what most of the menu is | **Decided: from the gathered restaurant lists.** Not implemented; see below |
@@ -1251,7 +1251,8 @@ Until then, step 2 of D054 does not apply and those lines go to the owner.
 
 - An offering that moves to the dish its own dish became goes back to pending, whether it was approved or rejected. Its review is cleared and it is not published. It needs a new review, and then publishing, before it can be suggested. From the merge until that mapping, it is out of the published index as well.
 - If the restaurant already has an offering of the dish it became, that offering keeps its own review and published state, and the moved menu lines join it. The moved offering's review is dropped.
-- That review covers only the lines the reviewer saw. A joined line publishes nothing by itself until the offering is reviewed again. If all the lines its review saw later go, the offering returns to pending, although the joined line is still there. A review sheet written before the lines joined is refused as out of date.
+- One exception: if that offering was rejected and none of the lines its reviewer saw is still on the menu, it goes back to pending with its review cleared. Otherwise an old rejection of lines that are gone would hide the moved ones from the owner. A rejection with at least one of its reviewed lines still there stands.
+- That review covers only the lines the reviewer saw. A joined line publishes nothing by itself until the offering is reviewed again. If all the lines an approval saw later go, the offering returns to pending, although the joined line is still there. A rejection that stood at the merge keeps standing then (row 5). A review sheet written before the lines joined is refused as out of date.
 
 **Testers and MealMe.** Separately, the owner decided on 2026-12-22 that pilot testers may be shown dishes that rest on MealMe-sourced menus before MealMe has confirmed storage rights in writing. This changes no default: `OFFERING_PUBLISHABLE_SOURCES` stays empty, and naming MealMe in it is a deployment setting that the owner turns on. D042's planning assumption is otherwise unchanged: MealMe has not confirmed anything, no licence has been granted, and everything from it can still be purged by source. It is also not a pass on D058's permission mark.
 
@@ -1355,7 +1356,7 @@ Spice, texture and similar judgement calls are left out. The catalog has no vege
 1. **Blind check.** An agent sees a dish's name and description, not the catalog's answers. It lists the parts of the usual recipe, then gives its own values, including the home country.
 2. **Compare.** A script lists every difference. Where they agree, the fact stays as it is, still marked generated.
 3. **Settle.** A second agent sees both values in random order, without knowing whose is whose, and picks one with a reason.
-4. **Sort.** Routine differences go into the next release. The rest go on the owner's sheet, most-seen dishes first.
+4. **Sort.** Routine differences are held until the pass's sheet, which has the spot checks, is answered. The rest go on the owner's sheet, most-seen dishes first.
 
 **Who decides.**
 
@@ -1375,7 +1376,7 @@ Spice, texture and similar judgement calls are left out. The catalog has no vege
 **From the answers to the catalog, in this order.**
 
 1. The sheet is saved as a dated answers file, outside the public repository.
-2. Changed values go into the next release, which is loaded.
+2. The owner's changed values go into the next release, and so do the pass's routine changes if the pass met its marks. The release is loaded.
 3. A small script then marks each fact answered Keep or Change as reviewed, with the sheet and row number.
 
 The loader never overwrites a reviewed fact, so marking first would block the correction. The answers file can also restore the marks if the database is rebuilt.

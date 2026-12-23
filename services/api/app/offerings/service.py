@@ -160,7 +160,7 @@ async def _map(db: AsyncSession) -> MapReport:
         )
         if into is not None
     }
-    await _follow_merges(db, redirects, report)
+    joined = await _follow_merges(db, redirects, report)
     catalog = await load_catalog(db)
     cuisines = await _load_cuisines(db)
     questions = {
@@ -214,22 +214,27 @@ async def _map(db: AsyncSession) -> MapReport:
     report.places = len(places)
     report.places_with_cuisine = len(places & cuisines.keys())
 
-    offering_ids = await _sync_offerings(db, lines, report)
+    offering_ids = await _sync_offerings(db, lines, joined, report)
     await _sync_evidence(db, evidence, offering_ids, report)
     await _sync_questions(db, asked, questions, report)
     return report
 
 
-async def _follow_merges(db: AsyncSession, redirects: dict[int, int], report: MapReport) -> None:
+async def _follow_merges(
+    db: AsyncSession, redirects: dict[int, int], report: MapReport
+) -> set[tuple[uuid.UUID, int]]:
     """Move offerings and answers from a merged dish to the dish it became.
 
     The review was of the old dish, so a moved offering waits for a new one and is
     not published (D057).  If the branch already offers the dish it became, that
     offering and its own review stay, and the moved lines join it.  That review does
     not cover them: they publish nothing until the offering is reviewed again.
+
+    Returns the place and dish of each offering that lines joined.
     """
+    joined: set[tuple[uuid.UUID, int]] = set()
     if not redirects:
-        return
+        return joined
     old = (
         await db.scalars(
             select(DishOffering)
@@ -247,6 +252,7 @@ async def _follow_merges(db: AsyncSession, redirects: dict[int, int], report: Ma
     for offering in old:
         target = offering.place_id, redirects[offering.dish_id]
         if target in taken:
+            joined.add(target)
             await db.execute(delete(DishOffering).where(DishOffering.id == offering.id))
         else:
             taken.add(target)
@@ -270,10 +276,14 @@ async def _follow_merges(db: AsyncSession, redirects: dict[int, int], report: Ma
         assert question.dish_id is not None
         question.dish_id = redirects[question.dish_id]
     await db.flush()
+    return joined
 
 
 async def _sync_offerings(
-    db: AsyncSession, lines: dict[tuple[uuid.UUID, int], set[str]], report: MapReport
+    db: AsyncSession,
+    lines: dict[tuple[uuid.UUID, int], set[str]],
+    joined: set[tuple[uuid.UUID, int]],
+    report: MapReport,
 ) -> dict[tuple[uuid.UUID, int], uuid.UUID]:
     ids: dict[tuple[uuid.UUID, int], uuid.UUID] = {}
     unsupported: list[uuid.UUID] = []
@@ -290,9 +300,13 @@ async def _sync_offerings(
         key = row.place_id, row.dish_id
         if key in lines:
             ids[key] = row.id
-            if row.status == Status.APPROVED and lines[key].isdisjoint(row.reviewed_lines):
+            # A "no" to lines that are gone must not answer for lines a merge added.
+            lapses = row.status == Status.APPROVED or (
+                row.status == Status.REJECTED and key in joined
+            )
+            if lapses and lines[key].isdisjoint(row.reviewed_lines):
                 unseen.append(row.id)
-        elif row.status != Status.REJECTED:  # A "no" is remembered until a purge.
+        elif row.status != Status.REJECTED:  # A "no" outlives its lines.
             unsupported.append(row.id)
     for chunk in _chunks(unsupported):
         await db.execute(delete(DishOffering).where(DishOffering.id.in_(chunk)))

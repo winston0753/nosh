@@ -608,6 +608,37 @@ async def test_line_joined_by_a_merge_publishes_nothing_until_it_is_reviewed(
     assert await _index(offering_db) == [4]
 
 
+async def test_merge_into_an_old_rejection_asks_the_owner_again(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Pad Thai", days_ago=3)
+    await _map(offering_db)
+    await _decide(offering_db, "reject")
+    (rejected,) = await _offerings(offering_db)
+    # The rejected line leaves the menu, and another dish is approved.
+    await _load(offering_db, area, "a", "Mapo Tofu")
+    await _map(offering_db)
+    (approved,) = (o for o in await _offerings(offering_db) if o.dish_id == 7)
+    await decide_offerings(offering_db, [(approved.id, approved.seen, "approve")])
+    await _publish(offering_db)
+    await merge_dishes(offering_db, 7, 4)
+    assert (await _map(offering_db)).back_to_pending == 1
+
+    # The "no" was about a line that is gone, so it does not answer for this one.
+    (left,) = await _offerings(offering_db, Status.PENDING)
+    assert (left.id, left.dish_id, left.published) == (rejected.id, 4, False)
+    assert [item.name for item in left.lines] == ["Mapo Tofu"]
+    assert len(await _offerings(offering_db)) == 1
+    row = await offering_db.execute(select(DishOffering.reviewed_at, DishOffering.reviewed_lines))
+    assert row.one() == (None, None)
+    assert await _publish(offering_db) == 0
+
+    # A new "no" about the line that is there now stands.
+    await _decide(offering_db, "reject")
+    assert (await _map(offering_db)).back_to_pending == 0
+    assert [o.status for o in await _offerings(offering_db)] == ["rejected"]
+
+
 async def test_purge_removes_what_was_built_from_the_source(
     offering_db: AsyncSession, area: Path
 ) -> None:
