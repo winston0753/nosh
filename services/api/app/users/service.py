@@ -5,6 +5,8 @@ import uuid
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.admin import IdentityAdmin, IdentityDeletionError
+from app.core.errors import NoshError
 from app.users.models import Profile
 
 
@@ -19,7 +21,29 @@ async def get_or_create_profile(db: AsyncSession, user_id: uuid.UUID) -> Profile
     return profile
 
 
-async def delete_account(db: AsyncSession, user_id: uuid.UUID) -> None:
+async def delete_account(
+    db: AsyncSession, user_id: uuid.UUID, identity_admin: IdentityAdmin
+) -> None:
+    """Delete the user's product data, then the sign-in identity (D061).
+
+    The order is deliberate.  Product data goes first and is committed, because
+    a user whose identity is gone could never sign in again to remove what was
+    left.  If the identity then cannot be deleted, the user can still sign in
+    and repeat the request.  Both steps succeed when there is nothing left to
+    delete, so repeats and concurrent duplicates are safe.
+    """
+    await delete_product_data(db, user_id)
+    try:
+        await identity_admin.delete_identity(user_id)
+    except IdentityDeletionError as exc:
+        raise NoshError(
+            code="identity_deletion_failed",
+            message="Your Nosh data was deleted, but your sign-in was not. Please try again.",
+            status_code=502,
+        ) from exc
+
+
+async def delete_product_data(db: AsyncSession, user_id: uuid.UUID) -> None:
     """Hard-delete all user-owned data in dependency order.
 
     Deletion order matters:
@@ -36,10 +60,7 @@ async def delete_account(db: AsyncSession, user_id: uuid.UUID) -> None:
       6. profiles — must be last (FK target for Supabase Auth; or simply last
          to avoid orphan cleanup issues).
 
-    NOTE: This endpoint removes product data.  For a full account deletion that
-    also removes the Supabase Auth user record, call the Supabase Admin API with
-    the service-role key.  This is not yet implemented; add it here when
-    SUPABASE_SERVICE_ROLE_KEY is available.
+    The sign-in identity stays; delete_account removes it too.
     """
     from app.notifications.models import DeviceToken, NotificationDelivery
     from app.places.models import UserPlaceState

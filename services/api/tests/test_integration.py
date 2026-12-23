@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
@@ -823,7 +824,7 @@ async def test_not_interested_place_excluded(client, db):
 async def test_product_data_deletion_removes_schedule_and_sessions(client, db):
     """DELETE /v1/me/product-data removes all owned Nosh data.
 
-    The sign-in identity stays; deleting it is separate.
+    The sign-in identity stays; DELETE /v1/me/account removes it too.
     """
     from sqlalchemy import func, select
 
@@ -855,6 +856,127 @@ async def test_product_data_deletion_removes_schedule_and_sessions(client, db):
         select(func.count()).select_from(SuggestionSession).where(SuggestionSession.user_id == uid)
     )
     assert sessions.scalar_one() == 0
+
+
+class _FakeIdentityAdmin:
+    """Stands in for Supabase Auth: a set of identities, and a switch to fail."""
+
+    def __init__(self, *identities: uuid.UUID) -> None:
+        self.identities = set(identities)
+        self.failing = False
+        self.calls: list[uuid.UUID] = []
+
+    async def delete_identity(self, user_id: uuid.UUID) -> None:
+        from app.auth.admin import IdentityDeletionError
+
+        self.calls.append(user_id)
+        if self.failing:
+            raise IdentityDeletionError
+        self.identities.discard(user_id)
+
+
+def _use_identity_admin(client: AsyncClient, fake: _FakeIdentityAdmin) -> None:
+    from app.auth.admin import get_identity_admin
+
+    client._transport.app.dependency_overrides[get_identity_admin] = lambda: fake
+
+
+async def _rows_owned_by(db: AsyncSession, user_id: uuid.UUID) -> dict[str, int]:
+    """Rows per table that has a user_id column, so a new personal table is covered."""
+    from sqlalchemy import func, select
+
+    from app.core.database import Base
+
+    counts = {}
+    for table in Base.metadata.sorted_tables:
+        if "user_id" in table.c:
+            query = select(func.count()).select_from(table).where(table.c.user_id == user_id)
+            counts[table.name] = (await db.execute(query)).scalar_one()
+    return counts
+
+
+async def _fill_account(client: AsyncClient, db: AsyncSession, uid: uuid.UUID, auth: dict) -> None:
+    """Give the user at least one row in every personal table."""
+    from app.notifications.models import DeviceToken, NotificationDelivery
+
+    await client.get("/v1/me", headers=auth)
+    await _make_schedule(client, headers=auth)
+    session = await _new_session(client, "2026-10-12#dinner", auth)
+    await _go_and_confirm(client, session["current_proposal"], "positive", auth)
+    db.add(DeviceToken(user_id=uid, platform="ios", expo_push_token=f"token-{uid}"))
+    db.add(
+        NotificationDelivery(
+            user_id=uid,
+            kind="meal",
+            deduplication_key=f"key-{uid}",
+            scheduled_for=datetime(2026, 10, 12, 18, 45, tzinfo=UTC),
+        )
+    )
+    await db.commit()
+    assert all((await _rows_owned_by(db, uid)).values()), await _rows_owned_by(db, uid)
+
+
+@pytest.mark.integration
+async def test_account_deletion_removes_everything_of_this_user_only(client, db):
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    other, other_auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    await _fill_account(client, db, other, other_auth)
+    before = await _rows_owned_by(db, other)
+    fake = _FakeIdentityAdmin(uid, other)
+    _use_identity_admin(client, fake)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert r.status_code == 204, r.text
+    assert not any((await _rows_owned_by(db, uid)).values())
+    assert fake.identities == {other}
+    assert await _rows_owned_by(db, other) == before
+
+    # A duplicate, for example after a lost response, succeeds too.
+    assert (await client.delete("/v1/me/account", headers=auth)).status_code == 204
+    assert fake.calls == [uid, uid]
+
+
+@pytest.mark.integration
+async def test_account_deletion_retry_finishes_after_identity_failure(client, db):
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    fake = _FakeIdentityAdmin(uid)
+    fake.failing = True
+    _use_identity_admin(client, fake)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert (r.status_code, r.json()["code"]) == (502, "identity_deletion_failed")
+    assert not any((await _rows_owned_by(db, uid)).values())
+    assert fake.identities == {uid}
+
+    fake.failing = False
+    assert (await client.delete("/v1/me/account", headers=auth)).status_code == 204
+    assert fake.identities == set()
+
+
+@pytest.mark.integration
+async def test_account_deletion_without_credential_deletes_nothing(client, db):
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    before = await _rows_owned_by(db, uid)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert (r.status_code, r.json()["code"]) == (503, "account_deletion_unavailable")
+    assert await _rows_owned_by(db, uid) == before
+
+
+@pytest.mark.integration
+async def test_account_deletion_requires_sign_in(client):
+    fake = _FakeIdentityAdmin()
+    _use_identity_admin(client, fake)
+    assert (await client.delete("/v1/me/account")).status_code in (401, 403)
+    bad = await client.delete("/v1/me/account", headers={"Authorization": "Bearer nonsense"})
+    assert bad.status_code == 401
+    assert fake.calls == []
 
 
 # ---------------------------------------------------------------------------
