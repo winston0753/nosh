@@ -1,5 +1,16 @@
 # Project Notes
 
+## 2026-12-23 — Taste map: Map, Today and You are the personal home (D065)
+
+Branch `tastemap/today`, from `tastemap/m0-map-risk-test`. Personal mode only; no API, migration or ranking change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- **New:** `src/personal/map/` (regions, permanent spots, the day's 13 towns, roads, camera, Skia drawing), `src/personal/home/` (the screens), `src/personal/taste/` (colors, fonts, words), `useToday.ts` (the old ticket's behavior without its look) and `lunchPicks.ts` (the next picks, by replaying the same ranking).
+- **Pictures:** 110 cut-outs, 10.6 MB of WebP, made on a computer by `scripts/cut_dishes.py`.
+- **Checked:** Jest mounts the home screen in every state, with stand-ins for the native libraries. The iPhone bundle exports in both modes and `expo prebuild` runs. Today and Map were rendered in Chrome with the real data at iPhone SE, standard and Pro Max sizes; that showed names overlapping on the map (now `map/labels.ts`) and the sticker touching Not today, both fixed.
+- **Not checked:** anything on iOS, including WebP pictures, gestures and the Dynamic Island.
+- **Real data:** 178 lunch dishes; the largest region has 27% of them.
+- The old ticket is in `src/personal/legacy/`, still tested, not used. The developer's "Map test" row still works.
+
 ## 2026-12-23 — Taste map: the map test goes into the personal TestFlight build (D056)
 
 Branch `tastemap/m0-map-risk-test`, with `main` at `48010fa` merged in. **Not built or uploaded yet, and Skia has not run in a native build of this app.**

@@ -5,7 +5,7 @@
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D055 and D057–D064 add to it. **The server product implements only the dish catalog** (D040, D046 and D053, Milestone 1) **and the first two pieces of Milestone 2**, provider menu items and dish offerings (part of D034, and D054), and no route or ranking uses them yet: the code still does what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D055 and D057–D064 add to it. **The server product implements only the dish catalog** (D040, D046 and D053, Milestone 1) **and the first two pieces of Milestone 2**, provider menu items and dish offerings (part of D034, and D054), and no route or ranking uses them yet: the code still does what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -1087,7 +1087,7 @@ This build departs from rules written for the server product. The departures app
 
 ## D052 — Personal mode: the lunch ticket screen, and a reminder that names the pick
 
-- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Merged as PR #19 (2026-12-16). To be amended by D056 (accepted 2026-12-22, not implemented): the app still works as described here
+- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Merged as PR #19 (2026-12-16). Amended by D065 (2026-12-23): the taste map's Today replaced the lunch ticket described here; the reminder is unchanged
 - **Date:** 2026-12-16
 - **Relates to:** D035, D037, D044, D050, D051; open questions 9 and 12
 
@@ -1215,7 +1215,7 @@ This answers open question 21 for the owner's phone only. The product's rule cam
 
 ## D056 — Personal mode: the taste map redesign
 
-- **Status:** Accepted 2026-12-22 by the owner, for the personal build only (D051). Not implemented: only a throwaway risk test exists. Recorded by Claude from the owner's approval of the build plan
+- **Status:** Accepted 2026-12-22 by the owner, for the personal build only (D051). Partly implemented (2026-12-23) by D065: the three tabs, Today and the daily map; onboarding and the after-lunch screens are not redesigned. Recorded by Claude from the owner's approval of the build plan
 - **Date:** 2026-12-22
 - **Relates to:** amends D052; keeps D037, D051, D055
 
@@ -1649,6 +1649,47 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - The published index needs stored opening hours per branch and the owner's yes or no per restaurant. Neither exists.
 - The ranking weights that turn these rules into scores are set when the policy is built, and are versioned with it (D041).
 - The owner's yes or no and the hand check of hours do not scale to a second area.
+
+## D065 — Personal mode: Today, Map and You in the taste map design
+
+- **Status:** Implemented 2026-12-23, for the personal build only (D051). The owner approved the design (D056) and asked for it in the real build. Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-23
+- **Relates to:** implements the first part of D056; amends D052; keeps D037, D050, D051, D055 and D062
+
+### Decision
+
+- **The home screen has three tabs: Map, Today and You.** One camera moves over one map between them. Today opens first and does not need the map: if the map cannot load, the pick, Go and the settings still work.
+- **Today** floods the screen with the dish's region color and shows a cut-out painting, the dish name with its flag, one line about it, the restaurant, its price and closing time. Slide (or tap) to go, swipe up (or tap) for another pick, up to three.
+- **The rules behind the pick are unchanged:** ranking, history, the five-second undo, one week of rest and the reminder use the same code and the same stored data as the lunch ticket. Distance is not shown, because the data has none.
+- **The map** shows 13 towns a day and turns over at 3 PM with Today. Only the last day's set is stored, under the new key `nosh.personal.map.v1`.
+- **The old lunch ticket** stays in the repository, unused (`src/personal/legacy/`), until the new screen has proved itself on the phone.
+- **Not redesigned yet:** onboarding, the after-lunch questions, the full journal and the pick's details keep their old layout, in the new fonts and colors.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A dish's region comes from fixed word rules over its name, country and description, plus eight corrections by hand. Nobody has reviewed them |
+| 2 | Each dish has a permanent spot, one of 14 laid out in the mockup, worked out from its ID. Dishes share spots, and two on one spot never show together, so today's second or third pick can be missing from the map |
+| 3 | When the map's rules clash: today's first pick wins, then 13 towns, then an untried town in each region, then at most three changes a day. In the first days there can be more than one wild card and fewer than six tried towns |
+| 4 | Dishes named in onboarding count as tried on the map |
+| 5 | A road needs a likeness of at least 0.2, and one that would cross a third town is left out |
+| 6 | The line under the name explains the dish until one lunch is logged, then says which enjoyed dish it eats like |
+| 7 | Char and grill has its own Today colors, which the mockup did not have |
+| 8 | After the third pick: "That's today's three", with See the three again and Not today |
+| 9 | The lunch time is a small button beside the restaurant, opening a grid of times |
+| 10 | While a pick is face down, the map does not mark today's picks |
+| 11 | A painting that is new to the user has a "New to you" sticker; a familiar one has none |
+| 12 | You shows the number of lunches, new dishes, countries and restaurants, not a taste title such as "The noodle loyalist" |
+| 13 | Long names on the map wrap to two lines or are cut; the town's card shows the whole name |
+| 14 | On screens that cannot scroll, text grows by at most 15% with the phone's text size |
+
+### Consequences
+
+- 110 cut-out paintings (10.6 MB) and the fonts join the app. The old paintings stay too: the map and journal use them.
+- A dish without a painting shows a pencil bowl.
+- Changing the region rules or the spots moves towns the user already knows.
+- After adding a painting, cut it out with `apps/mobile/scripts/cut_dishes.py`, then run `npm run gen-dish-images`.
 
 ## Open questions
 

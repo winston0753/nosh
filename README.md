@@ -240,7 +240,9 @@ The San Mateo data is private, so it is not in this repository. You copy it into
 
    Run it from `apps/mobile`. It builds the app and uploads it to App Store Connect (bundle ID `com.winstontang.nosh`) in one step. Apple then processes the build for a few minutes to an hour; open TestFlight on your iPhone and install Nosh. Each new build gets the next build number automatically. The first build was uploaded this way on 2026-12-16.
 
-What it does: Today is a lunch ticket that fits one screen: the dish picture, its name, the restaurant, its closing time, the listed price and the dish's home country (D052). Swipe the ticket left (or tap Another) for the next pick, up to three per lunch. Pull down or tap the ticket's stub to Go; you have five seconds to undo. An optional setting shows the ticket face down until you turn it over. The weekday lunch reminder (turn it on during setup or in Settings; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens that ticket. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?", and a journal of dishes and the restaurants you've been to. Erase everything from Settings. Deleting the app deletes its data.
+What it does: the home screen has three tabs, Map, Today and You (D065). Today fills one screen with the pick: its painting, name and home country's flag, the restaurant, the listed price and closing time. Slide the bar (or tap it) to go; you have five seconds to undo. Swipe up (or tap the pill) for the next pick, up to three per lunch. Tap the time to change it. Map shows 13 dishes a day in five flavor regions: in color if you've tried them, in pencil if not. You has your latest lunches and the settings. An optional setting keeps the pick face down until you turn it over. The weekday lunch reminder (turn it on during setup or in You; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens Today. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?", and a journal of dishes and the restaurants you've been to. Erase everything from You. Deleting the app deletes its data.
+
+After adding or changing a painting in `apps/mobile/assets/dishes/`, cut it out with `apps/mobile/scripts/cut_dishes.py` (its header says how), then run `npm run gen-dish-images` from `apps/mobile`.
 
 ### Cuisine-policy simulation
 
@@ -329,7 +331,7 @@ services/api/
   tests/              Unit and integration tests
 apps/mobile/
   app/                Screens: sign-in, suggestion, schedule, history, progress, settings, confirmation
-  app/personal/       Personal-mode screens (D051): onboarding, today's ticket, confirmation, journal, settings
+  app/personal/       Personal-mode screens (D051): onboarding, the home screen (Map, Today, You), confirmation, journal, settings
   src/                API client, auth, hooks and components; src/personal/ holds personal mode's logic
 catalog/              Dish catalog rules, run report, 500-dish sample and answer-key corrections
 prototypes/           Dish-first web prototypes: lunch pick and catalog explorer
