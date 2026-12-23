@@ -16,6 +16,8 @@ The page ranks at "meal time" with no model call, matching the rule that meal-ti
 3. Similarity is precomputed by `build_data.py`: weighted Jaccard over ingredients (centrality and rarity) and over tag attributes (rarity), plus spice and heaviness. It is the same measure the catalog explorer uses.
 4. Another passes on that dish and makes its restaurant less likely. Not today ends the meal. Go is final for the meal.
 
+The build leaves out party trays, catering, children's menus and happy hour, and marks a dish found only on a dinner or breakfast menu with `lunch: false`. Where a restaurant's own pages disagree on hours, only the hours they agree on are kept (D062).
+
 The menu-to-dish matches it relies on are generated and not yet reviewed.
 
 ## Run them locally

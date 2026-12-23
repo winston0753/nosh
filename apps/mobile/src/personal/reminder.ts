@@ -153,7 +153,7 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
     const ranked = data
       ? rankLunch(data, {
           day: lw.day,
-          minute: lw.defaultMinute,
+          minute: Math.max(lw.defaultMinute, lw.nowMinute),
           liked: taste.liked,
           tried: taste.tried,
           recent: recentDishes(lw.key, { shown: input.shown ?? {}, announced: named, events }),

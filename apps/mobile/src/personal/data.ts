@@ -65,11 +65,17 @@ export function searchDishes(
     .slice(0, limit);
 }
 
-/** Format a menu price as written ("18 / 27" → "$18 / 27"); null when unknown. */
+/**
+ * Format a menu price close to how it is written ("18 / 27" → "$18 / 27");
+ * null when unknown.  "MP" is spelled out, and the menu's own marks around an
+ * amount ("$ 11.11", "$11.11/+", "11,") are tidied.
+ */
 export function formatPrice(price: string | null | undefined): string | null {
   if (price === null || price === undefined) return null;
-  const p = String(price).trim().replace(/^\$/, '');
-  return p ? `$${p}` : null;
+  const p = String(price).trim().replace(/^\$\s*/, '').replace(/(\/\+|,)$/, '');
+  if (!p) return null;
+  if (/^\(?(mp|market price)\)?$/i.test(p)) return 'Market price';
+  return /^\d/.test(p) ? `$${p}` : p;
 }
 
 /** "12:15 PM" for minutes after midnight. */

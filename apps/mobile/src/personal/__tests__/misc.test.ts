@@ -17,6 +17,12 @@ describe('lunch window', () => {
     expect(currentLunchWindow(at(14, 50)).defaultMinute).toBe(870);
     expect(currentLunchWindow(at(15, 30))).toMatchObject({ key: '2026-12-15#lunch', day: 'tue', isToday: false });
     expect(currentLunchWindow(at(23, 59, 31)).key).toBe('2027-01-01#lunch');
+    expect(currentLunchWindow(at(9, 0))).toMatchObject({ earliestMinute: 660, nowMinute: 540 });
+    expect(currentLunchWindow(at(13, 40))).toMatchObject({ earliestMinute: 825, nowMinute: 820 });
+    expect(currentLunchWindow(at(13, 50)).earliestMinute).toBe(840); // 1:45 has passed
+    expect(currentLunchWindow(at(14, 50))).toMatchObject({ earliestMinute: 870, nowMinute: 890 });
+    expect(currentLunchWindow(at(15, 30))).toMatchObject({ earliestMinute: 660, nowMinute: 0 });
+    expect(lunchSlots(840)).toEqual([840, 855, 870]);
     expect(lunchSlots()[0]).toBe(660);
     expect(lunchSlots().at(-1)).toBe(870);
   });
@@ -76,6 +82,15 @@ describe('data', () => {
     expect(formatPrice('18 / 27')).toBe('$18 / 27');
     expect(formatPrice('$15.50')).toBe('$15.50');
     expect(formatPrice(null)).toBeNull();
+    expect(formatPrice('$')).toBeNull();
+  });
+
+  it('tidies the marks menus put around a price', () => {
+    expect(formatPrice('$ 11.11')).toBe('$11.11');
+    expect(formatPrice('$11.11/+')).toBe('$11.11');
+    expect(formatPrice('11,')).toBe('$11');
+    expect(formatPrice('(MP)')).toBe('Market price');
+    expect(formatPrice('from $1.11')).toBe('from $1.11');
   });
 });
 

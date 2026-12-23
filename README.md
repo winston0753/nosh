@@ -216,6 +216,13 @@ The San Mateo data is private, so it is not in this repository. You copy it into
    npm run copy-pilot-data -- /path/to/data.json   # or from anywhere else
    ```
 
+   To build the file again from the captured menus first, from `apps/mobile`:
+
+   ```bash
+   (cd ../.. && python3 prototypes/lunch-pick/build_data.py data/pilot san-mateo-downtown /tmp/lunch-pick.json)
+   npm run copy-pilot-data -- /tmp/lunch-pick.json
+   ```
+
 2. Try it in Expo Go on your phone (same Wi-Fi as the computer; scan the QR code with the Camera app):
 
    ```bash
