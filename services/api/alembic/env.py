@@ -17,6 +17,7 @@ from app.catalog.models import (  # noqa: F401
 from app.core.database import Base
 from app.menus.models import MenuItem  # noqa: F401
 from app.notifications.models import DeviceToken, NotificationDelivery  # noqa: F401
+from app.offerings.models import DishOffering, MenuQuestion, OfferingEvidence  # noqa: F401
 from app.places.models import Cuisine, Place, PlaceCuisine, PlaceSource, UserPlaceState  # noqa: F401
 from app.schedules.models import MealSchedule, SavedAnchor  # noqa: F401
 from app.suggestions.models import Proposal, ProposalResponse, SuggestionSession  # noqa: F401

@@ -45,7 +45,8 @@ async def menu_db(db: AsyncSession) -> AsyncSession:
     """Two dishes, the fixture places and no menus, in the transaction ``db`` rolls back."""
     await db.execute(
         text(
-            "TRUNCATE menu_items, dish_fact_marks, dish_ingredients, dish_aliases, dishes, "
+            "TRUNCATE menu_questions, offering_evidence, dish_offerings, menu_items, "
+            "dish_fact_marks, dish_ingredients, dish_aliases, dishes, "
             "catalog_releases"
         )
     )

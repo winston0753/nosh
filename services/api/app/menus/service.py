@@ -20,6 +20,7 @@ from sqlalchemy import (
     Text,
     cast,
     delete,
+    exists,
     func,
     insert,
     or_,
@@ -34,6 +35,7 @@ from app.catalog.models import Dish
 from app.core.errors import NoshError
 from app.menus.models import MenuItem
 from app.menus.pull import Pull, PulledStore
+from app.offerings.models import DishOffering, MenuQuestion, OfferingEvidence
 from app.places.models import Place, PlaceCuisine, PlaceSource, UserPlaceState
 from app.suggestions.models import Proposal
 from app.visits.models import Visit
@@ -44,7 +46,9 @@ PURGEABLE_SOURCES: Final = (MEALME,)
 # policy_v0 suggests only 'active' places.  A registered branch is not one: it
 # has no published offering.
 UNPUBLISHED: Final = "unpublished"
-# Everything besides place_sources that can refer to a place.
+# These refer to a place too, but they come from its menus and go with them.
+DERIVED_FROM_MENUS: Final = (DishOffering.place_id, MenuQuestion.place_id)
+# Everything else besides place_sources that can refer to a place, and so keeps it.
 PLACE_REFERENCES: Final = (
     Proposal.place_id,
     Visit.place_id,
@@ -108,10 +112,13 @@ class PurgeReport:
     places_kept_referenced: int
     # The kept places that an earlier purge had already kept.
     kept_before: tuple[str, ...]
+    # Built only from the removed content, reviews and published ones included.
+    offerings: int
+    menu_questions: int
 
 
-async def _lock_menus(db: AsyncSession) -> None:
-    """Allow one load or purge at a time, until this transaction ends."""
+async def lock_menus(db: AsyncSession) -> None:
+    """Allow one load, purge, mapping or review at a time, until this transaction ends."""
     await db.execute(select(func.pg_advisory_xact_lock(_MENU_LOCK)))
 
 
@@ -148,7 +155,7 @@ async def load_menus(
     A dry run does the same writes and takes them back, so it also finds what
     the database would refuse.
     """
-    await _lock_menus(db)
+    await lock_menus(db)
     async with db.begin_nested() as changes:
         report = await _load(db, pull, expires_after, replace_same_day)
         if not apply:
@@ -349,7 +356,9 @@ async def purge_source(
 ) -> PurgeReport:
     """Remove what came from one source, or only its ``<area>/<slug>`` store.
 
-    Every menu item and source row goes.  A place goes only if no other source
+    Every menu item and source row goes, and so does every offering and menu
+    question of those places that no other source's items support, reviewed and
+    published ones included (D057).  A place goes only if no other source
     lists it and nothing refers to it.  A place that stays keeps the name,
     address and location the source gave; its metadata then says so, and later
     purges look at it again.  Fixture places, visits and the catalog stay.
@@ -360,7 +369,7 @@ async def purge_source(
             message=f"{source!r} is not a source that can be purged",
             status_code=422,
         )
-    await _lock_menus(db)
+    await lock_menus(db)
     pulled_as = Place.metadata_[PULLED_AS].astext
     places = select(Place.id).where(
         or_(
@@ -402,6 +411,24 @@ async def purge_source(
         .order_by(pulled_as)
     )
 
+    # What would be left without the removed items.
+    offerings = (
+        DishOffering.place_id.in_(place_ids),
+        ~exists(
+            select(OfferingEvidence.menu_item_id)
+            .join(MenuItem, MenuItem.id == OfferingEvidence.menu_item_id)
+            .where(OfferingEvidence.offering_id == DishOffering.id, ~items)
+        ),
+    )
+    questions = (
+        MenuQuestion.place_id.in_(place_ids),
+        ~exists(
+            select(MenuItem.id)
+            .join(PlaceSource, PlaceSource.id == MenuItem.place_source_id)
+            .where(PlaceSource.place_id == MenuQuestion.place_id, ~items)
+        ),
+    )
+
     report = PurgeReport(
         menu_items=await db.scalar(select(func.count()).select_from(MenuItem).where(items)) or 0,
         place_sources=await db.scalar(select(func.count()).select_from(PlaceSource).where(*sources))
@@ -410,8 +437,16 @@ async def purge_source(
         places_kept_other_source=len(other_source),
         places_kept_referenced=len(referenced - other_source),
         kept_before=tuple(kept_before),
+        offerings=await db.scalar(select(func.count()).select_from(DishOffering).where(*offerings))
+        or 0,
+        menu_questions=await db.scalar(
+            select(func.count()).select_from(MenuQuestion).where(*questions)
+        )
+        or 0,
     )
     if apply:
+        await db.execute(delete(DishOffering).where(*offerings))
+        await db.execute(delete(MenuQuestion).where(*questions))
         await db.execute(delete(MenuItem).where(items))
         await db.execute(delete(PlaceSource).where(*sources))
         known = func.coalesce(Place.metadata_, cast({}, JSONB))

@@ -20,6 +20,9 @@ content is therefore listed and left out; ``--replace-same-day`` loads it.
 MealMe has not confirmed that its content may be stored (D042).  The expiry is a
 placeholder until a licence states one, and nothing deletes expired rows yet.
 Menus are third-party content: never commit a pull.
+
+Replacing a menu withdraws the offerings built from it until
+``jobs.map_menus.mapper`` runs again.
 """
 
 from __future__ import annotations
@@ -195,6 +198,8 @@ async def main() -> None:
     except (NoshError, OSError, SQLAlchemyError) as exc:
         sys.exit(f"Nothing was loaded. {error_text(exc)}")
     _print_report(pull, report, expires_after)
+    if report.added or report.replaced:
+        print("Next: jobs.map_menus.mapper. Replaced menus have no published offering until then.")
     print("Loaded." if arguments.apply else "Dry run: nothing was written. Add --apply to load.")
 
 
