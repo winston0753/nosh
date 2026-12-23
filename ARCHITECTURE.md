@@ -45,11 +45,11 @@ Nosh Meals and social features are possible later extensions. Nothing in this do
 │ FastAPI modular monolith    │
 │                             │
 │ API and auth boundary       │
-│ Meal schedule, Home/Work    │
+│ Meal schedule               │
 │ Suggestion sessions         │
 │ policy_v0 (restaurants)     │
 │ Visits, history, progress   │
-│ Product-data deletion       │
+│ Data and account deletion   │
 └──────────────┬──────────────┘
                │
                ▼
@@ -149,8 +149,8 @@ nosh/
 │       │   ├── api/             # /v1 router
 │       │   ├── auth/
 │       │   ├── core/            # database, errors
-│       │   ├── users/           # profile, product-data deletion
-│       │   ├── schedules/       # meal schedule and Home/Work anchors
+│       │   ├── users/           # profile, product-data and account deletion
+│       │   ├── schedules/       # meal schedule
 │       │   ├── places/
 │       │   ├── catalog/         # dish catalog: tables, checks, loading, merges, scoring (no routes)
 │       │   ├── menus/           # provider menu items: table, reading a pull, loading, purge (no routes)
@@ -206,8 +206,9 @@ Implemented today:
 - Meal-schedule survey and settings, including a per-meal price ceiling
 - Restaurant suggestion card with Go, Another, Not today, and Been here already
 - Go opens Apple Maps with a name-and-address search
-- Visit confirmation and rating, history, progress, and product-data deletion
-- Every session is anchored at a hard-coded San Francisco Mission point (`PLACEHOLDER_LOCATION`); saved Home/Work spots are never used
+- Visit confirmation and rating, history, progress, product-data deletion, and account deletion
+- A privacy policy link on the sign-in and settings screens, when `EXPO_PUBLIC_PRIVACY_POLICY_URL` is set (D061)
+- Every session is anchored at a hard-coded San Francisco Mission point (`PLACEHOLDER_LOCATION`)
 - **Personal mode (D051, D052; owner's phone only).** With `EXPO_PUBLIC_NOSH_MODE=personal` the app skips sign-in and the server. It ranks dishes on the phone from bundled, git-ignored San Mateo data (`src/personal/rank.ts`, a pure function with no model call), shows the pick as a one-screen lunch ticket, records Go / Another / Not today and the "Dine in, takeout or delivery?" handoff (D050), asks the after-meal confirmation, keeps history on the device, and schedules a local weekday reminder that names the pick. Its departures from the product rules apply only to this build. It is not the planned dish product described below
 
 Planned (not implemented):
@@ -290,7 +291,7 @@ All user-owned tables include `user_id`, and `created_at`/`updated_at` where app
 
 ### 7.1 Implemented today (migrations 0001–0008)
 
-Twenty-three tables: fourteen restaurant-era ones, five for the dish catalog, one for provider menu items and three for dish offerings. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables.
+Twenty-two tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items and three for dish offerings. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061).
 
 Under the pivot, the restaurant tables below (`user_place_states`, `visits`, and the place-shaped columns of `proposals`) become frozen, read-only history (D036). That is planned; today they are live.
 
@@ -325,13 +326,6 @@ Validation (D016; enforced by `PUT /v1/me/meal-schedule`, which replaces the who
 - two enabled meals that share an active day must not overlap (field `meals`), so at most one window is open at a time.
 
 Failures return `422` with code `validation_error` and the offending `field`.
-
-#### `saved_anchors`
-
-- `user_id`, `kind` (`home` or `work`) — composite primary key
-- `location` PostGIS geography point
-
-Optional Home/Work spots that the API accepts as a session anchor (D020). The app never uses them today. The point is precise personal data: never log it; product-data deletion removes it. D061 (not implemented) removes this storage before outside testers.
 
 #### `places`
 
@@ -389,7 +383,7 @@ Today candidate building hard-excludes any place in state `visited` or `not_inte
 - `user_id`
 - `meal_window_key`
 - `schedule_version` — the meal's `meal_schedules.version` at creation
-- `anchor_source` — `device`, `home`, or `work` (`legacy_context` for migrated sessions); the coordinate itself is never stored
+- `anchor_source` — `device`; older sessions may say `home` or `work` (saved spots, removed by D061) or `legacy_context`; the coordinate itself is never stored
 - `state` — `active`, `accepted`, `skipped`, `exhausted`, or `no_candidates`
 - `policy_version`
 - `candidate_queue` JSONB — ranked candidates not yet proposed
@@ -611,12 +605,10 @@ These structures are needed but not decided. No table is added for them here.
 ```text
 GET    /v1/me
 DELETE /v1/me/product-data
+DELETE /v1/me/account                  # product data and sign-in identity (D061)
 
 GET    /v1/me/meal-schedule
 PUT    /v1/me/meal-schedule            # full replacement; idempotent
-GET    /v1/me/anchors
-PUT    /v1/me/anchors/{kind}           # home | work
-DELETE /v1/me/anchors/{kind}
 
 PUT    /v1/places/{place_id}/state     # manual settings edit
 
@@ -635,7 +627,7 @@ GET    /health/ready
 
 There are no device routes. The proposal, session, and visit responses are place-shaped (`place_id`, `place_name`, `cuisine_name`, `distance_meters`, `address`). `GET /v1/progress` reports the superseded D002 restaurant metric.
 
-`POST /v1/suggestion-sessions` takes `meal_window_key` and exactly one anchor: `location` (`{latitude, longitude}`, transient, never logged or stored) or `anchor` (`home` or `work`; `422 anchor_not_set` if that spot is not saved). A repeat request for the same user and meal window returns the existing session whatever anchor it carries, always with HTTP 201. Creating a session empties the candidate queues of the user's other sessions.
+`POST /v1/suggestion-sessions` takes `meal_window_key` and `location` (`{latitude, longitude}`, transient, never logged or stored). A repeat request for the same user and meal window returns the existing session whatever location it carries, always with HTTP 201. Creating a session empties the candidate queues of the user's other sessions.
 
 `POST /v1/proposals/{proposal_id}/responses` accepts `go`, `another`, `not_today`, and `been_here`. Been here already (D025) marks the place visited before Nosh and advances to the next proposal like Another; it is stored as its own response.
 
@@ -694,7 +686,17 @@ Implemented today:
 
 ### Implemented today
 
-`DELETE /v1/me/product-data` removes product data: visits, notification deliveries, suggestion sessions with their proposals and responses, meal schedules, saved anchors, place states, device tokens, and the profile. It does **not** delete the Supabase sign-in identity; that needs a service-role credential and is not implemented.
+`DELETE /v1/me/product-data` removes product data: visits, notification deliveries, suggestion sessions with their proposals and responses, meal schedules, place states, device tokens, and the profile. It does **not** delete the Supabase sign-in identity.
+
+`DELETE /v1/me/account` (D061) deletes the same product data and commits, then deletes the identity through the Supabase Auth admin API (`app/auth/admin.py`). Both steps succeed when there is nothing left to delete, so a repeat is safe.
+
+| Answer | Meaning |
+|---|---|
+| `204` | Product data and identity are gone (or already were) |
+| `502 identity_deletion_failed` | Product data is gone; the identity may remain. The user can still sign in, and repeating the request finishes the job |
+| `503 account_deletion_unavailable` | No `SUPABASE_SERVICE_ROLE_KEY`, or local-dev mode. Nothing was deleted |
+
+Product data goes first because a user without an identity could never sign in to remove the rest. The service-role key stays on the server and is never logged. An access token issued before deletion stays valid until it expires, so another signed-in device could still write in that time (D061, awaiting the owner).
 
 ### Planned (not implemented)
 
@@ -702,8 +704,7 @@ Deletion must also remove:
 
 - the new personal tables: `user_dish_preference`, `dish_experience`, and `reward`;
 - the meal area, wherever it is stored (D035);
-- pending and scheduled notifications for the user;
-- the sign-in identity, required before outside testers (D061). The mechanism is not designed.
+- pending and scheduled notifications for the user.
 
 The shared catalog and provider content are not personal data and are not removed by a user's deletion. Provider content is instead purgeable per source (D034).
 
@@ -727,7 +728,7 @@ Two tables only (`device_tokens`, `notification_deliveries`). There is no worker
 
 ## 15. Location
 
-- **Today:** the API accepts a transient `location` or a saved `home`/`work` anchor per session (D017, D020); the coordinate is never stored or logged. The app always sends a hard-coded San Francisco point.
+- **Today:** the API accepts a transient `location` per session (D017); the coordinate is never stored or logged. Database errors are logged without query parameters for the same reason. Proposals and the open candidate queue do store exact distances from that location (D061, awaiting the owner). No Home or Work point is stored (D061). The app always sends a hard-coded San Francisco point.
 - **Planned (D035):** the user confirms a coarse meal area per meal, stored as a coarse cell and never as a point. The app revalidates it with foreground location when opened. Background location, geofencing, and continuous tracking remain prohibited (D010, D017).
 
 ## 16. LLM boundary (D041, not implemented)
@@ -761,6 +762,7 @@ Run the checks in `README.md` for current results; this document does not record
 - idempotent session and response writes, including genuine concurrent-database tests;
 - authorization boundaries;
 - product-data deletion cleanup;
+- account deletion with a fake identity client: every personal table emptied, other users untouched, repeats, retry after a failure, and no credential; and the 0009 upgrade and downgrade with a saved point present;
 - menu loading, replacement, per-source purge, registered branches staying out of suggestions, and the 0007 downgrade with rows present;
 - offerings: mapping repeats, review of changed menus, publishing, expiry, merges, purge, old review sheets, two mappings at once, a merge during a mapping, and the 0008 downgrade with rows present;
 - catalog loading, protected facts, reviews made during a load or merge, merges and redirects, and the 0006 downgrade with rows present.
@@ -824,7 +826,7 @@ The API remains a standard container with environment-based configuration; no Fl
 - Secrets outside the repository
 - Coordinates excluded from routine logs and error reports; the planned meal area is a coarse cell, never a point
 - Explicit account deletion and scheduled-job cancellation
-- Required before outside testers, not built (D061): deletion that includes the sign-in identity, no exact Home or Work point stored on the server, and a privacy policy link in the app
+- Required before outside testers (D061): deletion that includes the sign-in identity, no exact Home or Work point stored on the server, and a privacy policy link in the app. The code is built; the service-role key, the policy and its address are not in place
 - Provider content tagged with source, retrieval date, and expiry, and purgeable per source (D034)
 - Each source's license rules represented in acquisition and display code once its rights are established (D042)
 - Untrusted provider text never inserted into model prompts without isolation and validation

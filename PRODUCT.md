@@ -31,9 +31,9 @@ Nosh is not a search box or a list. It turns a recurring decision into one concr
 
 The server product on `main` is a **restaurant-shaped prototype** from the old direction. No route, ranking or screen in it knows what a dish is; only the tables and batch jobs listed below do. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
 
-- **Sign-in and accounts.** Supabase email one-time-code sign-in works. Each user's data is kept separate. "Delete my data" removes the user's product data, but not their sign-in identity.
-- **Meal schedule.** A short survey sets the meal schedule (weekday lunch by default, dinner optional), a 1–4 price ceiling per meal, and optional Home and Work spots. The price ceiling is stored but not used anywhere.
-- **Suggestions.** The app asks the server for one suggestion per meal window. The server picks from **20 fictional San Francisco restaurants** (test data), within a fixed 1,600 m radius, using the old restaurant policy (`policy_v0`). The app always uses one hard-coded San Francisco point as the user's location; it never asks for the phone's location and never uses the saved Home/Work spots.
+- **Sign-in and accounts.** Supabase email one-time-code sign-in works. Each user's data is kept separate. "Delete my Nosh data" removes the user's product data and keeps their sign-in; "Delete my account" removes both, once the server has the key it needs (D061).
+- **Meal schedule.** A short survey sets the meal schedule (weekday lunch by default, dinner optional) and a 1–4 price ceiling per meal. The price ceiling is stored but not used anywhere.
+- **Suggestions.** The app asks the server for one suggestion per meal window. The server picks from **20 fictional San Francisco restaurants** (test data), within a fixed 1,600 m radius, using the old restaurant policy (`policy_v0`). The app always uses one hard-coded San Francisco point as the user's location; it never asks for the phone's location.
 - **The card.** It shows a restaurant: name, cuisine, distance, address. Actions are Go, Another, Not today, and Been here already. Go opens Apple Maps with a name-and-address search. Go and Not today both end the session.
 - **Exclusions.** Any restaurant marked visited or not interested is never suggested again.
 - **Confirmation.** The user can confirm a restaurant visit with a positive or negative rating, and correct it later. A correction overwrites the old value; no history is kept. "No, I didn't go" and "Remind me later" are only on the phone; nothing is sent to the server.
@@ -120,12 +120,12 @@ Each area starts with its implementation status.
 
 ### 9.1 Account and private access
 
-> **Status:** Built (email-code sign-in, per-user data, product-data deletion). Deleting the sign-in identity is not built; it is required before outside testers (D061).
+> **Status:** Built (email-code sign-in, per-user data, product-data deletion, and full account deletion including the sign-in identity). Account deletion works only where the server has its Supabase service-role key, and the privacy policy is not written (D061).
 
 - Passwordless email sign-in (Supabase).
 - Every preference, suggestion, response, meal, and reward belongs to one user.
 - Sign-out and account deletion. Deletion covers new personal data too (meal area, dish experiences, rewards), and the sign-in identity (D061).
-- Required before outside testers (D061): that full deletion, no exact Home or Work point stored on the server, and a privacy policy link in the app.
+- Required before outside testers (D061): that full deletion, no exact Home or Work point stored on the server, and a privacy policy link in the app. The code for all three is built.
 - Private TestFlight distribution (D009).
 
 ### 9.2 Onboarding and preferences

@@ -44,7 +44,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 - **Source experiment.** A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants. It found about 18 of 40 (45%): San Mateo 5 of 10, North Beach (San Francisco) 8 of 10, San Jose 5 of 10, SoHo (New York) 1 of 10. The results are in the git-ignored `data/pilot/` folder. No source is selected, and MealMe's rights to store its content are not resolved. **Planning assumption (owner, 2026-12-21):** plan as if MealMe permits our intended use of its data. MealMe has not confirmed this, and no licence has been granted.
 - **New decisions on 2026-12-18:** D053 (the catalog's evaluation set, pass mark and version numbers) and D054 (how a menu line that names only a generic dish is mapped).
 - **New decision on 2026-12-21:** D055 (no repeated picks), for the personal build only.
-- **Decided on 2026-12-22:** D057 (the choices behind the offering code; a merge now sends a moved offering back to review), D058 (the source experiment's pass marks and new sample), D059 (the agent catalog-review workflow), D060 (which delivery app comes first) and D061 (privacy work before outside testers). Only D057 has code. The owner also lets pilot testers see MealMe-based dishes before MealMe confirms in writing; the owner turns that on with `OFFERING_PUBLISHABLE_SOURCES`, which stays empty by default.
+- **Decided on 2026-12-22:** D057 (the choices behind the offering code; a merge now sends a moved offering back to review), D058 (the source experiment's pass marks and new sample), D059 (the agent catalog-review workflow), D060 (which delivery app comes first) and D061 (privacy work before outside testers). Only D057 and D061 have code. The owner also lets pilot testers see MealMe-based dishes before MealMe confirms in writing; the owner turns that on with `OFFERING_PUBLISHABLE_SOURCES`, which stays empty by default.
 - **Pilot data set (local only).** A crawl of restaurants' own sites exists on the owner's machine under `data/pilot/`. It is gitignored and **not in the repository**. The skills that gather it are committed in `.claude/skills/` (`gather-neighborhood` for one area, `gather-all` for every area still to do). Summary: 14 areas, 500 restaurants with menus, about 50,600 menu lines. About 120 restaurants need manual capture, and 9 areas are below their target of 40 restaurants; the owner has deferred both.
 - All of the pilot data is **generated, unreviewed** crawl data. It is relevant to Milestone 2 (the San Mateo hand-verified index, and the "crawling restaurants' own sites" arm of the source experiment), but it is **not** the hand-verified index and nothing has been published from it.
 - The owner has set aside D045 (text messages as a second channel). It stays proposed; do not build on it.
@@ -72,7 +72,7 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Everything is about places, not dishes.** Proposals, the candidate queue, the API responses (`place_id`, `place_name`, `cuisine_name`, `distance_meters`, `address`), the mobile card, and visits all refer to a restaurant. `proposals.place_id` and `proposals.cuisine_id` are required columns.
 
-**Data.** 14 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`, `saved_anchors`. Migrations `0001`–`0005`. Migration `0006` adds five catalog tables (Milestone 1), `0007` adds `menu_items` and `0008` adds `dish_offerings`, `offering_evidence` and `menu_questions` (Milestone 2); see `ARCHITECTURE.md` §7.1.
+**Data.** 13 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`. Migrations `0001`–`0005`; `0009` removed a fourteenth, `saved_anchors` (D061). Migration `0006` adds five catalog tables (Milestone 1), `0007` adds `menu_items` and `0008` adds `dish_offerings`, `offering_evidence` and `menu_questions` (Milestone 2); see `ARCHITECTURE.md` §7.1.
 
 **Supply.** Suggestions read only the `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. Since 2026-12-22 (PR #25) `jobs/load_menus` can also register `mealme` branches with their menus; they are `unpublished` and never suggested. Since PR #27 `jobs/map_menus` maps those menus to catalog dishes and `jobs/review_offerings` handles review and publishing; suggestions do not read the result. No Google provider exists.
 
@@ -84,13 +84,13 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **How saving works.** Every service function that writes saves (commits) inside the service, not once at the end of the request. D038 moves the save to the end of the request, so a confirmation and its rewards are always saved together.
 
-**Mobile app.** It anchors every session at a hard-coded San Francisco Mission point, never uses the saved Home/Work spots, and on Go opens Apple Maps with a name-and-address search. In the confirmation screen, "No, I didn't go" and "Remind me later" send nothing to the server.
+**Mobile app.** It anchors every session at a hard-coded San Francisco Mission point, and on Go opens Apple Maps with a name-and-address search. In the confirmation screen, "No, I didn't go" and "Remind me later" send nothing to the server.
 
 **Notifications.** Two tables only. No worker, no device routes. `expo-notifications` is used only by personal mode, for its local reminder.
 
 **Personal mode (D051, added 2026-12-11).** An owner-only build (`EXPO_PUBLIC_NOSH_MODE=personal`) runs a dish-first loop entirely on the phone from bundled, git-ignored San Mateo data, with no sign-in or server. It uses `expo-notifications` for a local weekday reminder. D052 (2026-12-16) made the Today screen a one-screen lunch ticket and made the reminder name the pick. D055 (2026-12-21) offers each dish once per lunch and halves the score of a dish shown in the past seven days. It has 110 dish pictures and the real app icon, and was uploaded to TestFlight on 2026-12-16. It does not implement any milestone below; the server-backed pilot plan is unchanged.
 
-**Deletion.** `DELETE /v1/me/product-data` removes the user's product data but not their Supabase sign-in identity.
+**Deletion.** `DELETE /v1/me/product-data` removes the user's product data but not their Supabase sign-in identity. `DELETE /v1/me/account` removes both, and needs `SUPABASE_SERVICE_ROLE_KEY` on the server (D061).
 
 **Progress.** The progress screen still computes the old restaurant metric (D002), not the dish North Star (D033).
 
@@ -231,7 +231,7 @@ Nothing real has been reviewed or published, and by default no source may be pub
 - For the pilot the nudge goes out about 15 minutes before the scheduled eating time. This is a hypothesis to test, so the timing must be easy to change (D044). What "scheduled eating time" means is open (question 26).
 - A notification worker in the same backend codebase sends deduplicated, schedule-aware notifications. It names a dish only when a meal area exists; otherwise it sends a generic nudge.
 - The first EAS/TestFlight build, with the bundle identifier `com.winstontang.nosh` (D029), and the Fly.io deployment (D030). Push needs a real build and the worker needs a running server (D048).
-- Before any outside tester (D061): deletion that includes the sign-in identity, no exact Home or Work points stored on the server, and a privacy policy link in the app.
+- Before any outside tester (D061): deletion that includes the sign-in identity, no exact Home or Work points stored on the server, and a privacy policy link in the app. The code is built (2026-12-23). Still needed: `SUPABASE_SERVICE_ROLE_KEY` on the server, a published policy with `EXPO_PUBLIC_PRIVACY_POLICY_URL` set in the build, and the owner's answers to D061's five choices.
 - Real app icons, made by the owner, are in place before that first TestFlight build (D048). Done: the real icon landed in PR #16 (2026-12-14). The owner's personal build has been on TestFlight since 2026-12-16; it does not count as this milestone's build.
 - Open: cell size, how the area is confirmed or changed, and how long it is kept (question 11); send time, what a dish-naming notification may show, and whether it has actions (question 12).
 
@@ -264,7 +264,7 @@ The MVP is done when a private tester can complete the first loop on their own p
 10. See their updated profile, a journal entry, and the minimal avatar.
 11. Correct or retract a confirmation later, with rewards and the avatar following the facts.
 12. View progress on confirmed personally-new dishes tried. (The pilot's main measure, confirmed first-pick meals, is calculated by the owner from recorded events; it is not a user-facing screen, D044.)
-13. Change notification settings or delete their product data.
+13. Change notification settings, delete their product data, or delete their account.
 
 Throughout, the tester never receives an offering that is unpublished, ineligible by live status, or in breach of a constraint they stated. Details that are still open questions in `DECISIONS.md` are not part of this definition until decided.
 
@@ -353,7 +353,7 @@ Other rows not re-checked since 2026-10-26. Never print key values.
 | Expo | Expo account set up; the app is linked to its EAS project (PR #20, 2026-12-17) |
 | Apple Developer Program | Approved 2026-12-13. The app exists in App Store Connect; the personal build was uploaded to TestFlight on 2026-12-16 |
 | Fly.io | No Fly account yet (D030). Needed for deployment |
-| Domain, privacy policy | Postponed until before outside testers; an in-app link to the policy is required by then (D061) |
+| Domain, privacy policy | Postponed until before outside testers; an in-app link to the policy is required by then (D061). The link is built and appears once `EXPO_PUBLIC_PRIVACY_POLICY_URL` is set |
 | App icon | Done: the real icon landed in PR #16 (2026-12-14) |
 
 ### Git-ignored local configuration
