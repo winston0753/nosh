@@ -4,7 +4,7 @@
 - **Version:** 0.2
 - **Last updated:** 2026-12-23
 
-> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055 and D057–D061). **Everything this document labels "Planned" does not exist yet.** Of these, the server product has only the shared dish catalog (D040, D046, D053; Milestone 1), and provider menu items and dish offerings (part of D034, and D054; the first two pieces of Milestone 2), and no route or ranking uses them yet. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
+> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055 and D057–D063). **Everything this document labels "Planned" does not exist yet.** Of these, the server product has only the shared dish catalog (D040, D046, D053; Milestone 1), and provider menu items and dish offerings (part of D034, and D054; the first two pieces of Milestone 2), and no route or ranking uses them yet. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
 >
 > This document keeps three things apart:
 >
@@ -83,14 +83,14 @@ There is no notification worker, no push sending, no outside place provider, and
 └─────────────────────────────┘        └──┬───────┬──────────┘
                                           │       │
                     live place status/hours│       │ push
-                    (provider undecided)  ▼       ▼
+                    (pilot: own hours)    ▼       ▼
                                  ┌──────────────┐ ┌──────────────────┐
                                  │ status/hours │ │ Expo Push Service │
                                  └──────────────┘ └──────────────────┘
 ```
 
 - Google Places is **no longer** the planned candidate source. D021 was superseded by D034 before anything was built. Candidates come from Nosh's own published dish-offering index.
-- Live place status and opening hours are a separate input that can make an offering ineligible right now. Which provider supplies them is an open question (DECISIONS.md open question 4).
+- Live place status and opening hours are a separate input that can make an offering ineligible right now. The pilot uses stored hours from restaurants' own sites, with no live check (D063).
 - Which map the card shows and which maps app Go opens is an open question (open question 5). The code opens Apple Maps.
 
 ## 4. Technology choices
@@ -213,7 +213,7 @@ Implemented today:
 
 Planned (not implemented):
 
-- Dish onboarding and preferences, including explicit constraints (which ones is open question 10)
+- Dish onboarding and preferences, including explicit constraints (D062)
 - Confirming a coarse meal area per meal, revalidated with foreground location when the app opens (D035)
 - Dish suggestion card; map and handoff target undecided (open question 5)
 - Notification registration and deep links
@@ -244,7 +244,7 @@ The pilot starts with a nudge about 15 minutes before the scheduled eating time,
 
 Implemented today (`policy_v0`): load eligible fixture places within a fixed 1,600 m radius, apply hard filters, score cuisines and places, persist score components and the policy version, and return a proposal with factual reason codes. It has no network or LLM dependency. The stored `price_ceiling` is not used.
 
-Planned: a deterministic dish policy that reads only published offerings, plus the live status/hours eligibility input, with no LLM call (D032, D034, D041). Its weights and the meaning of each response for dishes are open (open questions 6–9). RECOMMENDATIONS.md describes the policy.
+Planned: a deterministic dish policy that reads only published offerings, plus the live status/hours eligibility input, with no LLM call (D032, D034, D041). D063 sets its starting rules; its weights and the lasting familiar/new balance are open (open question 6). RECOMMENDATIONS.md describes the policy.
 
 ### Dish catalog (implemented; not used by the API yet)
 
@@ -313,7 +313,7 @@ One row per user and meal (D020, D026); the survey sets weekday lunch on and din
 - `local_window_start`, `local_window_end`
 - `time_zone`
 - `active_days` integer array
-- `price_ceiling` 1–4 (`$`–`$$$$`), NULL for no ceiling. Stored, but used nowhere in filtering or ranking. How it applies to dish offerings is open question 8.
+- `price_ceiling` 1–4 (`$`–`$$$$`), NULL for no ceiling. Stored, but used nowhere in filtering or ranking. Planned: a dollar limit on the dish's menu price, which needs a migration (D063).
 - `notifications_enabled` — stored; nothing reads it yet
 - `version`, incremented only when a stored value changes
 
@@ -517,22 +517,22 @@ Filled only by `jobs/map_menus` and `jobs/review_offerings`. They count as deriv
 
 #### Personal data
 
-- **`user_dish_preference`** — what the user tells Nosh in dish onboarding, including explicit constraints the policy must never override (D032). What onboarding asks is not decided (open questions 10 and 20).
-- **`dish_experience`** — the record that the user actually ate a dish at a branch, with "tried" and "enjoyed" as separate signals (D033, D038). It is the source of truth for novelty ("is this new to me?") and for taste evidence, which is derived from it rather than stored separately. Corrections are appended as new events; earlier records are not overwritten. Changing which dish was eaten re-evaluates both dishes; retracting an experience invalidates its reward.
+- **`user_dish_preference`** — what the user tells Nosh in dish onboarding, including explicit constraints the policy must never override (D032). D062 says what onboarding asks.
+- **`dish_experience`** — the record that the user actually ate a dish at a branch, with "tried" and "enjoyed" as separate signals (D033, D038). Together with the dishes pinned in onboarding (D062), it is the source of truth for novelty ("is this new to me?") and for taste evidence, which is derived from it rather than stored separately. Corrections are appended as new events; earlier records are not overwritten. Changing which dish was eaten re-evaluates both dishes; retracting an experience invalidates its reward.
 - **`reward`** — a discovery reward earned from a dish experience (D038, D039). Inserted idempotently, so a retry cannot create a second reward. Each reward is individually valid or invalid; changing whether the dish was enjoyed never changes a reward. A dish new to the user (including a newly named version of a familiar dish, D046) earns a journal entry and a discovery moment; a cosmetic unlocks only when the dish's home country is also new to the user.
 - **Avatar — computed, not stored (D039).** The avatar is always computed from the currently valid rewards, so a retraction removes a cosmetic. There is no avatar table.
 
 #### Changes to an existing table
 
-- **`proposals`** gains a nullable reference to a dish offering, in an additive migration. Today `proposals.place_id` and `proposals.cuisine_id` are NOT NULL; the offering reference is decided (D032); whether dish proposals keep filling those two columns or the columns become nullable is open question 24.
+- **`proposals`** gains a nullable reference to a dish offering, in an additive migration. Today `proposals.place_id` and `proposals.cuisine_id` are NOT NULL; the offering reference is decided (D032); dish proposals keep filling `place_id`, `cuisine_id` becomes nullable and stays empty for them, and a dish proposal also stores the dish ID so that history survives a purge of the offering (D063). A system-superseded proposal is marked on the proposal itself, with the time and the reason, apart from `proposal_responses` (D037, D063).
 
 #### To be designed (open questions, not tables)
 
 These structures are needed but not decided. No table is added for them here.
 
 - **Where the meal area is stored (D035).** It is a coarse cell, never a point. Cell size, confirmation, and retention are open question 11.
-- **How system supersession of a proposal is recorded (D037)** — it must be distinct from user responses and carry a reason (open question 24).
-- **How appended correction events for dish experiences are stored (D038)** — on `dish_experience` itself or in a separate event structure (open question 24).
+- **The table for appended correction events (D038)** — a separate event table, not `dish_experience` itself (D063). Its columns are not designed.
+- **Stored opening hours per branch, and the owner's yes or no per restaurant (D063)** — needed before ranking; neither exists.
 - **Source registry (D034)** — whether sources need a table of their own. Today a source is the `provider` / `source` text, which is enough for a purge. Nothing removes expired rows yet.
 
 ## 8. Planned data flows
@@ -558,7 +558,8 @@ These structures are needed but not decided. No table is added for them here.
   live place ─────┘                                                  generic nudge, D035)
   status/hours
   (eligibility only: can make an offering ineligible now;
-   never shows a restaurant serves a dish; provider undecided)
+   never shows a restaurant serves a dish; the pilot uses
+   stored hours from restaurants' own sites, D063)
 
 (3) OUTCOME  (one request, one transaction, D038)
 
@@ -659,10 +660,10 @@ State transitions are validated by the server, and duplicate requests return the
 
 - One session per user and meal window stays.
 - Go is final for that window; there is no "change my pick".
-- The system may supersede an **unanswered** proposal (for example, the meal area changed or the offering went stale). This is recorded separately from user responses, with a reason, so it is never read as user feedback. How it is recorded is to be designed (section 7.2).
+- The system may supersede an **unanswered** proposal (for example, the meal area changed or the offering went stale). This is recorded separately from user responses, with a reason, so it is never read as user feedback. It is marked on the proposal itself, with the time and the reason (D063).
 - An accepted proposal is never replaced silently. If an accepted offering goes stale, the user sees a notice.
 - If the user ate something else, they say so at confirmation (open question 13).
-- What Another, Not today, and "Been here" teach the dish policy is open (open question 9).
+- Another and Not today are not dislikes; D063 says what each response teaches the dish policy.
 
 ## 12. Authentication and authorization
 
@@ -854,18 +855,17 @@ Rules that still stand:
 - **Keys** stay in server configuration or are restricted to the app's bundle identifier, and are never logged.
 - **Tests and CI** use fixture data and need no provider key.
 
-Still open: which map the dish card shows and which maps app Go opens (open question 5; the code opens Apple Maps), and which provider supplies live status and hours and what its terms require of the card (open question 4).
+Still open: which map the dish card shows and which maps app Go opens (open question 5; the code opens Apple Maps), and which provider would supply a live check of status and hours after the pilot (rest of open question 4; the pilot has none, D063).
 
 ## 23. Open questions
 
-These are not decided. The canonical list is "Open questions" in DECISIONS.md; the numbers below refer to it. Questions 1, 18, 19, 22 and 25 are answered (D046 and D054, D061, D048, D046, D057) and no longer listed here.
+These are not decided. The canonical list is "Open questions" in DECISIONS.md; the numbers below refer to it. Questions 1, 7–10, 18–25 are answered (D046, D048, D054, D057, D061, D062, D063) and no longer listed here.
 
-- Live place status/hours provider and its terms (4); map and handoff (5).
+- A provider for a live check of place status and hours after the pilot (4; the pilot has none, D063); map and handoff (5).
 - Sources and their rights (3); budget (2).
-- Policy weights, restaurant quality signal, price ceiling, and response meanings for dishes (6–9).
-- Explicit constraints (10); meal area cell size, confirmation, and retention (11); notifications (12); "I ate something else" (13).
+- Policy weights and the lasting familiar/new balance (6; D063 gives a starting setting).
+- Meal area cell size, confirmation, and retention (11); notifications (12); "I ate something else" (13).
 - Avatar and journal content (16). The menu-mapping evaluation set and pass mark (remainder of 17; the rest is answered by D047, D053 and D059).
 - Legacy screens and retiring the visit and place-state write endpoints (15).
-- What "active user" means for the North Star (14); initial dish preferences (20); repetition (21); what happens when nothing is eligible (23).
-- **Planned schema details (24; the variant part is answered by D046):** how a system-superseded proposal and its reason are recorded, distinct from `proposal_responses` (D037); whether appended corrections live on `dish_experience` or in a separate event structure (D038); whether dish proposals keep filling `place_id` and `cuisine_id` or those columns become nullable.
+- What "active user" means for the North Star (14).
 - Whether choosing takeout/delivery changes which offerings are eligible (remainder of 31; D060).

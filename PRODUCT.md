@@ -10,7 +10,7 @@ This document says what Nosh should do. It does not say what the code does today
 Three kinds of statement appear below, and each is labelled:
 
 - **Built** — the code does this today.
-- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D061, dated 2026-11-10 to 2026-12-22), but not in the server product's code. Three parts have only tables and batch jobs, which no user sees: the dish catalog (§9.3), and provider menu items and dish offerings (§9.4). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
+- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D063, dated 2026-11-10 to 2026-12-23), but not in the server product's code. Three parts have only tables and batch jobs, which no user sees: the dish catalog (§9.3), and provider menu items and dish offerings (§9.4). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
 - **Superseded / historical** — part of the old restaurant-first direction (version 0.1), kept only so readers can see what changed.
 
 Anything not yet decided is listed in §17, "Open questions", which points to the list at the end of `DECISIONS.md`.
@@ -69,9 +69,9 @@ Over time, the journal and avatar make exploration visible and rewarding. Later 
 1. **One concrete choice beats a directory.** Lead with one dish at one branch, not a list.
 2. **Ground truth beats intent.** Go is intent, not a meal. Only a confirmed meal counts.
 3. **Exploration must still produce worthwhile meals.** The goal is a new dish the user is glad they tried, not novelty alone. Enjoyment rate is the guardrail (D033).
-4. **Menu evidence does not establish quality.** A menu shows that a dish is offered, not that it is good (D034). What quality signal the policy uses is undecided (§17).
+4. **Menu evidence does not establish quality.** A menu shows that a dish is offered, not that it is good (D034). The pilot uses the owner's yes or no per restaurant and testers' after-meal answers, not ratings (D063).
 5. **The meal-time path is deterministic.** Ranking at meal time makes no LLM call. LLMs may be used offline, to build the catalog and map menus, with their own evaluation sets (D006, D041).
-6. **Explicit constraints are never overridden.** The policy never suggests something that breaks a constraint the user stated (DECISIONS.md open question 10).
+6. **Explicit constraints are never overridden.** The policy never suggests something that breaks a constraint the user stated. D062 lists the ones onboarding offers.
 7. **Interruptions must earn their place.** The user controls meal times and notifications.
 8. **Privacy first.** No background location, geofencing, or continuous tracking. Location is a user-confirmed coarse meal area, checked with foreground location when the app is opened (D010, D017, D035). No calendar access.
 9. **Keep data classes apart.** Nosh's shared catalog, content from outside sources, and personal data are stored separately; content from one source can be removed on its own (D034).
@@ -133,9 +133,9 @@ Each area starts with its implementation status.
 > **Status:** Partly built in restaurant form — the meal schedule and price-ceiling survey exist. Dish preferences and explicit constraints are not started.
 
 - Set the meal schedule: weekday lunch by default, dinner optional, active days, local time window, IANA time zone (an internationally standard time-zone name such as `America/Los_Angeles`). Windows end after they start on the same day; no overnight windows (D016, D020).
-- Set a per-meal price ceiling (D026). How it applies to dish offerings is open (§17).
-- Collect explicit constraints. Which ones, and their wording, are open (§17). Once given, the policy never overrides them.
-- Learn initial dish preferences so the first suggestions are sensible. How onboarding asks about dishes is not decided (open question 20).
+- Set a per-meal price limit in dollars ($15, $20, $25 or any price), applied to the dish's menu price (D026 as amended by D063). Today's survey still uses a 1 to 4 scale.
+- Collect explicit constraints with one skippable question, "Anything you don't eat?": meat and fish (vegetarian), pork, beef, fish, shellfish, dairy, spicy food (D062). Once given, the policy never overrides them. There is no allergy setting, and the screen tells people with an allergy to check with the restaurant.
+- Learn initial dish preferences so the first suggestions are sensible. The user pins about three dishes they love; one is enough, and it can be skipped (D062).
 
 ### 9.3 Dish catalog
 
@@ -165,7 +165,7 @@ An **offering** is one dish that one branch serves. The **published offering ind
 
 - The index is built offline, in this order: sources → adapters → branch match → source-backed menu items → mapping to the dish catalog → review → published offering.
 - Meal-time ranking reads only published offerings.
-- Live place status and opening hours can make an offering ineligible right now. They never prove that a restaurant serves a dish. Which provider supplies them is open (§17).
+- Live place status and opening hours can make an offering ineligible right now. They never prove that a restaurant serves a dish. The pilot uses hours from restaurants' own sites, rechecked monthly, with no live check (D063).
 - Content from outside sources is tagged with its source, retrieval date, and expiry, and each source's content can be purged on its own.
 - Google content other than place IDs is not stored (kept from D022).
 - Whether a source's content may be stored, processed, and displayed is measured by the source experiment (§12), never assumed.
@@ -179,8 +179,8 @@ An **offering** is one dish that one branch serves. The **published offering ind
 - A restaurant the user has been to does **not** exclude its dishes; "Been here" is only a familiarity signal (D036). Today's code does the opposite.
 - Ranking is deterministic, versioned, and makes no LLM call (D006, D041).
 - Save what was proposed, its rank, and the policy version so a suggestion can be explained later.
-- Return a clear "nothing available" state instead of repeating an invalid option. What the user sees then, and whether any rule may be relaxed, is open (question 23).
-- The balance between familiar and exploratory dishes, the quality signal, and the meaning of each response for the policy are open (§17). `RECOMMENDATIONS.md` describes the policy.
+- Return a clear "nothing available" state instead of repeating an invalid option. Nosh first loosens its own repetition and taste rules, never the user's limits, the price or opening hours; then it says "Nothing nearby fits today" and why, and sends no notification (D063).
+- The balance between familiar and exploratory dishes stays open (§17); the pilot starts from D063's setting. D063 also sets the quality checks, the repetition rules and what each response means. `RECOMMENDATIONS.md` describes the policy.
 
 ### 9.6 Scheduled delivery and the meal area
 
@@ -212,7 +212,7 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 - The system may replace an unanswered proposal (for example the location changed or the offering went stale). This is recorded separately from user responses, with a reason.
 - An accepted proposal is never replaced silently. If it goes stale, the user sees a notice.
 - Every write is idempotent: a retry never creates a duplicate.
-- What Another, Not today, and "Been here" teach the dish policy is open (§17). D011's conservative reading of Another was written for restaurants.
+- Another and Not today are not dislikes; only the after-meal answer changes taste. There are at most three picks per meal, and "Been here already" leaves the dish card (D063).
 
 ### 9.8 Actual-meal confirmation and corrections
 
@@ -229,7 +229,7 @@ A **dish experience** is the record that the user ate a particular dish at a par
 - Changing whether a dish was enjoyed never changes whether it was new, or any reward.
 - Changing which dish was eaten re-checks both the old and the new dish.
 - Retracting an experience invalidates its reward.
-- The taste profile is derived from dish experiences.
+- The taste profile is derived from dish experiences and the dishes pinned in onboarding (D062).
 
 ### 9.9 Rewards, avatar, and journal
 
@@ -436,13 +436,13 @@ These are not decided. The full, canonical list is "Open questions" at the end o
 1. **Answered by D046 (2026-11-17):** one home country per dish; contested origins settled by the owner in review (D047). How a menu line naming only a generic dish is mapped is **answered by D054 (2026-12-18)** (Q1).
 2. The monthly budget (Q2, D043).
 3. Which sources, and each source's rights (Q3, D042). The experiment's pass/fail thresholds are **answered by D058 (2026-12-22)**.
-4. Who supplies live place status and hours, and what their terms require of the card (Q4).
+4. **Answered for the pilot by D063 (2026-12-23):** hours from restaurants' own sites, no live check. Who supplies a live check later stays open (Q4).
 5. Which map the card shows and which maps app Go opens (Q5).
-6. Policy balance between familiar and exploratory dishes, left open until the pilot reports (Q6, D044).
-7. What restaurant quality signal, if any, the policy uses (Q7).
-8. How the price ceiling applies to dish offerings (Q8).
-9. What Another, Not today, and "Been here" teach the dish policy (Q9).
-10. Which explicit constraints onboarding collects and their wording (Q10).
+6. Policy balance between familiar and exploratory dishes, left open until the pilot reports (Q6, D044). D063 gives a starting setting.
+7. **Answered by D063 (2026-12-23):** no rating score; the owner's yes or no per restaurant, and testers' answers (Q7).
+8. **Answered by D063 (2026-12-23):** a firm dollar limit on the dish's menu price (Q8).
+9. **Answered by D063 (2026-12-23):** Another and Not today are not dislikes (Q9).
+10. **Answered by D062 (2026-12-23):** seven food limits and no allergy setting (Q10).
 11. Meal-area cell size, confirmation, and retention (Q11). Home/Work spots are **answered by D061 (2026-12-22)**: no exact points on the server.
 12. Notification content and actions; the lasting send time (the pilot's 15-minute nudge is a hypothesis, D044) (Q12).
 13. How the user reports "I ate something else", including dishes not in the catalog (Q13).
@@ -452,11 +452,11 @@ These are not decided. The full, canonical list is "Open questions" at the end o
 17. Who reviews generated facts is **answered by D047 (2026-11-17)**: the owner, for now. Catalog generation's evaluation set, pass mark and version numbering are **answered by D053 (2026-12-18)**. The agent review workflow is **answered by D059 (2026-12-22)**. Still open: the menu-mapping evaluation set and pass mark (Q17).
 18. **Answered by D061 (2026-12-22):** deleting an account also deletes the sign-in identity, before outside testers (Q18).
 19. **Answered by D048 (2026-11-17):** an unsent confirmation is stored and retried in Milestone 5 (no general offline queue); the EAS/TestFlight build and the Fly.io deployment are in Milestone 6; the owner makes real icons before the first TestFlight build (Q19).
-20. What onboarding asks about dishes, and how the answers shape a new user's first suggestions (Q20).
-21. Whether the same dish or branch may be suggested again in a session or in back-to-back meal windows (Q21).
+20. **Answered by D062 (2026-12-23):** pin about three loved dishes (Q20).
+21. **Answered by D063 (2026-12-23):** no dish twice in a meal or a day, and rests for dishes and restaurants (Q21).
 22. **Answered by D046 (2026-11-17):** there is no variant level; a newly named version is its own dish and counts as personally new (Q22).
-23. What the user sees when nothing is eligible, and whether any rule may be relaxed (Q23).
-24. Planned schema details. How variants are stored is **answered by D046** (no variant level). Still open: system-superseded proposals, correction events, and the existing proposal columns (Q24).
+23. **Answered by D063 (2026-12-23):** Nosh loosens its own rules first, then says that nothing fits (Q23).
+24. Planned schema details. How variants are stored is **answered by D046** (no variant level). System-superseded proposals, correction events and the existing proposal columns are **answered by D063 (2026-12-23)** (Q24).
 25. **Answered by D057 (2026-12-22):** an offering leaves the index when the menu behind it expires, and is deleted when its only source is purged (Q25).
 26. What "scheduled eating time" means when the schedule stores a window (Q26).
 27. When the pick is prepared, how long it stays valid, and what shows before one exists (Q27).
