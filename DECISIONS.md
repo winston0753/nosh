@@ -1458,8 +1458,8 @@ All three are required before anyone outside uses the product:
 
 ### Implementation (2026-12-23)
 
-- **Account deletion.** `DELETE /v1/me/account` deletes the product data, then the Supabase identity through the Auth admin API. The order is deliberate: someone whose identity is gone could never sign in to remove what was left. If the identity cannot be deleted, the answer is `502 identity_deletion_failed`, the person can still sign in, and repeating the request finishes the job. An identity that is already gone counts as success.
-- **It fails closed.** Without `SUPABASE_SERVICE_ROLE_KEY`, and always in local-dev mode, the answer is `503 account_deletion_unavailable` and nothing is deleted.
+- **Account deletion.** `DELETE /v1/me/account` first checks, with a read-only lookup of the user, that Supabase accepts the server's key. It then deletes the product data, then the Supabase identity through the Auth admin API. The order is deliberate: someone whose identity is gone could never sign in to remove what was left. If the identity cannot be deleted, the answer is `502 identity_deletion_failed`, the person can still sign in, and repeating the request finishes the job. An identity that is already gone counts as success.
+- **It fails closed.** Without a usable `SUPABASE_SERVICE_ROLE_KEY`, when the lookup is refused or fails, and always in local-dev mode, the answer is `503 account_deletion_unavailable` and nothing is deleted.
 - **Home and Work.** Migration 0009 drops `saved_anchors` with every stored point. Its downgrade recreates the table empty. The three `/v1/me/anchors` routes and the `anchor` field of a session request are gone, so a session request must carry `location`.
 - **Logs.** Database errors no longer include query parameters, which could hold the location sent with a session request.
 - **Privacy policy link.** On the sign-in screen and in both settings screens, from `EXPO_PUBLIC_PRIVACY_POLICY_URL`. Without an `https://` address there is no link.
@@ -1471,7 +1471,7 @@ All three are required before anyone outside uses the product:
 | 1 | Does "Delete my Nosh data" (keeps the sign-in) stay beside "Delete my account"? | It stays |
 | 2 | Is there a grace period in which a deletion can be undone? | No. Deletion is immediate and final, after one confirmation |
 | 3 | What replaces the Home and Work spots before the meal area exists? | Nothing. The points were removed, not coarsened, because the cell size is open (question 11) |
-| 4 | An access token stays valid until it expires (one hour by default in Supabase). In that time another signed-in device could write new data for a deleted account. Should the server remember deleted user IDs to refuse it? | No ID is kept, and the gap is accepted. Closing it means keeping an ID after deletion |
+| 4 | An access token stays valid until it expires (one hour by default in Supabase). In that time another signed-in device could write new data for a deleted account. A request already in progress that commits just after the deletion can also leave rows. Should the server remember deleted user IDs to refuse such writes, or make a user's requests wait for each other with a per-user lock? | Neither is built, so both gaps remain. Remembering means keeping an ID after deletion. A lock alone covers only requests in progress, not later ones with a token that is still valid |
 | 5 | Each suggestion keeps its exact distance from the location used. Several of them together could reveal that location. Should distances be rounded or dropped? | Unchanged, because the app sends only a fixed placeholder location today. Needs an answer before the app sends a real one |
 
 ## Open questions

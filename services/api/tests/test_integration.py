@@ -20,6 +20,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.auth.admin import IdentityAdmin
 from tests.conftest import DB_SYNC_URL
 
 pytestmark = pytest.mark.integration
@@ -864,7 +865,14 @@ class _FakeIdentityAdmin:
     def __init__(self, *identities: uuid.UUID) -> None:
         self.identities = set(identities)
         self.failing = False
+        self.unavailable = False
         self.calls: list[uuid.UUID] = []
+
+    async def check_access(self, user_id: uuid.UUID) -> None:
+        from app.auth.admin import IdentityAdminUnavailableError
+
+        if self.unavailable:
+            raise IdentityAdminUnavailableError
 
     async def delete_identity(self, user_id: uuid.UUID) -> None:
         from app.auth.admin import IdentityDeletionError
@@ -875,7 +883,7 @@ class _FakeIdentityAdmin:
         self.identities.discard(user_id)
 
 
-def _use_identity_admin(client: AsyncClient, fake: _FakeIdentityAdmin) -> None:
+def _use_identity_admin(client: AsyncClient, fake: IdentityAdmin) -> None:
     from app.auth.admin import get_identity_admin
 
     client._transport.app.dependency_overrides[get_identity_admin] = lambda: fake
@@ -967,6 +975,59 @@ async def test_account_deletion_without_credential_deletes_nothing(client, db):
     r = await client.delete("/v1/me/account", headers=auth)
     assert (r.status_code, r.json()["code"]) == (503, "account_deletion_unavailable")
     assert await _rows_owned_by(db, uid) == before
+
+
+@pytest.mark.integration
+async def test_account_deletion_with_unusable_admin_access_deletes_nothing(client, db):
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    before = await _rows_owned_by(db, uid)
+    fake = _FakeIdentityAdmin(uid)
+    fake.unavailable = True
+    _use_identity_admin(client, fake)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert (r.status_code, r.json()["code"]) == (503, "account_deletion_unavailable")
+    assert await _rows_owned_by(db, uid) == before
+    assert fake.calls == []
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("lookup_status", "expected"), [(401, 503), (403, 503), (500, 503), (404, 204), (200, 204)]
+)
+async def test_account_deletion_checks_the_key_before_deleting(client, db, lookup_status, expected):
+    """The real client: the lookup decides whether anything is deleted."""
+    import httpx
+
+    from app.auth.admin import SupabaseIdentityAdmin
+
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    before = await _rows_owned_by(db, uid)
+    methods: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        body = {"error_code": "user_not_found"} if lookup_status == 404 else {}
+        return httpx.Response(lookup_status, json=body)
+
+    admin = SupabaseIdentityAdmin(
+        "https://example.supabase.co", "test-key", transport=httpx.MockTransport(handler)
+    )
+    _use_identity_admin(client, admin)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert r.status_code == expected, r.text
+    if expected == 503:
+        assert r.json()["code"] == "account_deletion_unavailable"
+        assert await _rows_owned_by(db, uid) == before
+        assert methods == ["GET"]
+    else:
+        assert not any((await _rows_owned_by(db, uid)).values())
+        assert methods == ["GET", "DELETE"]
 
 
 @pytest.mark.integration

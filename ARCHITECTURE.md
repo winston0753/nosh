@@ -688,15 +688,15 @@ Implemented today:
 
 `DELETE /v1/me/product-data` removes product data: visits, notification deliveries, suggestion sessions with their proposals and responses, meal schedules, place states, device tokens, and the profile. It does **not** delete the Supabase sign-in identity.
 
-`DELETE /v1/me/account` (D061) deletes the same product data and commits, then deletes the identity through the Supabase Auth admin API (`app/auth/admin.py`). Both steps succeed when there is nothing left to delete, so a repeat is safe.
+`DELETE /v1/me/account` (D061) first looks the user up through the Supabase Auth admin API (`app/auth/admin.py`), read-only, to confirm that the service-role key works. It then deletes the same product data and commits, and last deletes the identity through the same API. A user that Supabase no longer knows passes the check. Both deletions succeed when there is nothing left to delete, so a repeat is safe.
 
 | Answer | Meaning |
 |---|---|
 | `204` | Product data and identity are gone (or already were) |
 | `502 identity_deletion_failed` | Product data is gone; the identity may remain. The user can still sign in, and repeating the request finishes the job |
-| `503 account_deletion_unavailable` | No `SUPABASE_SERVICE_ROLE_KEY`, or local-dev mode. Nothing was deleted |
+| `503 account_deletion_unavailable` | Nothing was deleted by this request. Either there is no usable `SUPABASE_SERVICE_ROLE_KEY` (empty, or not plain printable ASCII), or the server is in local-dev mode, or the lookup failed: Supabase refused the key (401 or 403), gave another error, or could not be reached |
 
-Product data goes first because a user without an identity could never sign in to remove the rest. The service-role key stays on the server and is never logged. An access token issued before deletion stays valid until it expires, so another signed-in device could still write in that time (D061, awaiting the owner).
+Product data goes first because a user without an identity could never sign in to remove the rest. The service-role key stays on the server and is never logged. An access token issued before deletion stays valid until it expires, so another signed-in device could still write in that time. A request already in progress that commits just after the deletion can also leave rows (D061, both awaiting the owner).
 
 ### Planned (not implemented)
 

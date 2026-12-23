@@ -25,7 +25,19 @@ class IdentityDeletionError(Exception):
     """The identity may still exist: the request failed or its result is unknown."""
 
 
+class IdentityAdminUnavailableError(Exception):
+    """The admin API cannot be used now, so a deletion must not start."""
+
+
 class IdentityAdmin(Protocol):
+    async def check_access(self, user_id: uuid.UUID) -> None:
+        """Confirm, without changing anything, that identities can be deleted.
+
+        Succeeds if this identity is already gone.  Raises
+        IdentityAdminUnavailableError when access is not confirmed.
+        """
+        ...
+
     async def delete_identity(self, user_id: uuid.UUID) -> None:
         """Delete the sign-in identity.  Succeeds if it is already gone.
 
@@ -41,12 +53,30 @@ class SupabaseIdentityAdmin:
         service_role_key: str,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        # Sending any other key fails with an error that quotes it.
+        if not _is_sendable(service_role_key):
+            raise account_deletion_unavailable()
         self._users_url = f"{supabase_url}/auth/v1/admin/users"
         self._headers = {
             "apikey": service_role_key,
             "Authorization": f"Bearer {service_role_key}",
         }
         self._transport = transport
+
+    async def check_access(self, user_id: uuid.UUID) -> None:
+        try:
+            async with httpx.AsyncClient(
+                transport=self._transport, timeout=_TIMEOUT_SECONDS
+            ) as http:
+                response = await http.get(f"{self._users_url}/{user_id}", headers=self._headers)
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            logger.warning("Identity admin check failed: %s", type(exc).__name__)
+            raise IdentityAdminUnavailableError from exc
+
+        if response.is_success or _is_user_not_found(response):
+            return
+        logger.warning("Identity admin check failed: HTTP %d", response.status_code)
+        raise IdentityAdminUnavailableError
 
     async def delete_identity(self, user_id: uuid.UUID) -> None:
         try:
@@ -68,6 +98,19 @@ class SupabaseIdentityAdmin:
             return
         logger.warning("Identity deletion failed: HTTP %d", response.status_code)
         raise IdentityDeletionError
+
+
+def account_deletion_unavailable() -> NoshError:
+    return NoshError(
+        code="account_deletion_unavailable",
+        message="Account deletion is not available on this server. Nothing was deleted.",
+        status_code=503,
+    )
+
+
+def _is_sendable(key: str) -> bool:
+    """Whether the key can go in an HTTP header: printable ASCII without spaces."""
+    return key.isascii() and key.isprintable() and " " not in key
 
 
 def _is_user_not_found(response: httpx.Response) -> bool:
@@ -94,11 +137,7 @@ def get_identity_admin() -> IdentityAdmin:
     settings = get_settings()
     key = settings.supabase_service_role_key.get_secret_value().strip()
     if settings.auth_local_dev or not key or not settings.normalised_supabase_url:
-        raise NoshError(
-            code="account_deletion_unavailable",
-            message="Account deletion is not available on this server. Nothing was deleted.",
-            status_code=503,
-        )
+        raise account_deletion_unavailable()
     return SupabaseIdentityAdmin(settings.normalised_supabase_url, key)
 
 

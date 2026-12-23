@@ -47,8 +47,8 @@ async def delete_my_product_data(
         },
         503: {
             "description": (
-                "`account_deletion_unavailable`: the server cannot delete identities. "
-                "Nothing was deleted."
+                "`account_deletion_unavailable`: the server cannot delete identities now "
+                "(no usable key, or Supabase Auth did not confirm it). Nothing was deleted."
             )
         },
     },

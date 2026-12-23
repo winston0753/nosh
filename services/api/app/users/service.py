@@ -5,7 +5,12 @@ import uuid
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.admin import IdentityAdmin, IdentityDeletionError
+from app.auth.admin import (
+    IdentityAdmin,
+    IdentityAdminUnavailableError,
+    IdentityDeletionError,
+    account_deletion_unavailable,
+)
 from app.core.errors import NoshError
 from app.users.models import Profile
 
@@ -31,7 +36,14 @@ async def delete_account(
     left.  If the identity then cannot be deleted, the user can still sign in
     and repeat the request.  Both steps succeed when there is nothing left to
     delete, so repeats and concurrent duplicates are safe.
+
+    A read-only check of the admin access comes before both, so a wrong key or
+    an unreachable Supabase Auth deletes nothing.
     """
+    try:
+        await identity_admin.check_access(user_id)
+    except IdentityAdminUnavailableError as exc:
+        raise account_deletion_unavailable() from exc
     await delete_product_data(db, user_id)
     try:
         await identity_admin.delete_identity(user_id)

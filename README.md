@@ -198,7 +198,7 @@ With the Supabase values left empty, sign in with any UUID; the API must have `A
 
 Two settings are needed before outside testers (D061):
 
-- **`SUPABASE_SERVICE_ROLE_KEY`** (API, `services/api/.env` or the deployment's secrets): lets the server delete a user's sign-in when they choose "Delete my account". It can act on every account, so it must never go in the app. Without it, and always with `AUTH_LOCAL_DEV=true`, that request answers `503 account_deletion_unavailable` and deletes nothing.
+- **`SUPABASE_SERVICE_ROLE_KEY`** (API, `services/api/.env` or the deployment's secrets): lets the server delete a user's sign-in when they choose "Delete my account". It can act on every account, so it must never go in the app. Without it, and always with `AUTH_LOCAL_DEV=true`, that request answers `503 account_deletion_unavailable` and deletes nothing. The same answer comes when Supabase refuses the key or cannot be reached: the server looks the user up with the key before it deletes anything.
 - **`EXPO_PUBLIC_PRIVACY_POLICY_URL`** (app, at build time): the `https://` address of the privacy policy, linked from the sign-in and settings screens. Without it, the app shows no link.
 
 ### Personal build (owner only)
