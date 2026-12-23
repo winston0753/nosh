@@ -49,7 +49,8 @@ function PersonalStack() {
     const url = lastResponse.notification.request.content.data?.url;
     if (url === REMINDER_URL && handled.current !== id + lastResponse.notification.date) {
       handled.current = id + lastResponse.notification.date;
-      router.navigate({ pathname: '/personal', params: { reminder: handled.current } });
+      // Not `navigate`, which would open a second home on top of another screen.
+      router.dismissTo({ pathname: '/personal', params: { reminder: handled.current } });
     }
   }, [ready, lastResponse]);
 

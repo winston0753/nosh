@@ -91,13 +91,16 @@ export function useSwipes({ screen, motion, index, canPass, onTab, onNext }: Swi
   const dragStart = useSharedValue(0);
   const dragOffset = useSharedValue(0);
   return (upToo: boolean) => {
-    const pan = Gesture.Pan().maxPointers(1);
-    // The You tab scrolls up and down itself.
-    return (upToo ? pan.minDistance(8) : pan.activeOffsetX([-14, 14]).failOffsetY([-10, 10]))
+    // Callbacks belong on the UI thread.  Babel sees to that by itself only in an unbroken
+    // `Gesture.Pan()` chain, so each one also says 'worklet' (see workletBuild.test.ts).
+    const pan = Gesture.Pan()
+      .maxPointers(1)
       .onStart(() => {
+        'worklet';
         axis.set('undecided');
       })
       .onUpdate((e) => {
+        'worklet';
         // Pick the direction from the first real movement: some platforms start a drag at 0, 0.
         if (axis.get() === 'undecided' && Math.hypot(e.translationX, e.translationY) >= 4) {
           if (Math.abs(e.translationX) >= Math.abs(e.translationY)) {
@@ -122,6 +125,7 @@ export function useSwipes({ screen, motion, index, canPass, onTab, onNext }: Swi
         }
       })
       .onEnd((e, success) => {
+        'worklet';
         if (axis.get() === 'sideways') {
           const at = settleTab(tab.get(), dragStart.get(), success ? -e.velocityX / screen.w : 0);
           tab.set(withTiming(at, RELEASE));
@@ -132,5 +136,7 @@ export function useSwipes({ screen, motion, index, canPass, onTab, onNext }: Swi
         }
         axis.set('none');
       });
+    // The You tab scrolls up and down itself.
+    return upToo ? pan.minDistance(8) : pan.activeOffsetX([-14, 14]).failOffsetY([-10, 10]);
   };
 }

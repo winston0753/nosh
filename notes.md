@@ -8,6 +8,7 @@ Branch `tastemap/today`, from `tastemap/m0-map-risk-test`. Personal mode only; n
 - **Pictures:** 110 cut-outs, 10.6 MB of WebP, made on a computer by `scripts/cut_dishes.py`.
 - **Checked:** Jest mounts the home screen in every state, with stand-ins for the native libraries. The iPhone bundle exports in both modes and `expo prebuild` runs. Today and Map were rendered in Chrome with the real data at iPhone SE, standard and Pro Max sizes; that showed names overlapping on the map (now `map/labels.ts`) and the sticker touching Not today, both fixed.
 - **Not checked:** anything on iOS, including WebP pictures, gestures and the Dynamic Island.
+- **Fixed after an independent review:** the home screen's swipe callbacks were not compiled for the UI thread (`workletBuild.test.ts` now compiles every file that moves things and checks), and a reminder tapped over another personal screen opened a second home; it now goes back to the open one.
 - **Real data:** 178 lunch dishes; the largest region has 27% of them.
 - The old ticket is in `src/personal/legacy/`, still tested, not used. The developer's "Map test" row still works.
 
