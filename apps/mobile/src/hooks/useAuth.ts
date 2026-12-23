@@ -4,4 +4,3 @@
  */
 
 export { useAuth } from '../auth/AuthProvider';
-export type { AuthContextValue, AuthStatus } from '../auth/AuthProvider';

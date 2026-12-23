@@ -1,6 +1,5 @@
 /**
- * Visit confirmation screen — shown after a Go action.
- * Deep-linked from notifications or the app after the meal window.
+ * Visit confirmation screen — opened by the suggestion screen right after Go.
  *
  * Requires: sessionId (from path) + proposalId + placeId + placeName (from
  * query params) set when the user taps Go. This avoids fetching the session to

@@ -1,5 +1,7 @@
 # Open questions (answer before design)
 
+*Historical pre-design questions. Current open questions are listed in `DECISIONS.md`.*
+
 Each question names what it blocks and the cheapest way to answer it.
 
 | # | Question | Blocks | How to answer |
@@ -12,6 +14,6 @@ Each question names what it blocks and the cheapest way to answer it.
 | 6 | **Who is user #2?** Just you, friends, or a market? | App Store, privacy, onboarding effort | Ask 5 friends whether they'd keep a daily nudge. Listen for "I'd mute it." |
 | 7 | **Eating with others:** dinner with a partner or coworkers — whose history counts? | Data model | Defer to v2, but don't make the schema single-user-only. |
 | 8 | **Notification design:** one decision per notification? What do Another / Not today / Snooze do exactly? | iOS work, policy signals | Paper prototype; then TestFlight A/B (cuisine-first vs place-first). |
-| 9 | **Mobile stack:** native SwiftUI or Expo (React Native, TypeScript)? | Phase 3 | SwiftUI: full platform access (content extensions, App Clips, Live Activities), new language. Expo: TypeScript (on your roadmap), notification actions supported, less platform depth. Lean Expo unless you want iOS as a skill. |
+| 9 | **Mobile stack:** native SwiftUI or Expo (React Native, TypeScript)? | Phase 3 | SwiftUI: full platform access (content extensions, App Clips, Live Activities), new language. Expo: TypeScript, notification actions supported, less platform depth. Lean Expo. |
 | 10 | **Dietary and price constraints?** | Filtering | Decide what v1 ignores. |
 | 11 | **Snooze vs. skip semantics:** are they signals about cuisine? (They shouldn't be.) | Policy | Treat as timing signals only; the simulator already does. |

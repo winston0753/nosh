@@ -6,6 +6,7 @@
  */
 
 import type { MealSession, NoshEvent } from './events';
+import { candidateKey } from './rank';
 
 /** Picks offered per lunch before the end card. */
 export const DECK_SIZE = 3;
@@ -92,7 +93,7 @@ export function announcedFirst<T extends { dishId: number; restaurant: { name: s
   announced: string | null | undefined,
 ): T[] {
   if (!announced) return [...candidates];
-  const i = candidates.findIndex((c) => `${c.dishId}@${c.restaurant.name}` === announced);
+  const i = candidates.findIndex((c) => candidateKey(c.dishId, c.restaurant.name) === announced);
   if (i <= 0) return [...candidates];
   return [candidates[i], ...candidates.slice(0, i), ...candidates.slice(i + 1)];
 }

@@ -133,7 +133,6 @@ _JUDGEMENT: Final[Mapping[str, Callable[[Any, Any], bool]]] = {
     "us_familiarity": _within_one_step,
     "meal_fit": _meal_fits,
 }
-JUDGEMENT_FIELDS: Final = tuple(_JUDGEMENT)
 
 
 # ---------------------------------------------------------------------------

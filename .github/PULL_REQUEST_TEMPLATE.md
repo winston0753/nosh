@@ -15,4 +15,3 @@ Describe the user or engineering outcome of this change.
 - [ ] `RECOMMENDATIONS.md` remains accurate or was updated.
 - [ ] A material choice was added to `DECISIONS.md`, or no new decision was made.
 - [ ] Phase-one non-goals remain out of scope.
-

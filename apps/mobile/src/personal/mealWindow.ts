@@ -1,6 +1,6 @@
 /**
- * The lunch meal window on the phone's own clock (Winston's phone is on
- * America/Los_Angeles).  One window per calendar day, keyed "YYYY-MM-DD#lunch".
+ * The lunch meal window on the phone's own clock.  One window per calendar
+ * day, keyed "YYYY-MM-DD#lunch".
  *
  * Times offered match the prototype: 11:00 AM to 2:30 PM in 15-minute steps.
  * Before 3:00 PM the window is today's lunch; after that it is tomorrow's.

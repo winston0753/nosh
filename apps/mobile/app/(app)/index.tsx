@@ -35,9 +35,9 @@ import { userKey } from '../../src/auth/queryKeys';
 import { useAuth } from '../../src/hooks/useAuth';
 import { openMealWindow } from '../../src/utils/mealWindowKey';
 
-// Until the current-location step adds expo-location (Milestone 3 step 5),
-// every session is anchored in San Francisco's Mission District, where the
-// fixture places are.  Never log this or a real device coordinate.
+// The app does not read the device location yet, so every session is anchored
+// in San Francisco's Mission District, where the fixture places are.  Never log
+// this or a real device coordinate.
 const PLACEHOLDER_LOCATION = { latitude: 37.759, longitude: -122.419 };
 
 const MEAL_NAMES = { lunch: 'Lunch', dinner: 'Dinner' } as const;
@@ -74,7 +74,7 @@ export default function SuggestionScreen() {
       const clientEventId = `${proposal.id}:${action}`;
       return client!.respondToProposal(proposal.id, action, clientEventId);
     },
-    onSuccess: (result, action) => {
+    onSuccess: (_result, action) => {
       const proposal = session?.current_proposal;
       if (action === 'go' && proposal && session) {
         openMaps(proposal);
