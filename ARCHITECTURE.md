@@ -171,12 +171,19 @@ nosh/
 │           └── evaluate_catalog/ # scores a generated batch
 ├── catalog/                 # catalog rules, run report, 500-dish sample, answer-key corrections
 ├── prototypes/              # static web prototypes: lunch pick, catalog explorer
+├── docs/                    # historical research and early design notes (not canonical)
 ├── .claude/skills/          # restaurant, menu and hours gathering skills
+├── .github/                 # CI workflow and pull request template
 ├── .easignore               # what EAS cloud builds leave out (D051)
 ├── db/
 │   └── init.sql             # local database initialisation
 ├── spike/                   # cuisine-policy simulator
 ├── tests/                   # root spike tests
+├── docker-compose.yml       # local development and test databases
+├── pyproject.toml           # root uv project: the simulator and its tests
+├── README.md
+├── AGENTS.md                # brief for coding agents
+├── CLAUDE.md                # imports AGENTS.md; adds Claude Code instructions
 ├── PRODUCT.md
 ├── ARCHITECTURE.md
 ├── RECOMMENDATIONS.md

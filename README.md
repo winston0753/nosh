@@ -350,6 +350,6 @@ docs/                 Historical research and early design notes (not canonical)
 | [DECISIONS.md](DECISIONS.md) | Product and technical decisions with their reasons, and the open questions |
 | [IMPLEMENTATION_HANDOFF.md](IMPLEMENTATION_HANDOFF.md) | Milestones and what comes next |
 | [notes.md](notes.md) | Dated project log |
-| [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | Brief for coding agents |
+| [AGENTS.md](AGENTS.md) | Brief for coding agents; [CLAUDE.md](CLAUDE.md) imports it and adds instructions for Claude Code |
 | [catalog/README.md](catalog/README.md) | The dish catalog: files, versions and known gaps |
 | [docs/](docs/) | Historical research and early design notes; not canonical |
