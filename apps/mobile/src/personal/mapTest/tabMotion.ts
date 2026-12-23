@@ -3,7 +3,7 @@
  *
  * `tab` is the same 0 to 2 value that drives the camera, so the pill is always
  * where the finger put it.  `Feel` adds what that position cannot show: how fast
- * it is going, and a small knock on arrival.  All functions are worklets.
+ * it is going, and a small knock on arrival.  All functions but `tabWidth` are worklets.
  */
 
 /** The left and right edges of one tab, or of the pill, measured from the bar's left. */
@@ -40,6 +40,16 @@ const DAMPING = 0.5;
 const KNOCK_SPEED = 51;
 /** Faster than this near a whole tab means passing through it, not arriving. */
 const ARRIVING_SPEED = 2.5;
+
+/** The width of every tab, unless a word at the phone's text size needs more. */
+const TAB_WIDTH = 84;
+/** The least space on each side of a word. */
+export const TAB_PADDING = 10;
+
+/** One width for all tabs, from the measured widths of their words. */
+export function tabWidth(words: readonly number[]): number {
+  return Math.max(TAB_WIDTH, Math.ceil(Math.max(...words)) + 2 * TAB_PADDING);
+}
 
 function clamp(value: number, min: number, max: number): number {
   'worklet';

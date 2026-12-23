@@ -1,10 +1,10 @@
-import { AT_REST, pillAt, squishAt, stepFeel, type Feel } from '../mapTest/tabMotion';
+import { AT_REST, pillAt, squishAt, stepFeel, tabWidth, type Feel } from '../mapTest/tabMotion';
 
-/** About the size of the real words. */
+/** Three equal tabs in a 258 pt bar. */
 const TABS = [
-  { left: 4, right: 146 },
-  { left: 146, right: 223 },
-  { left: 223, right: 285 },
+  { left: 3, right: 87 },
+  { left: 87, right: 171 },
+  { left: 171, right: 255 },
 ];
 const width = (s: { left: number; right: number }) => s.right - s.left;
 
@@ -20,6 +20,17 @@ function release(from: number, to: number, ms: number, rest: number): number[] {
     return to + (from - to) * Math.pow(1 - u, 3);
   });
 }
+
+describe('tabWidth', () => {
+  it('is 84 before measuring and for words at the normal text size', () => {
+    expect(tabWidth([0, 0, 0])).toBe(84);
+    expect(tabWidth([32, 46.3, 29])).toBe(84);
+  });
+
+  it('grows for every tab when the widest word needs it', () => {
+    expect(tabWidth([48, 70.2, 44])).toBe(91);
+  });
+});
 
 describe('pillAt', () => {
   it.each([true, false])('sits exactly on each word at rest (plain %s)', (plain) => {
@@ -49,9 +60,9 @@ describe('pillAt', () => {
     expect(pillAt(TABS, 0.5, { ...AT_REST, pace: -1 }, false).right).toBeGreaterThan(middle.right);
   });
 
-  it('only slides and changes width with Reduce Motion', () => {
+  it('only slides, one tab wide, with Reduce Motion', () => {
     const pill = pillAt(TABS, 0.5, { ...AT_REST, pace: 1, knock: 1 }, true);
-    expect(pill).toEqual({ left: 75, right: 184.5 });
+    expect(pill).toEqual({ left: 45, right: 129 });
   });
 
   it('stays inside the bar and is pressed against its end when pulled past it', () => {
@@ -59,15 +70,15 @@ describe('pillAt', () => {
       for (const knock of [-1, 0, 1]) {
         for (let t = -0.08; t <= 2.08; t += 0.02) {
           const pill = pillAt(TABS, t, { ...AT_REST, pace, knock }, false);
-          expect(pill.left).toBeGreaterThanOrEqual(4);
-          expect(pill.right).toBeLessThanOrEqual(285);
+          expect(pill.left).toBeGreaterThanOrEqual(3);
+          expect(pill.right).toBeLessThanOrEqual(255);
           // Never narrower than its round ends.
           expect(width(pill)).toBeGreaterThan(44);
         }
       }
     }
-    expect(width(pillAt(TABS, -0.08, AT_REST, false))).toBeCloseTo(142 - 8);
-    expect(width(pillAt(TABS, 2.08, AT_REST, false))).toBeCloseTo(62 - 8);
+    expect(width(pillAt(TABS, -0.08, AT_REST, false))).toBeCloseTo(84 - 8);
+    expect(width(pillAt(TABS, 2.08, AT_REST, false))).toBeCloseTo(84 - 8);
   });
 });
 
