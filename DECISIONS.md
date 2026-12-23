@@ -5,7 +5,7 @@
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D055 and D057 (only proposed) add to it. **The server product implements only the dish catalog** (D040, D046 and D053, Milestone 1) **and the first two pieces of Milestone 2**, provider menu items and dish offerings (part of D034, and D054), and no route or ranking uses them yet: the code still does what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D055 and D057–D061 add to it. **The server product implements only the dish catalog** (D040, D046 and D053, Milestone 1) **and the first two pieces of Milestone 2**, provider menu items and dish offerings (part of D034, and D054), and no route or ranking uses them yet: the code still does what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -376,7 +376,7 @@ New dependencies are installed once against the final SDK. Expo Router, React Na
 
 ## D020 — Current location first; a meal schedule replaces dining contexts
 
-- **Status:** Implemented (2026-10-25, migration 0005) — server, schedule survey, and Home/Work API; the app does not request the device location and anchors at a placeholder point. Amended by D035 (2026-11-10, not implemented): the meal schedule and the one-session-per-meal-window key stay; the location basis becomes a user-confirmed coarse meal area per meal
+- **Status:** Implemented (2026-10-25, migration 0005) — server, schedule survey, and Home/Work API; the app does not request the device location and anchors at a placeholder point. Amended by D035 (2026-11-10, not implemented): the meal schedule and the one-session-per-meal-window key stay; the location basis becomes a user-confirmed coarse meal area per meal. Amended by D061 (2026-12-22, not implemented): the server stops storing exact Home and Work points before outside testers
 - **Date:** 2026-10-20
 
 ### Decision
@@ -624,7 +624,7 @@ A dish the user tried and did not enjoy still counts as tried; a falling enjoyme
 
 ## D034 — Supply model: a published dish-offering index built offline
 
-- **Status:** Accepted. Partly implemented (2026-12-22, migration 0007): provider menu items with source, retrieval time and expiry, a loader for a MealMe pull, and a purge by source; (migration 0008) mapping to the catalog, the owner's review and publishing, with the choices still proposed in D057. No real offering has been reviewed or published, and ranking does not read any of it
+- **Status:** Accepted. Partly implemented (2026-12-22, migration 0007): provider menu items with source, retrieval time and expiry, a loader for a MealMe pull, and a purge by source; (migration 0008) mapping to the catalog, the owner's review and publishing, with the choices recorded in D057. No real offering has been reviewed or published, and ranking does not read any of it
 - **Date:** 2026-11-10
 - **Supersedes:** D021, D022, and D027 as the supply model
 
@@ -802,7 +802,7 @@ LLM output enters the product only through stored, marked facts (generated, revi
 
 ## D042 — Pilot area and source-comparison experiment
 
-- **Status:** Accepted (not started). No source is selected. A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants: about 18 of 40 were found (45%). The results are in the git-ignored `data/pilot/` folder; MealMe's storage rights are not resolved. **Planning assumption (owner, 2026-12-21):** plan as if MealMe permits our intended use of its data. MealMe has not confirmed this, and no licence has been granted.
+- **Status:** Accepted (not started). No source is selected. A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants: about 18 of 40 were found (45%). The results are in the git-ignored `data/pilot/` folder; MealMe's storage rights are not resolved. **Planning assumption (owner, 2026-12-21):** plan as if MealMe permits our intended use of its data. MealMe has not confirmed this, and no licence has been granted. **Amended by D058 (2026-12-22):** the pass marks are set, the sample is 40 newly drawn restaurants with 20 in downtown San Mateo, and earlier results, this trial included, are set aside. The owner also lets pilot testers see MealMe-based dishes before a written yes (D057)
 - **Date:** 2026-11-10
 
 ### Decision
@@ -949,7 +949,7 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 ## D047 — Catalog review: the owner reviews now; an agent review workflow later
 
-- **Status:** Partially implemented — every fact carries a mark, and a new release never overwrites a reviewed one (2026-12-21). No fact has been reviewed and there is no review tool. The later workflow is planned, not designed
+- **Status:** Partially implemented — every fact carries a mark, and a new release never overwrites a reviewed one (2026-12-21). No fact has been reviewed and there is no review tool. Amended by D059 (2026-12-22), which designs the later workflow; it is not built
 - **Date:** 2026-11-17
 - **Relates to:** D040, D041, D046
 
@@ -965,7 +965,7 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 ### Consequences
 
-- The "who reviews generated facts" part of open question 17 is answered. Still open: the evaluation sets and pass marks for catalog generation and menu mapping, catalog version numbering, and the design of the agent review workflow. **Answered by D053 (2026-12-18)** for catalog generation's evaluation set and pass mark, and for version numbering; the menu-mapping evaluation set and the agent workflow are still open.
+- The "who reviews generated facts" part of open question 17 is answered. Still open: the evaluation sets and pass marks for catalog generation and menu mapping, catalog version numbering, and the design of the agent review workflow. **Answered by D053 (2026-12-18)** for catalog generation's evaluation set and pass mark, and for version numbering; the menu-mapping evaluation set and the agent workflow are still open. **The agent workflow is designed by D059 (2026-12-22).**
 - The agent workflow runs offline only. It never runs at meal time (D041).
 
 ## D048 — Earlier tester-readiness work goes into Milestones 5 and 6
@@ -1023,7 +1023,7 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 
 ## D050 — After Go, ask "Dine in, or takeout/delivery?"
 
-- **Status:** Accepted; implemented only in personal mode (D051)
+- **Status:** Accepted; implemented only in personal mode (D051). D060 (2026-12-22, not implemented) says which delivery app comes first
 - **Date:** 2026-12-10
 - **Relates to:** D007, D037, Project ADR 0005 (kept outside this repository); open questions 5 and 31
 
@@ -1043,7 +1043,7 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 
 - PRODUCT.md §9.7 and §10 gain the question and two events (the choice, and the delivery-app handoff). §15 is clarified: a link handoff to a delivery app is allowed; ordering inside Nosh and delivery-app integrations remain non-goals.
 - A delivery link per restaurant becomes part of what the offering index needs (Project ADR 0005 describes how links are found).
-- New open question 31: whether delivery changes which offerings are eligible, which delivery app is used when several have the restaurant, and what the card shows when no delivery link is known.
+- New open question 31: whether delivery changes which offerings are eligible, which delivery app is used when several have the restaurant, and what the card shows when no delivery link is known. **The last two are answered by D060 (2026-12-22).**
 
 ## D051 — An owner-only personal build that runs entirely on the phone
 
@@ -1150,11 +1150,11 @@ These are readings made while building it. The first two were confirmed by the o
 ### Consequences
 
 - This answers the catalog-generation part of open question 17: its evaluation set, its pass mark, and catalog version numbering.
-- Still open in question 17: the evaluation set and pass mark for menu mapping, and the design of the agent review workflow (D047).
+- Still open in question 17: the evaluation set and pass mark for menu mapping, and the design of the agent review workflow (D047). **The workflow is answered by D059 (2026-12-22).**
 
 ## D054 — Mapping a menu line that names only a generic dish
 
-- **Status:** Implemented (2026-12-22, migration 0008) as an offline job. How its words are read is proposed in D057. Step 2 never applies yet, because no loaded restaurant has a cuisine
+- **Status:** Implemented (2026-12-22, migration 0008) as an offline job. How its words are read is recorded in D057. Step 2 never applies yet, because no loaded restaurant has a cuisine; D057 (row 8) says where cuisines will come from
 - **Date:** 2026-12-18
 - **Relates to:** D034, D040, D046; open question 1
 
@@ -1211,40 +1211,250 @@ This answers open question 21 for the owner's phone only. The product's rule sta
 
 ## D057 — Offerings: cautious defaults for what is not decided
 
-- **Status:** Proposed, awaiting confirmation. The code follows the "Built" column until the owner decides
-- **Date:** 2026-12-22
-- **Relates to:** D034, D040, D042, D054; open questions 3, 17 and 25
+- **Status:** Accepted 2026-12-22 by the owner, except row 10, which stays open. Rows 1 to 7, 9, 11 and 13 are implemented as they were proposed. Row 12 was changed by the owner and the change is implemented. Accepted (not implemented): the cuisine source in row 8, and approving whole-name matches without a review, later, in row 4
+- **Date:** 2026-12-22 (proposed and answered the same day)
+- **Relates to:** D034, D040, D042, D054, D058; open questions 3, 17 and 25
 
 ### Context
 
-Building offerings (Milestone 2) needed answers that no decision gives. Each was built in the most cautious way: when in doubt, nothing is suggested. None of these is an owner decision. A review of the code added rows 11 to 13 on the same day. They describe what the code already did, and they are not all the most cautious answer.
+Building offerings (Milestone 2) needed answers that no decision gave. Each was built in the most cautious way: when in doubt, nothing is suggested. A review of the code added rows 11 to 13 on the same day. They describe what the code already did, and they were not all the most cautious answer. All thirteen were proposed to the owner, who then answered them.
 
-### Proposed
+### Decision
 
-| # | Question | Built | Alternative |
-|---|---|---|---|
-| 1 | Which sources may be published? MealMe has granted no licence (D042) | None, until the setting `OFFERING_PUBLISHABLE_SOURCES` names one. Taking a source out of it withdraws its offerings at once | Allow MealMe now, on the planning assumption in D042 |
-| 2 | What happens when the menu behind a published offering expires? (question 25) | It leaves the published index at that moment. The review stays. `OFFERING_EXPIRY_GRACE_DAYS` is 0 | Keep it for some days by raising the setting, or until a newer menu says otherwise |
-| 3 | What happens when a source is purged, and which data class is an offering in? (question 25) | An offering is treated as derived from provider content. Those with no other source are deleted, with their reviews and the owner's answers for that restaurant | Keep Nosh's own reviews and answers, unpublished, and use them if the restaurant is loaded again |
-| 4 | Must every mapping be reviewed? | Yes, every offering, however it was mapped, and publishing is a separate step after approval | Approve whole-name matches automatically once an evaluation set passes a mark |
-| 5 | How long does a review last? | A newer menu withdraws an offering until the menus are mapped again. An approval then holds only if at least one menu line the reviewer saw is unchanged (name and description). A rejection holds until a purge | Keep an approval for as long as the dish is still mapped |
-| 6 | When does a description "clearly describe" a dish (D054, step 1)? | Only when the text has the dish's name, or its distinguishing words followed by "style". Ingredients alone never decide | Also match on the dish's defining ingredients |
-| 7 | When does a cuisine "point to exactly one dish" (D054, step 2)? | When one dish of that kind has the cuisine's tag, or, among several, one is named after it ("Thai fried rice"). The dish's own name must end in the kind | Only dishes named after the cuisine |
-| 8 | Where does a restaurant's cuisine come from? | From `place_cuisines`, which nothing fills for loaded restaurants. So step 2 does not apply yet and those lines go to the owner | Fill it from the gathered restaurant lists, or from what most of the menu is |
-| 9 | What counts as a choice of protein? | A fixed list of words at either end of a name (`app/offerings/mapping.py`). It does not apply when the dish is named after another protein (row 13 has an exception), whether that protein is beside the name, in brackets, or in a line that the owner's answer for its kind of dish would cover | Always ask the owner |
-| 10 | What are the menu-mapping evaluation set and pass mark? (question 17) | Not chosen. The scorer reports and gives no verdict unless a mark is passed to it | For the owner to set |
-| 11 | Which other words are ignored at either end of a name? | A fixed list of "decoration" words, such as "special", "house", "side", "half" and "kid" (`_DECORATION` in `app/offerings/mapping.py`). So "Kid's Pad Thai" and "Side Pad Thai" count as Pad thai | Ignore fewer words, for example not "side", "half" and "kid", which are smaller or different servings, or "house" and "special", which can mean the restaurant's own dish |
-| 12 | What happens to a review when its dish is merged into another? | The offering moves to the dish it became at the next mapping, and keeps its approval and published state, without a new review. If the restaurant already has an offering of that dish, that one's review wins, even a pending one, and the moved one is deleted | Return every moved offering to pending |
-| 13 | Is another protein ever accepted for a dish named after one? | Yes, if the catalog lists that protein for the dish. "Pork Mapo Tofu" is Mapo tofu, because the catalog says mapo tofu has pork | Never accept one the dish is not named after |
+The "Proposed" and "Alternative" columns are kept as they were put to the owner. "Accepted" in the last column means that the proposed answer stands, as built.
+
+| # | Question | Proposed | Alternative | Owner's answer (2026-12-22) |
+|---|---|---|---|---|
+| 1 | Which sources may be published? MealMe has granted no licence (D042) | None, until the setting `OFFERING_PUBLISHABLE_SOURCES` names one. Taking a source out of it withdraws its offerings at once | Allow MealMe now, on the planning assumption in D042 | Accepted. The default stays empty. See "Testers and MealMe" below |
+| 2 | What happens when the menu behind a published offering expires? (question 25) | It leaves the published index at that moment. The review stays. `OFFERING_EXPIRY_GRACE_DAYS` is 0 | Keep it for some days by raising the setting, or until a newer menu says otherwise | Accepted |
+| 3 | What happens when a source is purged, and which data class is an offering in? (question 25) | An offering is treated as derived from provider content. Those with no other source are deleted, with their reviews and the owner's answers for that restaurant | Keep Nosh's own reviews and answers, unpublished, and use them if the restaurant is loaded again | Accepted |
+| 4 | Must every mapping be reviewed? | Yes, every offering, however it was mapped, and publishing is a separate step after approval | Approve whole-name matches automatically once an evaluation set passes a mark | Accepted, until a menu-mapping pass mark exists (row 10). After that, whole-name matches may be approved automatically. Nothing is built for that |
+| 5 | How long does a review last? | A newer menu withdraws an offering until the menus are mapped again. An approval then holds only if at least one menu line the reviewer saw is unchanged (name and description). A rejection holds until a purge | Keep an approval for as long as the dish is still mapped | Accepted. Because row 12 changed, a merge that moves an offering also sends it back for review, a rejected one included |
+| 6 | When does a description "clearly describe" a dish (D054, step 1)? | Only when the text has the dish's name, or its distinguishing words followed by "style". Ingredients alone never decide | Also match on the dish's defining ingredients | Accepted |
+| 7 | When does a cuisine "point to exactly one dish" (D054, step 2)? | When one dish of that kind has the cuisine's tag, or, among several, one is named after it ("Thai fried rice"). The dish's own name must end in the kind | Only dishes named after the cuisine | Accepted |
+| 8 | Where does a restaurant's cuisine come from? | From `place_cuisines`, which nothing fills for loaded restaurants. So step 2 does not apply yet and those lines go to the owner | Fill it from the gathered restaurant lists, or from what most of the menu is | **Decided: from the gathered restaurant lists.** Not implemented; see below |
+| 9 | What counts as a choice of protein? | A fixed list of words at either end of a name (`app/offerings/mapping.py`). It does not apply when the dish is named after another protein (row 13 has an exception), whether that protein is beside the name, in brackets, or in a line that the owner's answer for its kind of dish would cover | Always ask the owner | Accepted |
+| 10 | What are the menu-mapping evaluation set and pass mark? (question 17) | Not chosen. The scorer reports and gives no verdict unless a mark is passed to it | For the owner to set | **Still open.** A draft is being prepared for the owner's sign-off |
+| 11 | Which other words are ignored at either end of a name? | A fixed list of "decoration" words, such as "special", "house", "side", "half" and "kid" (`_DECORATION` in `app/offerings/mapping.py`). So "Kid's Pad Thai" and "Side Pad Thai" count as Pad thai | Ignore fewer words, for example not "side", "half" and "kid", which are smaller or different servings, or "house" and "special", which can mean the restaurant's own dish | Accepted |
+| 12 | What happens to a review when its dish is merged into another? | The offering moves to the dish it became at the next mapping, and keeps its approval and published state, without a new review. If the restaurant already has an offering of that dish, that one's review wins, even a pending one, and the moved one is deleted | Return every moved offering to pending | **Changed: a moved offering goes back to the owner for review.** Implemented; see below |
+| 13 | Is another protein ever accepted for a dish named after one? | Yes, if the catalog lists that protein for the dish. "Pork Mapo Tofu" is Mapo tofu, because the catalog says mapo tofu has pork | Never accept one the dish is not named after | Accepted |
+
+**Row 8, the cuisine source.** The gathering skill writes one restaurant list per neighborhood (`.claude/skills/gather-neighborhood`). No code fills `place_cuisines` from it yet, because the repository does not say enough to do that without guessing:
+
+- The list has no cuisine. It has `primary_country`, a country label such as "China", with Hong Kong, Taiwan and Hawaiian as labels of their own. The mapping compares cuisines with the catalog's cuisine tags, such as "Chinese". A table from each label to its tag or tags is needed, and the owner should confirm it.
+- The list's file format is defined only by example, in a file that is kept outside the repository. Its exact columns, and whether its restaurant slugs are the ones a menu pull is stored under, must be confirmed.
+- The label is generated and unreviewed. How it is marked, and what a later list or a purge does to it, must be settled. Today a cuisine row keeps a restaurant's place through a purge.
+
+Until then, step 2 of D054 does not apply and those lines go to the owner.
+
+**Row 12, merges.** When the menus are next mapped after a catalog merge:
+
+- An offering that moves to the dish its own dish became goes back to pending, whether it was approved or rejected. Its review is cleared and it is not published. It needs a new review, and then publishing, before it can be suggested. From the merge until that mapping, it is out of the published index as well.
+- If the restaurant already has an offering of the dish it became, that offering keeps its own review and published state, and the moved menu lines join it. The moved offering's review is dropped.
+- One exception: if that offering was rejected and none of the lines its reviewer saw is still on the menu, it goes back to pending with its review cleared. Otherwise an old rejection of lines that are gone would hide the moved ones from the owner. A rejection with at least one of its reviewed lines still there stands.
+- That review covers only the lines the reviewer saw. A joined line publishes nothing by itself until the offering is reviewed again. If all the lines an approval saw later go, the offering returns to pending, although the joined line is still there. A rejection that stood at the merge keeps standing then (row 5). A review sheet written before the lines joined is refused as out of date.
+
+**Testers and MealMe.** Separately, the owner decided on 2026-12-22 that pilot testers may be shown dishes that rest on MealMe-sourced menus before MealMe has confirmed storage rights in writing. This changes no default: `OFFERING_PUBLISHABLE_SOURCES` stays empty, and naming MealMe in it is a deployment setting that the owner turns on. D042's planning assumption is otherwise unchanged: MealMe has not confirmed anything, no licence has been granted, and everything from it can still be purged by source. It is also not a pass on D058's permission mark.
 
 **Known limitation.** Matching on the description ignores negation. A "Pizza" described as "No Hawaiian style here" can be read as Hawaiian pizza. A protein in brackets is read the same way, so "(no shrimp)" counts as shrimp. The owner's review is what catches these.
 
-The source experiment's thresholds (question 3) and the budget (question 2) were not needed and stay open.
+### Alternatives rejected
+
+- **Keeping the approval through a merge (row 12, as first built):** the owner approved a line as one dish. Nobody has approved it as the other.
+- The "Alternative" column, for each row that was accepted.
 
 ### Consequences
 
-- Changing 1 or 2 is a setting. Changing 3, 4 or 5 is a small code change. Changing 6 to 9, 11 or 13 changes which offerings the next mapping finds. Changing 12 is a small code change.
-- Each real restaurant menu now needs the owner's review before anything from it can be suggested. `notes.md` (2026-12-22) has the size of that work.
+- Open question 25 is answered by rows 2 and 3: an expired menu withdraws an offering at once, and an offering counts as derived from provider content, so it goes with its source.
+- Changing 1 or 2 is a setting. Changing 3, 4, 5 or 12 is a small code change. Changing 6 to 9, 11 or 13 changes which offerings the next mapping finds.
+- Each real restaurant menu needs the owner's review before anything from it can be suggested, until row 4's later direction applies. `notes.md` (2026-12-22) has the size of that work.
+- Row 10 is the part of question 17 that is left. A draft evaluation set and pass mark is being prepared for the owner's sign-off.
+
+## D058 — Source experiment: the pass marks and the sample
+
+- **Status:** Accepted (not started). No sample has been drawn and no source has been judged
+- **Date:** 2026-12-22
+- **Relates to:** D034, D043, D057; open question 3. **Amends:** D042 (the sample)
+
+### Context
+
+D042 asked for pass/fail thresholds before any results are looked at. That is no longer fully possible: a first vendor trial, our own crawl and a later menu pull have been seen. Only the coverage mark was written before the trial, and it was never signed. So earlier results count as neither a pass nor a fail, every source is judged on new restaurants, and each mark is tied to what a lunch needs, not to a past score.
+
+### Decision
+
+**The sample.**
+
+- 40 restaurants, drawn at random. 20 in downtown San Mateo decide the result. 20 elsewhere (10 in San Francisco, 5 in San Jose, 5 in New York City) are for information only. This replaces D042's 10 per area, because San Mateo is the pilot.
+- Drawn from our own restaurant list, never a source's list. The 40 trial restaurants and the downtown restaurants our crawler has already covered are left out. If downtown runs short, the rest of the city of San Mateo is used.
+- Fixed in writing before anyone looks up those restaurants in the menus already pulled.
+- The same 40 for every source.
+
+**The marks.** A "usable menu" means the right branch with at least 5 main dishes.
+
+| Measure | Pass | How it is checked |
+|---|---|---|
+| Restaurant coverage | Main source: usable menu for 12 of 20 in San Mateo. Gap-filler: half of the crawler's misses | Count. If the crawler misses fewer than 10, draw more until there are 10 |
+| Menu completeness | 80 of 100 main dishes present | 10 restaurants, 10 mains each, picked from the restaurant's current menu |
+| Freshness | 90 of 100 dishes still served; 85 of the same 100 after 30 days | 10 restaurants, 10 mains each, picked from the source |
+| Right branch | At most 1 wrong in 50, and a street address for every one used | Compare name, address and phone by hand |
+| Dish matches found | 5 or more different mains matched, at 8 of every 10 usable restaurants | Count "strong" and "likely" matches only |
+| Dish matches correct | Strong: 95 of 100. Likely: 90 of 100 | Judge 200 random lines by hand |
+| Cost | At most $1 per usable restaurant per month | Monthly bill ÷ usable restaurants |
+| The owner's time | At most 10 minutes per restaurant to publish | Time the first 10 |
+| Permission | Written yes to storing, matching and showing menu items, and what must be deleted if we stop | Read the reply or contract |
+
+- For the crawler, permission means obeying each site's robots file and terms. Its freshness is checked against a menu in the restaurant or a recent photo, not the website it read.
+- **Close calls.** If San Mateo coverage lands on 11, 12 or 13, draw 20 more and require 24 of 40.
+
+**What a result leads to.**
+
+| Result | Action |
+|---|---|
+| Every mark met, with main-source coverage | Can be San Mateo's main source |
+| Every mark met, with gap-filler coverage only | Used only where the main source has no usable menu |
+| Completeness, freshness, branch or matching missed | One fix, then one retest on new restaurants. A second miss drops it for the pilot |
+| Only "likely" matches miss | Use strong matches; review each likely one by hand |
+| Cost or the owner's time missed | Not used until the owner changes the ceiling or the process |
+| Permission refused | Delete its data |
+| No reply on permission | Not a pass. Building may continue on D042's planning assumption |
+
+**Who judges.** Agents gather the evidence. The owner judges the branch and dish matches.
+
+**The cost mark is a ceiling for the pilot.** It is not a quoted price and not a budget. The budget stays open (D043).
+
+### Alternatives rejected
+
+- **Counting the results already seen:** they were known before the marks were signed, and the restaurants were not drawn for this test.
+- **10 restaurants per area (D042):** too few in the one area that decides the pilot.
+
+### Consequences
+
+- The threshold part of open question 3 is answered. Which sources are used, and each source's rights, stay open.
+- Passing makes a source eligible. It does not select it, and it does not publish anything: each San Mateo dish is still reviewed first (D057, row 4).
+- The owner also decided that pilot testers may see MealMe-based dishes before a written yes (D057). That is not a pass on the permission mark.
+- 20 restaurants is a small sample, which is why the close-call rule exists.
+
+## D059 — Catalog review by agents: what they check, and what the owner decides
+
+- **Status:** Accepted (not implemented)
+- **Date:** 2026-12-22
+- **Relates to:** D040, D041, D046, D053; open question 17. **Amends:** D047 (designs its later workflow)
+
+### Decision
+
+**What is checked.** Only dishes that appear on real menus, meaning those with a strong or likely automatic match. Dishes are added as new menus arrive. The facts are checked in this order:
+
+1. Allergens and meats ("typically contains").
+2. Home country.
+3. Main protein, main starch, role and format.
+4. Duplicates and off-putting dishes.
+
+Spice, texture and similar judgement calls are left out. The catalog has no vegetarian or vegan fact, and this does not create one.
+
+**How one pass works.**
+
+1. **Blind check.** An agent sees a dish's name and description, not the catalog's answers. It lists the parts of the usual recipe, then gives its own values, including the home country.
+2. **Compare.** A script lists every difference. Where they agree, the fact stays as it is, still marked generated.
+3. **Settle.** A second agent sees both values in random order, without knowing whose is whose, and picks one with a reason.
+4. **Sort.** Routine differences are held until the pass's sheet, which has the spot checks, is answered. The rest go on the owner's sheet, most-seen dishes first.
+
+**Who decides.**
+
+| Agents may settle | Always goes to the owner |
+|---|---|
+| Protein, starch, role, format | Any change of home country |
+| Adding an allergen | Merging two dishes, or renaming one |
+| Ingredients that explain an allergen | Taking a dish out of suggestions |
+| | A rule that would change 10 or more dishes |
+| | Anything that contradicts an answer the owner gave |
+
+- Agents may not remove an allergen. The flag stays, and the pass report lists it. Questions about one dish's allergens stay off the owner's sheet.
+- What agents settle stays marked generated. Only the owner's answer makes a fact reviewed.
+
+**The owner's sheet.** One sheet of at most 40 rows, at most once a week: 30 questions and 10 spot checks of what agents settled. Each row is answered Keep, Change or Skip. A blank or Skip is never read as a yes.
+
+**From the answers to the catalog, in this order.**
+
+1. The sheet is saved as a dated answers file, outside the public repository.
+2. The owner's changed values go into the next release, and so do the pass's routine changes if the pass met its marks. The release is loaded.
+3. A small script then marks each fact answered Keep or Change as reviewed, with the sheet and row number.
+
+The loader never overwrites a reviewed fact, so marking first would block the correction. The answers file can also restore the marks if the database is rebuilt.
+
+**Off-putting dishes.** The entry stays in the catalog and is never suggested. This needs a small new setting on the dish, which is not built.
+
+**How the reviewers are tested (D041).** Before each pass, agents check 60 answer-key dishes mixed in unmarked, 30 of them with one deliberate error. None of them may appear among the agents' worked examples. If a pass misses any of these marks, none of its changes are used:
+
+- **Catch rate:** at least 27 of the 30 errors.
+- **Damage:** at most 3 of the 30 untouched dishes changed wrongly.
+- **Agreement with the owner:** at least 9 of the owner's 10 spot checks upheld.
+
+**Order of building.** First a sheet made from questions that already exist, with no agent run; then the script that applies the answers, tested on a disposable database; then the reviewer test and one trial batch of 110 dishes; then a full pass, only if the trial meets the marks.
+
+### Alternatives rejected
+
+- **Reviewing the whole catalog:** most dishes are on no menu Nosh has, so the work would not change a suggestion.
+- **Agents settling everything:** home countries will decide rewards (D039), and merges and removals are hard to notice later.
+- **Marking what agents settle as reviewed:** the mark would no longer say that a person had looked.
+
+### Consequences
+
+- The workflow part of open question 17 is answered. The evaluation set and pass mark for menu mapping stay open.
+- Until this is built, the owner reviews by hand (D047), and marks can be set only in the database.
+- The answer key was itself generated, so the owner's answers gradually become the better test.
+- The first pass records what it cost. No figure is known yet.
+- The workflow runs offline only, never at meal time (D041).
+
+## D060 — Delivery handoff: the app with a direct link first, searches otherwise
+
+- **Status:** Accepted (not implemented). Today personal mode opens a search in each delivery app
+- **Date:** 2026-12-22
+- **Relates to:** D034, D050, D051; open question 31
+
+### Decision
+
+- When a source gives a restaurant a direct link to its page in a delivery app, the handoff shows that app first. The other apps follow as searches.
+- When no direct link is known, it shows the searches it shows today.
+- Links are used as the source supplied them. Nosh does not build or alter them.
+- Personal mode gets this first, and only after the owner has checked the links on their own phone.
+- Nosh still never places, pays for or tracks the order (D050).
+
+### Alternatives rejected
+
+- **Hiding takeout/delivery when no link is known:** a search still gets the user there.
+- **Showing only the app with the link:** the user may not use that app.
+
+### Consequences
+
+- Open question 31 is answered on which app comes first and on a missing link. Whether choosing delivery changes which offerings are eligible stays open.
+- A link from a source is provider content: it carries its source, retrieval date and expiry, and it goes when that source is purged (D034).
+
+## D061 — Privacy work required before outside testers
+
+- **Status:** Accepted (not implemented)
+- **Date:** 2026-12-22
+- **Relates to:** D009, D035, D048; open questions 11 and 18. **Amends:** D020 (the saved Home and Work points)
+
+### Decision
+
+All three are required before anyone outside uses the product:
+
+1. **Full account deletion.** Deleting an account also deletes the sign-in identity, not only the product data.
+2. **No exact Home or Work points on the server.** The server stops storing them, and the points already stored are removed.
+3. **A privacy policy link in the app.**
+
+### Alternatives rejected
+
+- **Leaving these until after the first testers:** testers' own data would be the data at risk.
+- **Keeping the exact points because deletion covers them:** the app never uses them, and the planned location basis is a coarse meal area, never a point (D035).
+
+### Consequences
+
+- Open question 18 is answered: the sign-in identity must go too. How it is done is implementation work. Deleting a Supabase sign-in needs a credential the server does not hold today.
+- The Home/Work part of open question 11 is answered. The rest of question 11 stays open.
+- The saved-anchor endpoints, their table and the `home` and `work` session anchors need a change with a tested migration. Until then the API still accepts and stores the points.
+- The privacy policy itself has to be written and hosted.
+- This is part of getting ready for Milestone 6's tester build. The owner's personal build is not affected.
 
 ## Open questions
 
@@ -1254,7 +1464,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 
 1. **One home country per dish (D039).** **Answered by D046 (2026-11-17):** each dish has exactly one home country, where the dish as named was created; versions cooked differently are separate, qualified dishes; contested origins are settled by the owner during review (D047). The remaining part, how a menu line that names only a generic dish ("fried rice") is mapped when several qualified entries exist, is **answered by D054 (2026-12-18):** use the item's name and description first, then the restaurant's cuisine if exactly one dish fits, otherwise ask the owner once per restaurant.
 2. **Budget (D043).** The monthly figure, pending the source experiment.
-3. **Sources (D042).** Which source or sources are used; the experiment's pass/fail thresholds (to be set before results); each source's rights to store, process, and display its content. For MealMe, planning goes ahead on the owner's assumption recorded in D042; the question stays open.
+3. **Sources (D042).** The experiment's pass/fail thresholds: **answered by D058 (2026-12-22)**. Still open: which source or sources are used, and each source's rights to store, process, and display its content. For MealMe, planning goes ahead on the owner's assumption recorded in D042; the question stays open.
 4. **Live place status and opening hours (D034).** Which provider supplies them, and what its terms require of the card.
 5. **Map and handoff.** Which map the dish card shows and which maps app Go opens, now that D021 is superseded. The code opens Apple Maps.
 6. **Policy weights (D032).** Left open on purpose until the pilot shows what brings people back (D044). The balance between familiar, adjacent, and broader-exploration suggestions; how "recent experience is concentrated" is measured; how fast suggestions widen toward other culinary regions.
@@ -1262,24 +1472,24 @@ Numbers are stable, because other documents refer to them. When a question is an
 8. **Price ceiling (D026).** How the per-meal ceiling applies to dish offerings.
 9. **Response meanings for dishes.** What Another, Not today, and "Been here" teach the dish policy. D011 was written for restaurants.
 10. **Explicit constraints.** Which constraints onboarding collects (for example dietary ones) and how they are worded. The policy never overrides them, whatever they are.
-11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, how long it is kept, and whether the saved Home/Work spots remain.
+11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers.
 12. **Notifications (D035, D044).** The pilot starts with a nudge about 15 minutes before the scheduled eating time, as a hypothesis to test (D044); the lasting send time is open. Also open: what a dish-naming notification may show, and whether it offers actions.
 13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog.
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.
 15. **Legacy screens (D036).** What the app shows for frozen restaurant history, and when the visit and place-state write endpoints are retired.
 16. **Avatar and journal (D039).** What the avatar and its cosmetics are, and what a journal entry contains.
-17. **Catalog process (D040, D041).** Who reviews generated facts: **answered by D047 (2026-11-17)** — the owner, by hand, for now. Catalog generation's evaluation set and pass mark, and how catalog versions are numbered: **answered by D053 (2026-12-18)** — the existing answer key (updated to rules v1.1), a two-level pass mark per batch, and "edition.release" numbers. Still open: the evaluation set and pass mark for menu mapping (a scorer and a file format exist, D057), and the design of the later agent review workflow (D047).
-18. **Sign-in identity deletion.** Deleting an account should also delete the sign-in identity; the mechanism is not designed (today only product data is deleted).
+17. **Catalog process (D040, D041).** Who reviews generated facts: **answered by D047 (2026-11-17)** — the owner, by hand, for now. Catalog generation's evaluation set and pass mark, and how catalog versions are numbered: **answered by D053 (2026-12-18)** — the existing answer key (updated to rules v1.1), a two-level pass mark per batch, and "edition.release" numbers. The design of the later agent review workflow (D047): **answered by D059 (2026-12-22)**. Still open: the evaluation set and pass mark for menu mapping (a scorer and a file format exist, and a draft is being prepared for the owner's sign-off; D057, row 10).
+18. **Sign-in identity deletion.** **Answered by D061 (2026-12-22):** deleting an account also deletes the sign-in identity, and this is required before outside testers. Not built: today only product data is deleted, and the mechanism is left to the implementation.
 19. **Earlier tester-readiness work.** **Answered by D048 (2026-11-17):** no general offline write queue; Milestone 5 stores and retries an unsent after-meal confirmation; Milestone 6 has the EAS/TestFlight build and the Fly.io deployment (D030); the owner makes real icons before the first TestFlight build.
 20. **Initial dish preferences (cold start).** What onboarding asks about dishes, and how those answers shape suggestions for a new user who has no dish experiences yet.
 21. **Repetition.** Whether the same dish, or the same branch, may be proposed again within a session or in back-to-back meal windows. The personal build has its own answer (D055); the product's stays open.
 22. **Variants and the North Star (D033, D039).** **Answered by D046 (2026-11-17):** there is no variant level; a newly named version (miso carbonara after carbonara) is its own dish, so it counts as a personally-new dish and gets a journal entry and a discovery moment. It unlocks a cosmetic only if its home country is new to the user.
 23. **Nothing eligible.** What the user sees when no published offering is eligible, and whether any rule may be relaxed. Explicit constraints may not.
 24. **Planned schema details.** How variants are represented relative to dishes: **answered by D046 (2026-11-17)** — no variant level; each version is its own dish with an optional link to one base dish. Still open: how a system-superseded proposal and its reason are recorded, separate from user responses (D037); whether appended corrections live on the dish experience or in a separate event structure (D038); and whether dish proposals keep filling the existing `proposals.place_id` and `cuisine_id` columns or those columns become nullable (the new offering reference itself is decided, D032).
-25. **Offerings and purged content (D034).** What happens to a published offering when the provider content behind it expires or is purged, and which data class an offering belongs to. D057 proposes an answer, and the code follows it until the owner decides.
+25. **Offerings and purged content (D034).** What happens to a published offering when the provider content behind it expires or is purged, and which data class an offering belongs to. **Answered by D057 (2026-12-22), rows 2 and 3:** an expired menu withdraws the offering at once, with no days of grace by default; an offering is derived from provider content, so a purge deletes it, with its review, unless another source supports it.
 26. **Scheduled eating time (D044).** The meal schedule stores a window with a start and an end. Whether "scheduled eating time" is the window's start, a new single time the user sets, or something else.
 27. **Preparing the pick (D044).** How long before the meal the suggestion is prepared, how long a prepared pick stays valid, and what the user sees if they open the app before one exists.
 28. **Counting first-pick meals (D044).** The exact rule: which sessions are in the denominator, and how a first suggestion that the system replaced before the user saw it is treated.
 29. **Pilot conversations (D044).** Where the answers are recorded, how they are linked to a participant's meals, and what participants are told beforehand.
 30. **Text messages (D045).** Whether D045 is accepted; whether SMS is in the San Mateo pilot or later; which provider; registration route (10DLC or toll-free); who pays and the monthly limit (with D043); the default channel for a new user; whether keyword replies are ever offered; and quiet hours.
-31. **Dine in or takeout/delivery (D050).** Whether choosing takeout/delivery changes which offerings are eligible (delivery range instead of walking distance); which delivery app is used when several list the restaurant; and what the card shows when no delivery link is known (fall back to the restaurant's site, or hide the option).
+31. **Dine in or takeout/delivery (D050).** Which delivery app is used when several list the restaurant, and what the card shows when no delivery link is known: **answered by D060 (2026-12-22)** — an app with a direct link comes first, and searches are shown otherwise. Still open: whether choosing takeout/delivery changes which offerings are eligible (delivery range instead of walking distance).

@@ -46,7 +46,10 @@ def _print_report(report: MapReport) -> None:
     print(f"  added, waiting for review: {report.offerings_added}")
     print(f"  removed, no line supports them: {report.offerings_removed}")
     print(f"  back to waiting, the reviewed lines are gone: {report.back_to_pending}")
-    print(f"  moved to the dish theirs was merged into: {report.moved_to_merged_dish}")
+    print(
+        "  moved to the dish theirs was merged into, where any review is that dish's own: "
+        f"{report.moved_to_merged_dish}"
+    )
     print(f"Evidence rows to add: {report.evidence_written}, to remove: {report.evidence_removed}")
     print(f"Open questions: {report.open_questions}")
     print(f"  added: {report.questions_added}, removed: {report.questions_removed}")

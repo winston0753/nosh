@@ -1,7 +1,7 @@
 # Nosh Recommendation System
 
 - **Status:** Dish policy accepted (not implemented). The code runs `policy_v0`, the restaurant policy (Appendix A)
-- **Last updated:** 2026-12-18
+- **Last updated:** 2026-12-22
 
 > **Read this first.**
 >
@@ -110,7 +110,7 @@ These session rules affect what the policy may do (D037):
 
 ### 4.1 For the future dish policy
 
-**Offline LLM tasks.** Catalog generation and menu mapping each need their own evaluation set before their output is trusted (D041). For now the owner reviews generated facts by hand; a later workflow of offline review agents, each with its own evaluation set, is planned but not designed (D047). For catalog generation, the evaluation set and pass mark are decided by D053: the existing answer key, updated to rules v1.1, with must-be-right facts at 90% exact match and judgement fields at 95% within one step. For menu mapping they are still open (open question 17). The D042 source experiment separately measures mapping accuracy, branch correctness, and freshness for each candidate source.
+**Offline LLM tasks.** Catalog generation and menu mapping each need their own evaluation set before their output is trusted (D041). For now the owner reviews generated facts by hand; a later workflow of offline review agents, with its own evaluation set, is designed but not built (D047, D059). For catalog generation, the evaluation set and pass mark are decided by D053: the existing answer key, updated to rules v1.1, with must-be-right facts at 90% exact match and judgement fields at 95% within one step. For menu mapping they are still open (open question 17). The D042 source experiment separately measures mapping accuracy, branch correctness, and freshness for each candidate source.
 
 **Human-labeled checks.** Build a small review set of representative users, meal areas, and constraints with the offerings that should and should not be eligible. Check that:
 
@@ -166,7 +166,7 @@ These are **not decided**. Do not build on an assumed answer. The canonical list
 - **Live place status and opening hours (open question 4).** Which provider supplies them, and what its terms require of the card.
 - **"I ate something else" (open question 13).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog.
 - **Active user (open question 14).** The period that defines "active" for the North Star, and any target values.
-- **Catalog process (open question 17).** The evaluation set and pass mark for menu mapping, and the design of the later agent review workflow. (Who reviews is answered by D047: the owner, for now. Catalog generation's evaluation set and pass mark, and version numbering, are answered by D053.)
+- **Catalog process (open question 17).** The evaluation set and pass mark for menu mapping. (Who reviews is answered by D047: the owner, for now. The later agent review workflow is answered by D059. Catalog generation's evaluation set and pass mark, and version numbering, are answered by D053.)
 - **Generic menu lines (open question 1): answered by D054 (2026-12-18).** The item's own name and description first; then the restaurant's cuisine, only when exactly one qualified dish fits (marked inferred); otherwise the owner decides once for that restaurant. Nothing is guessed (D040).
 
 - **Initial dish preferences (open question 20).** How onboarding answers shape suggestions for a new user with no dish experiences.

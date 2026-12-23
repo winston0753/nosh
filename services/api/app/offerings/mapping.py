@@ -13,7 +13,7 @@ dish is ``NOT_IN_CATALOG``.  A protein the restaurant lets you choose ("chicken
 pad thai") is reported beside the dish and never makes it another dish (D040).
 
 Which words count as a protein or as decoration, and what makes a description
-clear enough, are readings of D054 recorded in D057, not owner decisions.
+clear enough, are readings of D054 that the owner accepted in D057.
 """
 
 from __future__ import annotations

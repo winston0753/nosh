@@ -147,7 +147,7 @@ A purge removes the menu items and source rows, but not always the place. A plac
 
 ### Dish offerings
 
-Optional: no API route, ranking or screen uses them. This maps the stored menus to catalog dishes, takes your review, and publishes what you approve. The choices it makes where nothing is decided are in D057.
+Optional: no API route, ranking or screen uses them. This maps the stored menus to catalog dishes, takes your review, and publishes what you approve. The choices behind it are in D057.
 
 ```bash
 cd services/api
@@ -173,6 +173,7 @@ OFFERING_PUBLISHABLE_SOURCES=mealme \
 - To change a decision or an answer, write a new sheet with `offerings ... --status approved` (or `rejected`) or `questions ... --status answered`. A row in an older sheet never replaces a newer decision or answer; it is skipped and listed.
 - No source may be published until `OFFERING_PUBLISHABLE_SOURCES` names it, because no source has granted the right.
 - Loading a newer menu withdraws that restaurant's offerings until you map again.
+- After a catalog merge, an offering that moved to another dish waits for your review again and is not published (D057). Lines that a merge joined to an already approved offering appear only on an `--status approved` sheet, so nothing prompts you for them, and they publish nothing until you review that offering again.
 - The sheets hold menu content from outside sources. Never commit one.
 
 To score the mapping against lines labelled by hand (no database; the format is in `app/offerings/evaluation.py`, with an invented example in `tests/data/`):
