@@ -356,11 +356,11 @@ Other rows not re-checked since 2026-10-26. Never print key values.
 
 | Item | Status |
 |---|---|
-| Supabase project `arrjixzbzumvxytlimpf` | Free plan. Email sign-in works end to end on a real iPhone. Custom SMTP is the owner's Gmail (app password). The Magic Link and Confirm signup templates send `{{ .Token }}` codes. Upgrade to Pro and move to a domain sender before outside testers |
-| Google Cloud | Places API (New) and Maps SDK for iOS are enabled. Server key restricted to Places API (New); verified with one Nearby Search (IDs only) and refused by Geocoding. iOS key restricted to `com.winstontang.nosh` and Maps SDK for iOS. A $50 budget alert is set; the spend cap cannot cover Maps, so daily quotas (about 50 Nearby Search and 150 Place Details per day) are the hard stop. **These keys were set up for the superseded D021 plan. Whether they are used at all under the pivot (for example for place IDs or live status) is an open question (questions 4 and 5)** |
-| Expo | `npx expo whoami` returns `winston0753`. The app is linked to its EAS project (PR #20, 2026-12-17) |
+| Supabase project (reference kept in local configuration) | Free plan. Email sign-in works end to end on a real iPhone. Custom SMTP uses an interim personal sender. The Magic Link and Confirm signup templates send `{{ .Token }}` codes. Upgrade to Pro and move to a domain sender before outside testers |
+| Google Cloud | Places API (New) and Maps SDK for iOS are enabled. Keys are restricted by API and by bundle ID. A budget alert and daily quotas are set; the spend cap cannot cover Maps, so the quotas are the hard stop. **These keys were set up for the superseded D021 plan. Whether they are used at all under the pivot (for example for place IDs or live status) is an open question (questions 4 and 5)** |
+| Expo | Expo account set up; the app is linked to its EAS project (PR #20, 2026-12-17) |
 | Apple Developer Program | Approved 2026-12-13. The app exists in App Store Connect; the personal build was uploaded to TestFlight on 2026-12-16 |
-| Fly.io | `flyctl` and `eas-cli` are installed; no Fly account yet (D030). Needed for deployment |
+| Fly.io | No Fly account yet (D030). Needed for deployment |
 | Domain, privacy policy | Postponed until before outside testers |
 | App icon | Done: the real icon landed in PR #16 (2026-12-14) |
 
@@ -369,7 +369,7 @@ Other rows not re-checked since 2026-10-26. Never print key values.
 Never commit these files or print their values.
 
 - `apps/mobile/.env.local` holds:
-  - `EXPO_PUBLIC_API_URL` — the Mac's Wi-Fi address (on 2026-10-26, `http://192.168.1.73:8000`) so the phone can reach the API; update it if the network changes, and use `localhost` on a simulator;
+  - `EXPO_PUBLIC_API_URL` — the development machine's LAN address, such as `http://<lan-ip>:8000`, so the phone can reach the API; update it if the network changes, and use `localhost` on a simulator;
   - the Supabase URL and publishable key;
   - `EXPO_PUBLIC_GOOGLE_MAPS_IOS_KEY` (set up for the superseded D021 plan; unused by the code).
 - `services/api/.env` holds `AUTH_LOCAL_DEV=false`, `SUPABASE_URL`, `GOOGLE_PLACES_API_KEY` (also for the superseded D021 plan; unused by the code), and the database URL.
@@ -379,13 +379,13 @@ Never commit these files or print their values.
 - Docker runs both databases: `db` (port 5432, development data, only ever upgraded) and `db_test` (port 5433, disposable, for destructive migration tests).
 - The API runs from `services/api` with `uv run fastapi dev app/main.py --host 0.0.0.0`.
 - Expo runs from `apps/mobile` with `npx expo start -c`.
-- The owner tests in Expo Go on a physical iPhone. Xcode is not installed, so the simulator is unavailable.
-- On 2026-10-26 the development database was migrated to `0005`. Run `alembic current` to see where it is now.
+- The owner tests in Expo Go on a physical iPhone.
+- Run `alembic current` to see which migration the development database is at.
 - Full setup and verification commands are in `README.md`.
 
-### Working with this owner
+### Working conventions
 
-- Explain in plain, non-technical language. Short sentences.
+- Write explanations in plain language, in short sentences.
 - Commit, push, and open PRs only when asked.
 - `.agents/`, `skills-lock.json`, `research_notes/`, `reports/` and `data/pilot/` are local working material, gitignored on 2026-11-17. Keep them on disk; do not commit or delete them.
 - When something is unclear, ask, or propose an entry in `DECISIONS.md`. Do not decide silently.

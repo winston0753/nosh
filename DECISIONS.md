@@ -1025,13 +1025,13 @@ Apply the patch and minor updates within Expo SDK 58 that `npx expo install --ch
 
 - **Status:** Accepted; implemented only in personal mode (D051)
 - **Date:** 2026-12-10
-- **Relates to:** D007, D037, Project ADR 0005; open questions 5 and 31
+- **Relates to:** D007, D037, Project ADR 0005 (kept outside this repository); open questions 5 and 31
 
 ### Decision
 
 - After the user taps **Go**, the app asks one question: "Dine in, or takeout/delivery?"
 - **Dine in:** open a maps app with directions to the branch. Which maps app is still open question 5; today the code opens Apple Maps.
-- **Takeout/delivery:** open the restaurant's page in a delivery app (for example Grubhub) by https link, which opens the app if installed and the website otherwise. Links are found offline per restaurant as in Project ADR 0005. Nosh never places, pays for, or tracks the order.
+- **Takeout/delivery:** open the restaurant's page in a delivery app (for example Grubhub) by https link, which opens the app if installed and the website otherwise. Links are found offline per restaurant as in Project ADR 0005 (kept outside this repository). Nosh never places, pays for, or tracks the order.
 - The choice is recorded as its own event. It does not change the rules for Go: Go stays intent, is final for the meal window (D037), and only the after-meal confirmation counts as a meal.
 
 ### Alternatives rejected

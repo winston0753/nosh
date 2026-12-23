@@ -156,9 +156,9 @@ npx expo start                # press i for the iOS simulator
 
 With the Supabase values left empty, sign in with any UUID; the API must have `AUTH_LOCAL_DEV=true`. To use email codes instead, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the app, and `SUPABASE_URL` with `AUTH_LOCAL_DEV=false` in the API. Supabase's Magic Link and Confirm signup email templates must include `{{ .Token }}`, which needs custom SMTP set up in Supabase first.
 
-### Personal build (on your phone)
+### Personal build (owner only)
 
-A version of Nosh just for Winston's iPhone (D051). It is the lunch-pick loop as an app: pick dishes you enjoy, get one dish at one downtown San Mateo restaurant for lunch, press Go, say how you're getting it, and tell Nosh afterwards what you ate. Everything stays on the phone: the San Mateo data is built into the app, and your history and settings are saved on the device. There is no sign-in and no server. Without the setting below, the app is the normal app.
+An owner-only build that runs entirely on one iPhone (D051). It needs a private data file and the owner's Expo and Apple accounts, so it can't be built from this repository alone; the steps below are the owner's runbook. It is the lunch-pick loop as an app: pick dishes you enjoy, get one dish at one downtown San Mateo restaurant for lunch, press Go, say how you're getting it, and tell Nosh afterwards what you ate. Everything stays on the phone: the San Mateo data is built into the app, and your history and settings are saved on the device. There is no sign-in and no server. Without the setting below, the app is the normal app.
 
 The San Mateo data is private, so it is not in this repository. You copy it into the app folder first; Git ignores it there, but EAS still uploads it when it builds the app.
 
@@ -179,7 +179,7 @@ The San Mateo data is private, so it is not in this repository. You copy it into
 
    If the app says "No dish data in this build", the data file is missing: do step 1, then restart with `-c`.
 
-3. Put it on your phone for real with TestFlight. The Apple Developer account was approved on 2026-12-13. EAS builds the app in the cloud; you don't need Xcode. `eas.json` already exists, and the app is already linked to its EAS project and its App Store Connect record, so you don't need `eas build:configure`.
+3. Put it on your phone for real with TestFlight. EAS builds the app in the cloud; you don't need Xcode. `eas.json` already exists, and the app is already linked to its EAS project and its App Store Connect record, so you don't need `eas build:configure`.
 
    ```bash
    npx eas-cli login                                                # your Expo account, once
@@ -251,6 +251,7 @@ Mobile:
 ```bash
 cd apps/mobile
 npm run typecheck && npm run lint && npm test -- --runInBand
+npx expo install --check && npx expo-doctor
 ```
 
 ## Project structure
@@ -283,6 +284,8 @@ spike/                Cuisine-policy simulation
 tests/                Simulation tests
 db/                   Docker database setup (PostGIS)
 .claude/skills/       Restaurant, menu and hours gathering workflow
+.github/              CI workflow and pull request template
+docs/                 Historical research and early design notes (not canonical)
 ```
 
 ## Current limits
@@ -307,3 +310,6 @@ db/                   Docker database setup (PostGIS)
 | [DECISIONS.md](DECISIONS.md) | Product and technical decisions with their reasons, and the open questions |
 | [IMPLEMENTATION_HANDOFF.md](IMPLEMENTATION_HANDOFF.md) | Milestones and what comes next |
 | [notes.md](notes.md) | Dated project log |
+| [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | Brief for coding agents |
+| [catalog/README.md](catalog/README.md) | The dish catalog: files, versions and known gaps |
+| [docs/](docs/) | Historical research and early design notes; not canonical |

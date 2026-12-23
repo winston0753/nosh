@@ -123,7 +123,7 @@ Branch `personal/app-icon`, from `main` at `3937e2b`. **Only image assets, `app.
 
 Branch `personal/on-device-dish-app`, from `main`. Not committed. **The default app is unchanged; the new experience runs only with `EXPO_PUBLIC_NOSH_MODE=personal`.**
 
-- **D051 (Accepted 2026-12-11 by owner):** an owner-only build for Winston's iPhone that runs entirely on the phone: bundled San Mateo lunch-pick data, on-device storage, a local weekday reminder; no server, no sign-in, no push server. The server-backed pilot (D030) and the seven milestones stay as planned. Scoped exceptions (no published index, personal data on the phone, no meal area) apply to this build only.
+- **D051 (Accepted 2026-12-11 by owner):** an owner-only build for the owner's iPhone that runs entirely on the phone: bundled San Mateo lunch-pick data, on-device storage, a local weekday reminder; no server, no sign-in, no push server. The server-backed pilot (D030) and the seven milestones stay as planned. Scoped exceptions (no published index, personal data on the phone, no meal area) apply to this build only.
 - **Mobile, personal mode (`app/personal/`, `src/personal/`):** onboarding with dishes you enjoy; Today with one dish at one restaurant and a placeholder `DishVisual` (country flag or initials, colored card); Go / Another / Not today, with Go final for the meal window (D037); "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search as a stand-in, D050); "Did you eat it?" (ate it / something else / didn't go), "Did you enjoy it?", and a "New to you!" moment; journal of dishes and restaurants with visit counts; Settings with tastes, reminder on/off and time, and erase.
 - **Ranking:** `src/personal/rank.ts` is a pure port of the prototype's `rank()`. Checked once against the prototype code on the real data: 630 scenarios (every day, every lunch slot, six taste profiles, with tried dishes and an Another) gave identical orderings, scores and reasons. History feeds it: enjoyed dishes join the seeds; eaten dishes count ×0.7.
 - **Storage:** an append-only event log in AsyncStorage with deterministic event IDs and serialised writes, so double taps and retries record once; confirmation and novelty run in the same serialised write.
@@ -316,18 +316,18 @@ Started from `main` at `e1d16ca` (PR #3, Expo SDK 58, merged).
 - **Configuration:** new `apps/mobile/.env.example`. Local `apps/mobile/.env.local` and `services/api/.env` (`AUTH_LOCAL_DEV=false`, `SUPABASE_URL`, empty JWT secret) are git-ignored and were not committed. No API code changes.
 
 ### Verification (actual results)
-- Supabase project `arrjixzbzumvxytlimpf`: the publishable key returns 200 from `/auth/v1/settings` (a bogus key returns 401); email sign-in is enabled with confirmation required; JWKS publishes an ES256 key.
+- Supabase project: the publishable key returns 200 from `/auth/v1/settings` (a bogus key returns 401); email sign-in is enabled with confirmation required; JWKS publishes an ES256 key.
 - API booted with the new `.env`: `/health/live` returned ok; a UUID bearer token and a forged ES256 token both returned 401.
 - Mobile: typecheck and ESLint clean; Jest 58 passed (4 suites; +6 storage, +9 provider/client). Removing `queryClient.clear()` makes exactly the 2 cache-isolation tests fail.
 - 2026-10-25: a real email-code round trip succeeded on a physical iPhone in Expo Go (API reached over the LAN with `--host 0.0.0.0`).
 
 ### Dashboard setup (done 2026-10-25)
-- Supabase only allows editing email templates once custom SMTP is configured. Interim sender: Gmail SMTP with an app password (`smtp.gmail.com:465`). Before external testers, move to a domain sender (e.g. Resend).
+- Supabase only allows editing email templates once custom SMTP is configured. Interim sender: a personal SMTP account. Before external testers, move to a domain sender (e.g. Resend).
 - **Magic Link** and **Confirm signup** templates now include `{{ .Token }}`.
 - The sign-in screen now distinguishes a network failure (supabase-js status 0) from a provider-side send failure and shows the provider message. Previously every non-429 failure said "check your connection", which hid an SMTP misconfiguration.
 
 ### Open items
-- Replace the Gmail SMTP sender with a domain sender before testers arrive.
+- Replace the personal SMTP sender with a domain sender before testers arrive.
 - Pre-existing: API auth errors return FastAPI's `{"detail": …}` body rather than the documented `{"code", "message"}` envelope.
 
 ## 2026-10-21 — Expo SDK 53 → 58 (D019, branch `expo-sdk-58`)
