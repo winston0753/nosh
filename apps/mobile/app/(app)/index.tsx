@@ -61,7 +61,7 @@ export default function SuggestionScreen() {
 
   const { data: session, isLoading: sessionLoading } = useQuery({
     queryKey: userKey(userId, 'session', windowKey),
-    queryFn: () => client!.createOrGetSession(windowKey!, { location: PLACEHOLDER_LOCATION }),
+    queryFn: () => client!.createOrGetSession(windowKey!, PLACEHOLDER_LOCATION),
     enabled: !!client && windowKey !== null,
   });
 

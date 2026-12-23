@@ -3,6 +3,7 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, SafeAreaView, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import PrivacyPolicyLink from '../../src/components/PrivacyPolicyLink';
 import { Button } from '../../src/personal/components/Ui';
 import { syncReminder } from '../../src/personal/notifications';
 import { usePersonal } from '../../src/personal/PersonalProvider';
@@ -110,6 +111,7 @@ export default function PersonalSettingsScreen() {
           Menus come from each restaurant’s own website; dish matches are generated and not yet reviewed, so check the
           menu before you go. Everything you do here stays on this phone.
         </Text>
+        <PrivacyPolicyLink textStyle={styles.link} />
         <Button label="Erase Nosh data on this phone" onPress={erase} />
       </ScrollView>
     </SafeAreaView>
@@ -123,6 +125,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, color: C.ink },
   hint: { fontSize: 13, color: C.muted },
   label: { fontSize: 16, color: C.ink },
+  link: { fontSize: 15, color: C.ink, textDecorationLine: 'underline', paddingVertical: 8 },
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   stepper: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 },
