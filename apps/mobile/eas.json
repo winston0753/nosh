@@ -17,7 +17,7 @@
   },
   "submit": {
     "personal": {
-      "ios": {}
+      "ios": { "ascAppId": "6848375059" }
     }
   }
 }
