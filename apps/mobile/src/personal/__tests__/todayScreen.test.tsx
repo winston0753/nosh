@@ -33,11 +33,11 @@ function storageWith(settings: Record<string, unknown>, extra: Record<string, st
   });
 }
 
-async function render(storage: ReturnType<typeof memoryStorage>): Promise<ReactTestRenderer> {
+async function render(storage: ReturnType<typeof memoryStorage>, clock = monday9, data = pilotFixture): Promise<ReactTestRenderer> {
   let r: ReactTestRenderer | undefined;
   await act(async () => {
     r = create(
-      <PersonalProvider data={{ ok: true, data: pilotFixture }} storage={storage} clock={monday9}>
+      <PersonalProvider data={{ ok: true, data }} storage={storage} clock={clock}>
         <TodayScreen />
       </PersonalProvider>,
     );
@@ -130,6 +130,69 @@ describe('three picks', () => {
     expect(texts(r)).toContain('Lunch skipped');
     await press(r, 'undo-not-today');
     expect(saved(storage).at(-1)).toMatchObject({ action: 'undo_not_today' });
+    await act(async () => r.unmount());
+  });
+});
+
+describe('an app left open since the morning', () => {
+  // Alpha Kitchen closes at 2:00 PM and Gamma Grill at 3:00 PM.
+  it('stops offering a place once it is about to close, and moves the lunch time up to now', async () => {
+    let now = new Date(2026, 11, 14, 9, 0);
+    const storage = storageWith({ revealPick: false });
+    const r = await render(storage, () => now);
+    expect(texts(r)).toContain('Lunch · Today, 12:15 PM');
+    expect(texts(r)).toContain('Alpha Kitchen');
+
+    now = new Date(2026, 11, 14, 12, 10);
+    await wait(30_000);
+    expect(texts(r)).toContain('Lunch · Today, 12:15 PM');
+    expect(texts(r)).toContain('Alpha Kitchen'); // still the same pick at lunch
+
+    now = new Date(2026, 11, 14, 13, 45);
+    await wait(30_000);
+    expect(texts(r)).toContain('Lunch · Today, 1:45 PM');
+    expect(texts(r)).not.toContain('Alpha Kitchen');
+    expect(texts(r)).toContain('Gamma Grill');
+
+    await press(r, 'lunch-time');
+    expect(texts(r)).not.toContain('| 1:30 PM');
+    expect(texts(r)).toContain('| 2:30 PM');
+
+    now = new Date(2026, 11, 14, 14, 40); // after the last slot: Gamma Grill closes in 20 minutes
+    await wait(30_000);
+    expect(texts(r)).toContain('Nothing open');
+    expect(texts(r)).toContain('at 2:40 PM');
+    expect(texts(r)).not.toContain('Try another time');
+    await act(async () => r.unmount());
+  });
+
+  it('keeps the lunch time of the Go afterwards', async () => {
+    let now = new Date(2026, 11, 14, 12, 0);
+    const r = await render(storageWith({ revealPick: false }), () => now);
+    await tear(r);
+    await wait(5100);
+    now = new Date(2026, 11, 14, 13, 45);
+    await wait(30_000);
+    expect(texts(r)).toContain('Lunch · Today, 12:00 PM');
+    expect(texts(r)).not.toContain('1:45 PM');
+    await act(async () => r.unmount());
+  });
+
+  it('a tear left over from a lunch that ended does not block the next one', async () => {
+    let now = new Date(2026, 11, 13, 14, 20); // Sunday: the fixture is given Sunday hours here
+    const open = { sun: [[600, 960]], mon: [[600, 960]] } as (typeof pilotFixture.restaurants)[number]['hours'];
+    const data = { ...pilotFixture, restaurants: pilotFixture.restaurants.map((x) => ({ ...x, hours: open })) };
+    const storage = storageWith({ revealPick: false });
+    const r = await render(storage, () => now, data);
+    await wait(29_000);
+    await tear(r);
+    now = new Date(2026, 11, 13, 15, 0);
+    await wait(1500); // the clock ticks over to Monday's lunch during the undo
+    await wait(6000);
+    expect(saved(storage)).toHaveLength(0);
+    await tear(r);
+    await wait(5100);
+    expect(saved(storage)[0]).toMatchObject({ id: `${WK}:go` });
     await act(async () => r.unmount());
   });
 });

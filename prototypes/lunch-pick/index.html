@@ -133,7 +133,7 @@ function rank() {
   const cands = [];
   for (const { r, until } of open) for (const o of r.offers) {
     const d = DATA.dishes[o.d];
-    if (!d || d.role !== "main" || d.meal === "dinner" || d.meal === "breakfast") continue;
+    if (!d || d.role !== "main" || d.meal === "dinner" || d.meal === "breakfast" || o.lunch === false) continue;
     if (S.skip.includes(o.d + "@" + r.name)) continue;
     let s, why, from = null;
     if (liked.has(o.d)) { s = 0.42; why = "One you already enjoy."; }
@@ -169,7 +169,7 @@ function render(animate) {
   } else {
     const names = top.o.names.filter(n => n.toLowerCase() !== top.d.name.toLowerCase());
     const asWritten = (names.length ? names : top.o.names).map(n => `“${esc(n)}”`).join(" or ");
-    const price = top.o.price ? ` · $${esc(String(top.o.price).replace(/^\$/, ""))}` : "";
+    const price = top.o.price ? ` · ${/^\d/.test(top.o.price) ? "$" : ""}${esc(top.o.price)}` : "";
     p.innerHTML = `<div class="tags"><span class="tag${top.isNew ? " new" : ""}">${top.isNew ? "New to you" : "Familiar"}</span><span class="tag">${esc(top.d.country)}</span></div>
       <div class="dish">${esc(top.d.name)}</div>
       <p class="at">at ${top.r.website ? `<a href="${esc(top.r.website)}">${esc(top.r.name)}</a>` : esc(top.r.name)}</p>

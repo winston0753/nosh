@@ -1211,6 +1211,8 @@ This answers open question 21 for the owner's phone only. The product's rule sta
 - The dishes shown are kept on the phone by lunch window for about a week, outside the event log, and Erase removes them.
 - Later picks in a week can be looser matches to the user's taste.
 
+**Amended by D062 (2026-12-23):** a dish the user says they ate at a lunch also counts as shown, even when Nosh never showed it, and a pick on screen also leaves once its restaurant is within 30 minutes of closing.
+
 ## D057 — Offerings: cautious defaults for what is not decided
 
 - **Status:** Accepted 2026-12-22 by the owner, except row 10, which stays open. Rows 1 to 7, 9, 11 and 13 are implemented as they were proposed. Row 12 was changed by the owner and the change is implemented. Accepted (not implemented): the cuisine source in row 8, whose loader was deferred on 2026-12-23 by the agent on the owner's delegation, and approving whole-name matches without a review, later, in row 4
@@ -1483,6 +1485,32 @@ All three are required before anyone outside uses the product:
 | 3 | What replaces the Home and Work spots before the meal area exists? | Nothing. The points were removed, not coarsened, because the cell size is open (question 11) | Stays as built. The cell size is still open |
 | 4 | An access token stays valid until it expires (one hour by default in Supabase). In that time another signed-in device could write new data for a deleted account. A request already in progress that commits just after the deletion can also leave rows. Should the server remember deleted user IDs to refuse such writes, or make a user's requests wait for each other with a per-user lock? | Neither is built, so both gaps remain. Remembering means keeping an ID after deletion. A lock alone covers only requests in progress, not later ones with a token that is still valid | Stays as built. The gap is accepted for the private pilot only, and **must be revisited before a wider release** |
 | 5 | Each suggestion keeps its exact distance from the location used. Several of them together could reveal that location. Should distances be rounded or dropped? | Unchanged, because the app sends only a fixed placeholder location today | **Still open.** Unchanged for now. **Must be settled before the app sends a real location** |
+
+## D062 — Personal mode: what counts as open, and as served at lunch
+
+- **Status:** Proposed 2026-12-23 by the agent, for the personal build only (D051). Implemented in the same change, after the owner asked for wrong lunch picks to be found and fixed; merging it accepts the rules
+- **Date:** 2026-12-23
+- **Relates to:** D034, D051, D052, D055
+
+### Context
+
+A simulation of 5,040 lunches (120 invented users for six weeks each) through the app's own ranking showed picks at places that had closed, party trays offered as one lunch, dishes found only on dinner menus, and prices a hundred times too high. Most of it came from how the lunch-pick build reads the captured menus and hours; one part was in the app.
+
+### Decision
+
+- **Open means open now.** The lunch time stays as set until it passes. After that it follows the clock, and a place must still be open for 30 minutes from the present. Times already past are not offered.
+- **When a restaurant's own pages disagree on hours, only the hours they all agree on count.** A page that lists only evening hours says nothing about lunch. The hours of one service, such as breakfast, are not the restaurant's hours.
+- **Party trays, catering, children's menus and happy hour are not lunch offers,** including when only the page's address says so.
+- **A dish found only on a dinner or breakfast menu is not suggested for lunch there.** It stays in the data, so it can still be chosen as a taste or as what was eaten. A dish on several menus shows the lunch menu's wording and price.
+- **A dish a restaurant lists only as a starter or appetizer is not suggested for lunch there,** even when the catalog calls it a main. The owner has not answered this one; the agent chose it because it is easy to change back. It also removes a few dishes that are filling.
+- **A dish eaten at a lunch in the past seven days rests** like one that was shown (amends D055).
+- **Prices:** a menu stored in cents is shown in dollars, and a price is never cut in the middle.
+
+### Consequences
+
+- The menu and hours fixes reach the phone only after the private data file is built again and copied in.
+- Holiday hours are still not known, and neither is a menu served only on some days (a weekday lunch menu counts every day).
+- Being cautious about hours can leave out a place that is in fact open.
 
 ## Open questions
 
