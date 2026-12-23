@@ -1,5 +1,12 @@
 # Project Notes
 
+## 2026-12-23 — D053's pass-mark readings confirmed
+
+Branch `docs/d053-pass-marks`, from `main`. **Docs only: no code changed.** Files: `DECISIONS.md`, `IMPLEMENTATION_HANDOFF.md` and notes.md.
+
+- **Owner (2026-12-22):** "95 should be one score. fine as built." The 95% for the six judgement fields is one pooled score; the scorer also reports each field. The 90% exact-match marks apply to each must-be-right fact in each batch, as D053 is written: with 8 or 9 key dishes no miss is allowed, with 10 one is. No change to the scorer.
+- `CLAUDE.md` and `AGENTS.md` still list these two points as awaiting the owner; they are left for the session editing those files.
+
 ## 2026-12-22 — Milestone 2, second slice: offerings, review and mapping
 
 Branch `milestone-2/offerings`, from `main` at `85e3af3`. **No API route, ranking or mobile code changed.** Nothing has run against the owner's development database, and no real offering has been reviewed or published.

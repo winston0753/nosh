@@ -152,7 +152,7 @@ What it does not do, and what is left:
 - No fact has been reviewed. There is no review tool: marks can be set only in the database.
 - The allowed values match the original `vocab_v1.json`, which is kept outside the repository (`catalog/README.md`).
 - Catalog 1.0 writes two countries in two ways ("DR Congo" / "Democratic Republic of the Congo"; "Ivory Coast" / "Côte d'Ivoire"). Catalog 1.1 settles on "DR Congo" and "Côte d'Ivoire" (`catalog/README.md`). This matters before Milestone 5 builds rewards, or one country could unlock two.
-- Two points on the pass mark await the owner (D053, "Implementation notes").
+- The owner confirmed D053's two pass-mark readings on 2026-12-22: the 95% is one pooled score, and the 90% marks apply to each field in each batch, as built.
 
 **Done looks like:**
 
@@ -346,9 +346,10 @@ Settled on 2026-11-17: one home country per dish and no variant level (questions
 
 Settled on 2026-12-18: Milestone 1's evaluation set, pass mark and catalog version numbering (the catalog-generation part of question 17; D053); and how generic menu lines are mapped (the rest of question 1; D054).
 
+Settled on 2026-12-22: the two readings of D053's pass mark. The 95% for judgement fields is one pooled score, and the 90% marks apply to each must-be-right fact in each batch, as the scorer is built.
+
 Still to settle, before or during the milestone that needs it:
 
-- **Two points on D053's pass mark** (its "Implementation notes"): whether the 95% is pooled, and whether six separate 90% marks on 8 to 10 dishes are too strict. Settle both before the next batch is generated.
 - **D057 (Proposed):** the thirteen choices the offering code makes where nothing was decided, including which sources may be published and what a purge or an expiry does to an offering (question 25).
 - **The rest of question 17:** the evaluation set and pass mark for menu mapping (Milestone 2; a scorer exists), and the design of the agent review workflow (D047).
 - **Source-experiment thresholds** (question 3, D042). The pass/fail thresholds must be written down before any experiment results are looked at, so before Milestone 2's experiment. The local pilot crawl already exists, and a first MealMe trial already ran on 2026-12-13, but no thresholds are recorded in the repository. Write them down before anyone treats either as experiment evidence.

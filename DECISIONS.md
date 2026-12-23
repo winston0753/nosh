@@ -1114,7 +1114,7 @@ This build departs from rules written for the server product. The departures app
 
 ## D053 — Catalog evaluation set, pass mark and version numbers
 
-- **Status:** Implemented (2026-12-21, Milestone 1): the scorer, the key's v1.1 corrections and version numbers. No new batch has been scored. Two points under "Implementation notes" await the owner
+- **Status:** Implemented (2026-12-21, Milestone 1): the scorer, the key's v1.1 corrections and version numbers. No new batch has been scored. The owner confirmed the two readings under "Implementation notes" on 2026-12-22
 - **Date:** 2026-12-18
 - **Relates to:** D040, D041, D047; open question 17
 
@@ -1139,10 +1139,10 @@ Decided by the owner:
 
 ### Implementation notes (2026-12-21)
 
-These are readings made while building it. They are not owner decisions.
+These are readings made while building it. The first two were confirmed by the owner on 2026-12-22; the rest are not owner decisions.
 
-- **Awaiting the owner's confirmation: 95% is pooled.** The decision does not say whether each judgement field needs 95% or all of them together. The scorer pools the six fields and also reports each one. The run history points this way: in run 1, flavour notes shared a value 84% of the time, so a per-field mark would have failed the run, while pooled scores were near 95%.
-- **Awaiting the owner's view: the 90% marks may be too strict for one batch.** With 8 or 9 key dishes, one miss is below 90%, so each must-be-right field must be perfect. With 10, one miss is allowed. In runs 1 to 4, exact agreement on role, protein, starch and "typically contains" was 89% to 96%, so many ordinary batches would fail at least one field. Scoring those fields over a whole run is one alternative. The scorer follows the decision as written.
+- **Confirmed by the owner (2026-12-22): 95% is one pooled score.** The judgement fields need 95% all together, not each one. The scorer pools the six fields and also reports each one. The run history pointed this way: in run 1, flavour notes shared a value 84% of the time, so a per-field mark would have failed the run, while pooled scores were near 95%.
+- **Confirmed by the owner (2026-12-22): the 90% marks stay as built.** Each must-be-right fact needs 90% exact match in each batch, as the decision is written. With 8 or 9 key dishes no miss is allowed; with 10, one miss is allowed. Fields are not scored over a whole run instead. In runs 1 to 4, exact agreement on role, protein, starch and "typically contains" was 89% to 96%, so some ordinary batches may fail a field and be redone.
 - **The key's update to v1.1** is `catalog/answer-key-v1.1.json`: 22 changes on 20 dishes, each with its reason. They are generated judgements that nobody has reviewed. They change the key only, not catalog 1.0.
 - "Either" agrees with lunch and dinner, but not with breakfast. Two empty lists agree.
 - Key dishes are found in a batch by name. A batch without 8 to 10 of them fails.
