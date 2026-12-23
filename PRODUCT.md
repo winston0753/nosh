@@ -10,7 +10,7 @@ This document says what Nosh should do. It does not say what the code does today
 Three kinds of statement appear below, and each is labelled:
 
 - **Built** — the code does this today.
-- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D055, dated 2026-11-10 to 2026-12-21), but not in the server product's code. Three parts have only tables and batch jobs, which no user sees: the dish catalog (§9.3), and provider menu items and dish offerings (§9.4). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
+- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D061, dated 2026-11-10 to 2026-12-22), but not in the server product's code. Three parts have only tables and batch jobs, which no user sees: the dish catalog (§9.3), and provider menu items and dish offerings (§9.4). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
 - **Superseded / historical** — part of the old restaurant-first direction (version 0.1), kept only so readers can see what changed.
 
 Anything not yet decided is listed in §17, "Open questions", which points to the list at the end of `DECISIONS.md`.
@@ -120,11 +120,12 @@ Each area starts with its implementation status.
 
 ### 9.1 Account and private access
 
-> **Status:** Built (email-code sign-in, per-user data, product-data deletion). Deleting the sign-in identity is not built (open question 18).
+> **Status:** Built (email-code sign-in, per-user data, product-data deletion). Deleting the sign-in identity is not built; it is required before outside testers (D061).
 
 - Passwordless email sign-in (Supabase).
 - Every preference, suggestion, response, meal, and reward belongs to one user.
-- Sign-out and account deletion. Deletion covers new personal data too (meal area, dish experiences, rewards).
+- Sign-out and account deletion. Deletion covers new personal data too (meal area, dish experiences, rewards), and the sign-in identity (D061).
+- Required before outside testers (D061): that full deletion, no exact Home or Work point stored on the server, and a privacy policy link in the app.
 - Private TestFlight distribution (D009).
 
 ### 9.2 Onboarding and preferences
@@ -151,13 +152,14 @@ The dish catalog is Nosh's own shared list of dishes (D040, as amended by D046).
 - Every catalog fact is marked as generated, reviewed, or source-backed. The catalog is versioned as "edition.release"; the 5,495-dish catalog of 2 December 2026 is catalog 1.0 (D053).
 - How one restaurant prepares a dish belongs to that restaurant's offering, not the catalog.
 - A menu item is never guessed into a more specific dish. A menu line that names only a generic dish ("fried rice") is mapped from its own name and description first; then from the restaurant's cuisine, only when exactly one qualified dish fits (marked inferred); otherwise the owner decides once for that restaurant (D054). A choice of protein ("chicken fried rice") is the restaurant's version, recorded on the offering.
-- Generated facts stay marked generated until reviewed. For now the owner reviews by hand; a later workflow of offline review agents is planned but not designed (D047).
+- Generated facts stay marked generated until reviewed. For now the owner reviews by hand; a later workflow of offline review agents is designed but not built (D047, D059). The owner still decides home countries, merges, renames and removals.
+- An off-putting dish keeps its catalog entry but is never suggested (D059). The setting for this is not built.
 - Target size about 10,000 dishes, built deliberately with the founder hands-on. LLMs may help offline, with an evaluation set (D041). For catalog generation that set is the existing answer key, updated to rules v1.1, with a pass mark per batch (D053).
 - Cuisine comes from the catalog.
 
 ### 9.4 Restaurant and menu acquisition; the published offering index
 
-> **Status:** Started. A table for provider menu items, a loader for a MealMe pull and a purge exist, and so do mapping to the catalog, the owner's review and publishing (2026-12-22). Some of their rules are only proposed (D057). No real offering has been reviewed or published, and the San Mateo index is not built. No source is selected. Suggestions still read only the 20 fictional fixture restaurants.
+> **Status:** Started. A table for provider menu items, a loader for a MealMe pull and a purge exist, and so do mapping to the catalog, the owner's review and publishing (2026-12-22). Their rules are in D057. No real offering has been reviewed or published, and the San Mateo index is not built. No source is selected. Suggestions still read only the 20 fictional fixture restaurants.
 
 An **offering** is one dish that one branch serves. The **published offering index** is Nosh's stored list of reviewed offerings (D034).
 
@@ -194,7 +196,7 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 - Respect the configured days, window, time zone, and on/off setting. Never send more than one initial notification per user and meal window.
 - The app works without notifications.
 - No background location, geofencing, or continuous tracking (D010).
-- Cell size, how the area is confirmed and changed, how long it is kept, whether Home/Work spots remain, and notification timing and content are open (§17).
+- Cell size, how the area is confirmed and changed, how long it is kept, and notification timing and content are open (§17).
 
 **Superseded:** D023's "notifications never name a restaurant" (now: a dish may be named when a meal area exists). D021's Google map and Google Maps handoff were superseded before being built; which map the card shows and which maps app Go opens is open (§17). Today Go opens Apple Maps.
 
@@ -204,7 +206,7 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 
 - One suggestion session per user and meal window (D037).
 - **Go** records intent. Go is final for that window; there is no "change my pick".
-- **Dine in or takeout/delivery (D050; built only in the owner's personal mode, D051).** After Go, the app asks "Dine in, or takeout/delivery?" Dine in opens a maps app with directions to the branch. Takeout/delivery opens the restaurant's page in a delivery app (for example Grubhub) by link (Project ADR 0005). Nosh never places the order. Either way the after-meal confirmation is unchanged.
+- **Dine in or takeout/delivery (D050; built only in the owner's personal mode, D051).** After Go, the app asks "Dine in, or takeout/delivery?" Dine in opens a maps app with directions to the branch. Takeout/delivery opens the restaurant's page in a delivery app (for example Grubhub) by link (Project ADR 0005). An app with a known direct link comes first and the others open as searches (D060, not built). Nosh never places the order. Either way the after-meal confirmation is unchanged.
 - **Another** shows the next suggestion in the same session.
 - **Not today** ends the session for that meal. It is timing feedback, not dislike of the food.
 - The system may replace an unanswered proposal (for example the location changed or the offering went stale). This is recorded separately from user responses, with a reason.
@@ -326,9 +328,9 @@ Enjoyment rate is the guardrail D033 names. The rest of this list is proposed fo
 
 - **Downtown San Mateo** is the first hand-verified offering index.
 - Neighborhoods in San Francisco, San Jose, and New York City are comparison samples only.
-- A source-comparison experiment runs about 40 restaurants (10 per area) through each vendor trial and through crawling restaurants' own websites.
+- A source-comparison experiment runs the same 40 newly drawn restaurants through each vendor trial and through crawling restaurants' own websites. The 20 in downtown San Mateo decide the result; the 20 elsewhere are for information (D058).
 - It measures: correct branch, menu presence, item detail, freshness, mapping accuracy, review minutes, cost per usable offering, and license rights to store, process, and display.
-- Pass/fail thresholds are set before any results are looked at.
+- The pass/fail marks are set in D058. Results seen before that are set aside.
 - A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants. It found about 18 of 40 (45%). No source is selected, and MealMe's rights to store its content are not resolved.
 - Datafiniti, MealMe, and RelevantData are candidates, not selected. Nothing about their coverage or prices is assumed, and no licence is confirmed. **Planning assumption (owner, 2026-12-21):** plan as if MealMe permits our intended use of its data. MealMe has not confirmed this, and no licence has been granted.
 - Until the experiment reports, the only supply is the hand-verified San Mateo index.
@@ -433,7 +435,7 @@ These are not decided. The full, canonical list is "Open questions" at the end o
 
 1. **Answered by D046 (2026-11-17):** one home country per dish; contested origins settled by the owner in review (D047). How a menu line naming only a generic dish is mapped is **answered by D054 (2026-12-18)** (Q1).
 2. The monthly budget (Q2, D043).
-3. Which sources, the experiment's pass/fail thresholds, and each source's rights (Q3, D042).
+3. Which sources, and each source's rights (Q3, D042). The experiment's pass/fail thresholds are **answered by D058 (2026-12-22)**.
 4. Who supplies live place status and hours, and what their terms require of the card (Q4).
 5. Which map the card shows and which maps app Go opens (Q5).
 6. Policy balance between familiar and exploratory dishes, left open until the pilot reports (Q6, D044).
@@ -441,27 +443,27 @@ These are not decided. The full, canonical list is "Open questions" at the end o
 8. How the price ceiling applies to dish offerings (Q8).
 9. What Another, Not today, and "Been here" teach the dish policy (Q9).
 10. Which explicit constraints onboarding collects and their wording (Q10).
-11. Meal-area cell size, confirmation, retention, and the fate of Home/Work spots (Q11).
+11. Meal-area cell size, confirmation, and retention (Q11). Home/Work spots are **answered by D061 (2026-12-22)**: no exact points on the server.
 12. Notification content and actions; the lasting send time (the pilot's 15-minute nudge is a hypothesis, D044) (Q12).
 13. How the user reports "I ate something else", including dishes not in the catalog (Q13).
 14. What "active user" and "week two" mean, and any target values (Q14).
 15. What the app shows for frozen restaurant history; when old endpoints are retired (Q15).
 16. What the avatar, cosmetics, and journal entries are (Q16).
-17. Who reviews generated facts is **answered by D047 (2026-11-17)**: the owner, for now. Catalog generation's evaluation set, pass mark and version numbering are **answered by D053 (2026-12-18)**. Still open: the menu-mapping evaluation set and pass mark, and the design of the later agent review workflow (Q17).
-18. Deleting the sign-in identity (Q18).
+17. Who reviews generated facts is **answered by D047 (2026-11-17)**: the owner, for now. Catalog generation's evaluation set, pass mark and version numbering are **answered by D053 (2026-12-18)**. The agent review workflow is **answered by D059 (2026-12-22)**. Still open: the menu-mapping evaluation set and pass mark (Q17).
+18. **Answered by D061 (2026-12-22):** deleting an account also deletes the sign-in identity, before outside testers (Q18).
 19. **Answered by D048 (2026-11-17):** an unsent confirmation is stored and retried in Milestone 5 (no general offline queue); the EAS/TestFlight build and the Fly.io deployment are in Milestone 6; the owner makes real icons before the first TestFlight build (Q19).
 20. What onboarding asks about dishes, and how the answers shape a new user's first suggestions (Q20).
 21. Whether the same dish or branch may be suggested again in a session or in back-to-back meal windows (Q21).
 22. **Answered by D046 (2026-11-17):** there is no variant level; a newly named version is its own dish and counts as personally new (Q22).
 23. What the user sees when nothing is eligible, and whether any rule may be relaxed (Q23).
 24. Planned schema details. How variants are stored is **answered by D046** (no variant level). Still open: system-superseded proposals, correction events, and the existing proposal columns (Q24).
-25. What happens to a published offering when the content behind it expires or is purged (Q25).
+25. **Answered by D057 (2026-12-22):** an offering leaves the index when the menu behind it expires, and is deleted when its only source is purged (Q25).
 26. What "scheduled eating time" means when the schedule stores a window (Q26).
 27. When the pick is prepared, how long it stays valid, and what shows before one exists (Q27).
 28. The exact rule for counting first-pick meals (Q28).
 29. How pilot conversations are recorded and what participants are told (Q29).
 30. Whether text messages become a second delivery channel (D045, proposed), and if so the provider, cost, consent, and reply details (Q30).
-31. Dine in or takeout/delivery (D050): whether choosing delivery changes which offerings are eligible, which delivery app is used when several have the restaurant, and what the card shows when no delivery link is known (Q31).
+31. Dine in or takeout/delivery (D050): whether choosing delivery changes which offerings are eligible. Which delivery app comes first, and what shows without a link, are **answered by D060 (2026-12-22)** (Q31).
 
 ## 18. Exit criteria for this phase
 

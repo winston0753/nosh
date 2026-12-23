@@ -1,5 +1,16 @@
 # Project Notes
 
+## 2026-12-23 — The owner's answers of 2026-12-22 recorded; a merge sends an offering back to review
+
+Branch `decisions/2026-12-22-owner-answers`, from `main` at `0a1c39d`. No migration, API route, ranking or mobile change.
+
+- **D057 is accepted,** except its row 10 (the menu-mapping evaluation set and pass mark), which stays open while a draft is prepared. The owner changed row 12 (merges) and chose the gathered restaurant lists as the source of cuisines (row 8).
+- **Code (D057, row 12):** after a catalog merge, an offering that moves to another dish returns to pending, with its review cleared, and is not published. Before, it kept its approval and stayed published. If the restaurant already offers that dish, that offering's own review stands and covers only the lines it saw; the lines that join it publish nothing until it is reviewed again.
+- **Not built: cuisines from the gathered lists.** The list holds a country label, not a cuisine, and its format is defined only by a file outside the repository. D057 says what is needed.
+- **MealMe:** the owner lets pilot testers see dishes from its menus before it confirms in writing. The default is unchanged (no source may be published), no licence has been granted, and its rows can still be purged.
+- **New decisions, none built:** D058 (the source experiment's pass marks and new sample), D059 (the agent catalog-review workflow), D060 (delivery links) and D061 (privacy work before outside testers).
+- **Open questions:** 18 and 25 are answered. 3, 11, 17 and 31 are answered in part.
+
 ## 2026-12-23 — D053's pass-mark readings confirmed
 
 Branch `docs/d053-pass-marks`, from `main`. **Docs only: no code changed.** Files: `DECISIONS.md`, `IMPLEMENTATION_HANDOFF.md` and notes.md.
