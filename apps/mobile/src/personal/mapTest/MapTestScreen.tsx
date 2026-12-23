@@ -21,7 +21,7 @@ import { TabSlider } from './TabSlider';
 import { perSecond, type Timing } from './timing';
 import { useFrameStats } from './useFrameStats';
 
-const TABS = ['Flavor country', 'Today', 'You'] as const;
+const TABS = ['Map', 'Today', 'You'] as const;
 const GLIDE = { duration: 650, easing: Easing.bezier(0.5, 0, 0.15, 1) };
 const RELEASE = { duration: 380, easing: Easing.out(Easing.cubic) };
 const hasPicture = (id: number) => dishImage(id) !== undefined;

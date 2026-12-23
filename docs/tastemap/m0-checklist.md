@@ -49,10 +49,10 @@ You can also open it with a link: in Safari on the iPhone, type the `exp://` add
 
 | Do this | What should happen |
 | --- | --- |
-| Swipe left or right, or tap the three buttons | The map glides between Flavor country, Today and You |
+| Swipe left or right, or tap the three buttons | The map glides between Map, Today and You |
 | Swipe up on Today | The map glides to the next of three towns |
-| Tap a town on Flavor country | A dark ring appears and its name shows below |
-| Tap **Next day** on Flavor country | Three towns fade out and three fade in |
+| Tap a town on the Map tab | A dark ring appears and its name shows below |
+| Tap **Next day** on the Map tab | Three towns fade out and three fade in |
 | Tap **Reset numbers** | All counts go back to zero |
 
 The numbers update when a glide ends. "UI" is the part of the phone that moves the map. "JS" is the part that runs the app's logic.
@@ -67,7 +67,7 @@ Tap **Reset numbers** before each check. Your eyes decide; the numbers back them
   Numbers that back it up, on the "Since reset" line: UI fps at least 90 percent of your phone's maximum (55 or more on a 60 Hz iPhone, 108 or more on a 120 Hz one), slow frames no more than 1 in 100, longest no more than 50 ms.
 - [ ] **2. The color flood is clean.** Go into Today and back out 10 times (the "floods" count helps). Pass: the color opens and closes every time without a hitch or a flash. Same numbers as check 1.
 - [ ] **3. It stays sharp.** Look closely at Today. Pass: the edge of the circle and the road look crisp. The painting may look slightly soft; ignore that, because larger cut-outs come in step 2.
-- [ ] **4. Every town answers the first tap.** On Flavor country, tap each town once. Tap the part of the town you can see: on a small phone, or with large text, the bottom panel can cover the lowest towns. Pass: it says "13 of 13 towns tapped" after 13 taps.
+- [ ] **4. Every town answers the first tap.** On the Map tab, tap each town once. Tap the part of the town you can see: on a small phone, or with large text, the bottom panel can cover the lowest towns. Pass: it says "13 of 13 towns tapped" after 13 taps.
 - [ ] **5. Memory stays level.** See below. Pass: after five minutes of use, memory has grown by less than 30 MB and stays under 300 MB.
 
 The numbers in checks 1 and 2 are starting limits that Claude added. The limits in check 5 come from the plan, which also calls them starting limits.

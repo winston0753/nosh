@@ -1,7 +1,7 @@
 /**
  * The map risk test's one camera (taste map milestone 0).
  *
- * `tab` runs 0 (Flavor country) to 1 (Today) to 2 (You), and `hop` runs 0 to 1
+ * `tab` runs 0 (Map) to 1 (Today) to 2 (You), and `hop` runs 0 to 1
  * while Today glides from one town to the next.  Both follow the finger, so every
  * in-between value is a valid camera.  All functions are worklets.
  */

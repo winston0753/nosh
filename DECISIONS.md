@@ -1216,6 +1216,7 @@ This answers open question 21 for the owner's phone only. The product's rule sta
 ### Decision
 
 - **One map replaces the separate screens.** Dishes are towns on a map of five flavor regions. Three views share it: Flavor country, Today and You.
+  - Note, 2026-12-22: by the owner's decision, the "Flavor country" tab is now labeled "Map".
 - **The map shows 13 towns a day,** 6 tried and 7 not, and about 3 change each day. Tried towns are in color, untried ones in pencil.
 - **Parts of D052 that this replaces:** the lunch ticket, swiping left for another pick, and tearing the stub to Go. They become the map's Today view, swiping up for another pick, and sliding to go.
 - **What stays:** how lunch is picked, the stored data, Go being final once recorded (D037), everything on the phone (D051), and a dish's week of rest (D055). The old screens keep working until the last step of the plan.
