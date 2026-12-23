@@ -509,9 +509,103 @@ async def test_merged_dish_moves_its_offerings_and_answers(
     assert await _index(offering_db) == [4]  # until the menus are mapped again
     report = await _map(offering_db)
     assert report.moved_to_merged_dish == 2
-    assert await _index(offering_db) == [4, 4]
-    assert (await _offerings(offering_db, Status.PENDING))[0].dish_id == 2
+    # Only the pad thai that b had already: nothing moved is published.
+    assert await _index(offering_db) == [4]
+    pending = await _offerings(offering_db, Status.PENDING)
+    assert [(o.store, o.dish_id) for o in pending] == [("north/a", 4), ("north/a", 2)]
     assert (await _map(offering_db)).evidence_written == 0
+
+
+@pytest.mark.parametrize("verdict", ["approve", "reject"])
+async def test_offering_moved_by_a_merge_waits_for_a_new_review(
+    offering_db: AsyncSession, area: Path, verdict: Verdict
+) -> None:
+    await _load(offering_db, area, "a", "Mapo Tofu")
+    await _map(offering_db)
+    await _decide(offering_db, verdict)
+    await _publish(offering_db)
+    (before,) = await _offerings(offering_db)
+    await merge_dishes(offering_db, 7, 4)
+    await _map(offering_db)
+
+    (moved,) = await _offerings(offering_db)
+    assert (moved.id, moved.dish_id) == (before.id, 4)
+    assert (moved.status, moved.published) == ("pending", False)
+    row = await offering_db.execute(select(DishOffering.reviewed_at, DishOffering.reviewed_lines))
+    assert row.one() == (None, None)
+    assert await _publish(offering_db) == 0  # not without a review
+    assert await _index(offering_db) == []
+
+    # Neither a repeated mapping nor the sheet from before the merge brings it back.
+    await _map(offering_db)
+    old_sheet = await decide_offerings(offering_db, [(before.id, before.seen, "approve")])
+    assert old_sheet.stale == [before.id]
+    assert await _publish(offering_db) == 0
+
+    assert (await _decide(offering_db, "approve")).changed == [before.id]
+    assert await _index(offering_db) == []  # approving does not publish
+    assert await _publish(offering_db) == 1
+    assert await _index(offering_db) == [4]
+
+
+@pytest.mark.parametrize("own_review", ["approve", "reject", None])
+async def test_merge_into_a_dish_the_branch_already_offers_keeps_that_review(
+    offering_db: AsyncSession, area: Path, own_review: Verdict | None
+) -> None:
+    await _load(offering_db, area, "a", "Mapo Tofu", "Pad Thai")
+    await _map(offering_db)
+    listed = {o.dish_id: o for o in await _offerings(offering_db)}
+    decisions: list[tuple[uuid.UUID, str, Verdict]] = [(listed[7].id, listed[7].seen, "approve")]
+    if own_review is not None:
+        decisions.append((listed[4].id, listed[4].seen, own_review))
+    await decide_offerings(offering_db, decisions)
+    await _publish(offering_db)
+    own = select(DishOffering.status, DishOffering.reviewed_lines, DishOffering.published_at).where(
+        DishOffering.id == listed[4].id
+    )
+    review = (await offering_db.execute(own)).one()
+    before = {o.dish_id: o for o in await _offerings(offering_db)}[4]
+    await merge_dishes(offering_db, 7, 4)
+    await _map(offering_db)
+
+    (left,) = await _offerings(offering_db)
+    assert left.id == listed[4].id
+    assert (await offering_db.execute(own)).one() == review
+    assert [item.name for item in left.lines] == ["Mapo Tofu", "Pad Thai"]
+    await _publish(offering_db)
+    assert await _index(offering_db) == ([4] if own_review == "approve" else [])
+
+    # What a sheet showed before the moved line joined is out of date.
+    changed_mind: Verdict = "approve" if own_review == "reject" else "reject"
+    old_sheet = await decide_offerings(offering_db, [(left.id, before.seen, changed_mind)])
+    assert (old_sheet.stale, old_sheet.changed) == ([left.id], [])
+
+
+async def test_line_joined_by_a_merge_publishes_nothing_until_it_is_reviewed(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Mapo Tofu", "Pad Thai")
+    await _map(offering_db)
+    await _decide(offering_db, "approve")
+    await _publish(offering_db)
+    await merge_dishes(offering_db, 7, 4)
+    await _map(offering_db)
+    assert await _index(offering_db) == [4]
+
+    # Without the line its own review saw, the offering has only the joined one.
+    reviewed = MenuItem.name == "Pad Thai"
+    await offering_db.execute(
+        update(MenuItem).where(reviewed).values(expires_at=datetime.now(UTC) - timedelta(days=1))
+    )
+    assert await _index(offering_db) == []
+    await offering_db.execute(delete(MenuItem).where(reviewed))
+    assert (await _map(offering_db)).back_to_pending == 1
+    (left,) = await _offerings(offering_db)
+    assert (left.status, left.published) == ("pending", False)
+
+    await _decide(offering_db, "approve")
+    await _publish(offering_db)
+    assert await _index(offering_db) == [4]
 
 
 async def test_purge_removes_what_was_built_from_the_source(
@@ -617,7 +711,7 @@ async def test_two_mappings_at_once_write_each_offering_once(committed: AsyncEng
     assert sorted(report.questions_added for report in reports) == [0, 1]
 
 
-async def test_mapping_waits_for_a_merge_and_keeps_the_review(committed: AsyncEngine) -> None:
+async def test_mapping_waits_for_a_merge_and_keeps_the_offering(committed: AsyncEngine) -> None:
     async with AsyncSession(committed) as session, session.begin():
         await _map(session)
         await _decide(session, "approve")
@@ -630,11 +724,11 @@ async def test_mapping_waits_for_a_merge_and_keeps_the_review(committed: AsyncEn
         await merge_dishes(merging, 4, 8)
         mapping = asyncio.create_task(run())
         done, _ = await asyncio.wait({mapping}, timeout=1)
-        assert not done  # a merge halfway through a mapping could lose the review
+        assert not done  # a merge halfway through a mapping could lose the offering
     assert (await mapping).moved_to_merged_dish == 1
     async with AsyncSession(committed) as session:
         (offering,) = await _offerings(session)
-        assert (offering.dish_id, offering.status) == (8, "approved")
+        assert (offering.dish_id, offering.status) == (8, "pending")
 
 
 def _run(module: str, *arguments: str, **environment: str) -> subprocess.CompletedProcess[str]:

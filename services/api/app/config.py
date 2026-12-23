@@ -63,8 +63,7 @@ class Settings(BaseSettings):
     # A native mobile app does not need CORS; leave empty to disable entirely.
     cors_origins: str = ""
 
-    # Dish offerings.  Both defaults are the cautious answer to a question the
-    # owner has not decided (D057).
+    # Dish offerings.  The owner accepted both cautious defaults (D057).
     # Comma-separated menu sources whose offerings may be published.  Empty: none.
     offering_publishable_sources: str = ""
     # Days a published offering outlives the expiry of its last menu line.

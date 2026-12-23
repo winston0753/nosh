@@ -79,6 +79,7 @@ class MapReport:
     offerings_removed: int = 0
     # Reviewed offerings that no longer have a line the reviewer saw.
     back_to_pending: int = 0
+    # Now waiting for a new review, or joined with the offering already there.
     moved_to_merged_dish: int = 0
     evidence_written: int = 0
     evidence_removed: int = 0
@@ -136,7 +137,8 @@ async def map_menus(db: AsyncSession, *, apply: bool) -> MapReport:
     """Bring offerings, evidence and questions in line with the stored menus.
 
     Running it again changes nothing.  Reviews stay as long as one of the lines
-    the reviewer saw is still there and still means the same dish.
+    the reviewer saw is still there and still means the same dish.  An offering
+    whose dish was merged into another waits for a new review.
     """
     await lock_menus(db)
     # A merge that commits halfway through would make a reviewed offering look
@@ -221,7 +223,10 @@ async def _map(db: AsyncSession) -> MapReport:
 async def _follow_merges(db: AsyncSession, redirects: dict[int, int], report: MapReport) -> None:
     """Move offerings and answers from a merged dish to the dish it became.
 
-    If the branch already offers that dish, its own offering and review stay.
+    The review was of the old dish, so a moved offering waits for a new one and is
+    not published (D057).  If the branch already offers the dish it became, that
+    offering and its own review stay, and the moved lines join it.  That review does
+    not cover them: they publish nothing until the offering is reviewed again.
     """
     if not redirects:
         return
@@ -246,7 +251,15 @@ async def _follow_merges(db: AsyncSession, redirects: dict[int, int], report: Ma
         else:
             taken.add(target)
             await db.execute(
-                update(DishOffering).where(DishOffering.id == offering.id).values(dish_id=target[1])
+                update(DishOffering)
+                .where(DishOffering.id == offering.id)
+                .values(
+                    dish_id=target[1],
+                    status=Status.PENDING,
+                    reviewed_at=None,
+                    reviewed_lines=None,
+                    published_at=None,
+                )
             )
         report.moved_to_merged_dish += 1
     for question in await db.scalars(
