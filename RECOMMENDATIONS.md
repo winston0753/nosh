@@ -203,7 +203,7 @@ These are not part of phase one. Each would need its own ground truth, failure c
 `build_candidates` keeps a place only when all of these pass:
 
 1. The place is active.
-2. It is within **a fixed 1,600 m radius** of the session's anchor point. The anchor is the transient device location sent with the request or a saved Home/Work spot. (The app today always sends a hard-coded San Francisco Mission point.)
+2. It is within **a fixed 1,600 m radius** of the session's anchor point. The anchor is the transient location sent with the request. (The app today always sends a hard-coded San Francisco Mission point.)
 3. The user's state for it is not `visited`. This includes places marked "Been here already" and places confirmed through Nosh.
 4. The user's state for it is not `not_interested`.
 5. It has not already been proposed in this session.

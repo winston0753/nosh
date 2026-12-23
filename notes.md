@@ -1,5 +1,16 @@
 # Project Notes
 
+## 2026-12-23 — Privacy work before outside testers (D061)
+
+Branch `privacy/before-testers`, from `decisions/2026-12-22-owner-answers` (PR #32, since merged; `main` is merged in). Migration `0009`; API and mobile changes. No ranking change.
+
+- **Account deletion:** new `DELETE /v1/me/account` deletes product data, then the Supabase identity (`app/auth/admin.py`). A retry finishes a half-done deletion. Without `SUPABASE_SERVICE_ROLE_KEY` it answers 503 and deletes nothing. Settings has "Delete my account" with a confirmation, then signs out. "Delete my Nosh data" stays.
+- **Fixed after an independent review:** a wrong key, or one with characters that cannot be sent, deleted product data and then failed on every retry. The server now looks the user up with the key first; if that fails, it answers 503 and deletes nothing. D061's question 4 now also names requests in progress during a deletion.
+- **Home and Work points:** migration 0009 drops `saved_anchors` and every point in it. **API contract:** the `/v1/me/anchors` routes and the session request's `anchor` are gone; `location` is required. The app never used either.
+- **Logs:** no code logs a coordinate. Database errors could have carried one in their query parameters, so parameters are now hidden.
+- **Privacy policy link:** sign-in and both settings screens, from `EXPO_PUBLIC_PRIVACY_POLICY_URL`; hidden while unset.
+- **Not done:** the policy and its address, the service-role key, and a deletion against a real Supabase project (tests use a fake). D061 lists five choices awaiting the owner; the one to settle before the app sends a real location is the exact distances kept with each suggestion.
+
 ## 2026-12-23 — The owner's answers of 2026-12-22 recorded; a merge sends an offering back to review
 
 Branch `decisions/2026-12-22-owner-answers`, from `main` at `0a1c39d`. No migration, API route, ranking or mobile change.

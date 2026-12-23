@@ -180,23 +180,6 @@ def test_meal_schedule_rejects_invalid_body(client, auth_headers, override, fiel
     assert resp.json()["field"] == field
 
 
-@pytest.mark.parametrize("kind", ["office", "HOME", ""])
-def test_anchor_kind_rejected(client, auth_headers, kind: str) -> None:
-    resp = client.put(
-        f"/v1/me/anchors/{kind}", json={"latitude": 37.7, "longitude": -122.4}, headers=auth_headers
-    )
-    assert resp.status_code in (404, 405, 422), resp.text
-
-
-@pytest.mark.parametrize(
-    "coords", [{"latitude": 91, "longitude": 0}, {"latitude": 0, "longitude": -181}, {}]
-)
-def test_anchor_coordinates_rejected(client, auth_headers, coords) -> None:
-    resp = client.put("/v1/me/anchors/home", json=coords, headers=auth_headers)
-    assert resp.status_code == 422, resp.text
-    assert resp.json()["code"] == "validation_error"
-
-
 _HERE = {"latitude": 37.759, "longitude": -122.419}
 
 
@@ -217,13 +200,12 @@ def test_session_key_shape_rejected(client, auth_headers, key: str) -> None:
 @pytest.mark.parametrize(
     "extra",
     [
-        {},  # neither
-        {"location": _HERE, "anchor": "home"},  # both
-        {"anchor": "office"},
+        {},
+        {"anchor": "home"},  # saved spots are gone (D061)
         {"location": {"latitude": 95, "longitude": 0}},
     ],
 )
-def test_session_anchor_shape_rejected(client, auth_headers, extra) -> None:
+def test_session_without_valid_location_rejected(client, auth_headers, extra) -> None:
     resp = client.post(
         "/v1/suggestion-sessions",
         json={"meal_window_key": "2026-10-12#lunch", **extra},

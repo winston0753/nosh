@@ -376,7 +376,7 @@ New dependencies are installed once against the final SDK. Expo Router, React Na
 
 ## D020 — Current location first; a meal schedule replaces dining contexts
 
-- **Status:** Implemented (2026-10-25, migration 0005) — server, schedule survey, and Home/Work API; the app does not request the device location and anchors at a placeholder point. Amended by D035 (2026-11-10, not implemented): the meal schedule and the one-session-per-meal-window key stay; the location basis becomes a user-confirmed coarse meal area per meal. Amended by D061 (2026-12-22, not implemented): the server stops storing exact Home and Work points before outside testers
+- **Status:** Implemented (2026-10-25, migration 0005) — server, schedule survey, and Home/Work API; the app does not request the device location and anchors at a placeholder point. Amended by D035 (2026-11-10, not implemented): the meal schedule and the one-session-per-meal-window key stay; the location basis becomes a user-confirmed coarse meal area per meal. Amended by D061 (implemented 2026-12-23, migration 0009): the saved Home and Work spots, their API and their stored points are removed
 - **Date:** 2026-10-20
 
 ### Decision
@@ -1431,7 +1431,7 @@ The loader never overwrites a reviewed fact, so marking first would block the co
 
 ## D061 — Privacy work required before outside testers
 
-- **Status:** Accepted (not implemented)
+- **Status:** Partially implemented (2026-12-23) — the code for all three is built (migration 0009). Still missing before outside testers: the policy itself and its address, and the server's key for deleting identities. The choices marked below await the owner
 - **Date:** 2026-12-22
 - **Relates to:** D009, D035, D048; open questions 11 and 18. **Amends:** D020 (the saved Home and Work points)
 
@@ -1450,11 +1450,29 @@ All three are required before anyone outside uses the product:
 
 ### Consequences
 
-- Open question 18 is answered: the sign-in identity must go too. How it is done is implementation work. Deleting a Supabase sign-in needs a credential the server does not hold today.
+- Open question 18 is answered: the sign-in identity must go too. Deleting a Supabase sign-in needs a credential that only the server may hold (see the implementation below).
 - The Home/Work part of open question 11 is answered. The rest of question 11 stays open.
-- The saved-anchor endpoints, their table and the `home` and `work` session anchors need a change with a tested migration. Until then the API still accepts and stores the points.
+- The saved-anchor endpoints, their table and the `home` and `work` session anchors are removed, with a tested migration.
 - The privacy policy itself has to be written and hosted.
-- This is part of getting ready for Milestone 6's tester build. The owner's personal build is not affected.
+- This is part of getting ready for Milestone 6's tester build. The owner's personal build is not affected, except that its settings also show the policy link once an address is set.
+
+### Implementation (2026-12-23)
+
+- **Account deletion.** `DELETE /v1/me/account` first checks, with a read-only lookup of the user, that Supabase accepts the server's key. It then deletes the product data, then the Supabase identity through the Auth admin API. The order is deliberate: someone whose identity is gone could never sign in to remove what was left. If the identity cannot be deleted, the answer is `502 identity_deletion_failed`, the person can still sign in, and repeating the request finishes the job. An identity that is already gone counts as success.
+- **It fails closed.** Without a usable `SUPABASE_SERVICE_ROLE_KEY`, when the lookup is refused or fails, and always in local-dev mode, the answer is `503 account_deletion_unavailable` and nothing is deleted.
+- **Home and Work.** Migration 0009 drops `saved_anchors` with every stored point. Its downgrade recreates the table empty. The three `/v1/me/anchors` routes and the `anchor` field of a session request are gone, so a session request must carry `location`.
+- **Logs.** Database errors no longer include query parameters, which could hold the location sent with a session request.
+- **Privacy policy link.** On the sign-in screen and in both settings screens, from `EXPO_PUBLIC_PRIVACY_POLICY_URL`. Without an `https://` address there is no link.
+
+**Awaiting the owner.** The build needed an answer to each of these and took the cautious one:
+
+| # | Question | What the build does now |
+|---|---|---|
+| 1 | Does "Delete my Nosh data" (keeps the sign-in) stay beside "Delete my account"? | It stays |
+| 2 | Is there a grace period in which a deletion can be undone? | No. Deletion is immediate and final, after one confirmation |
+| 3 | What replaces the Home and Work spots before the meal area exists? | Nothing. The points were removed, not coarsened, because the cell size is open (question 11) |
+| 4 | An access token stays valid until it expires (one hour by default in Supabase). In that time another signed-in device could write new data for a deleted account. A request already in progress that commits just after the deletion can also leave rows. Should the server remember deleted user IDs to refuse such writes, or make a user's requests wait for each other with a per-user lock? | Neither is built, so both gaps remain. Remembering means keeping an ID after deletion. A lock alone covers only requests in progress, not later ones with a token that is still valid |
+| 5 | Each suggestion keeps its exact distance from the location used. Several of them together could reveal that location. Should distances be rounded or dropped? | Unchanged, because the app sends only a fixed placeholder location today. Needs an answer before the app sends a real one |
 
 ## Open questions
 
@@ -1479,7 +1497,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 15. **Legacy screens (D036).** What the app shows for frozen restaurant history, and when the visit and place-state write endpoints are retired.
 16. **Avatar and journal (D039).** What the avatar and its cosmetics are, and what a journal entry contains.
 17. **Catalog process (D040, D041).** Who reviews generated facts: **answered by D047 (2026-11-17)** — the owner, by hand, for now. Catalog generation's evaluation set and pass mark, and how catalog versions are numbered: **answered by D053 (2026-12-18)** — the existing answer key (updated to rules v1.1), a two-level pass mark per batch, and "edition.release" numbers. The design of the later agent review workflow (D047): **answered by D059 (2026-12-22)**. Still open: the evaluation set and pass mark for menu mapping (a scorer and a file format exist, and a draft is being prepared for the owner's sign-off; D057, row 10).
-18. **Sign-in identity deletion.** **Answered by D061 (2026-12-22):** deleting an account also deletes the sign-in identity, and this is required before outside testers. Not built: today only product data is deleted, and the mechanism is left to the implementation.
+18. **Sign-in identity deletion.** **Answered by D061 (2026-12-22):** deleting an account also deletes the sign-in identity, and this is required before outside testers. Built on 2026-12-23; D061 describes how.
 19. **Earlier tester-readiness work.** **Answered by D048 (2026-11-17):** no general offline write queue; Milestone 5 stores and retries an unsent after-meal confirmation; Milestone 6 has the EAS/TestFlight build and the Fly.io deployment (D030); the owner makes real icons before the first TestFlight build.
 20. **Initial dish preferences (cold start).** What onboarding asks about dishes, and how those answers shape suggestions for a new user who has no dish experiences yet.
 21. **Repetition.** Whether the same dish, or the same branch, may be proposed again within a session or in back-to-back meal windows. The personal build has its own answer (D055); the product's stays open.

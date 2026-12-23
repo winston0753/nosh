@@ -21,6 +21,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import PrivacyPolicyLink from '../../src/components/PrivacyPolicyLink';
 import { useAuth } from '../../src/hooks/useAuth';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -53,6 +54,7 @@ export default function SignInScreen() {
         <Text style={styles.title}>Nosh</Text>
         <Text style={styles.subtitle}>Try more good restaurants nearby.</Text>
         {mode === 'supabase' ? <EmailCodeSignIn /> : <LocalDevSignIn />}
+        <PrivacyPolicyLink textStyle={styles.link} />
       </View>
     </KeyboardAvoidingView>
   );

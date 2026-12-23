@@ -27,8 +27,8 @@ class SuggestionSession(Base):
     meal_window_key: Mapped[str] = mapped_column(String(50), nullable=False)  # YYYY-MM-DD#meal_type
     # Version of the user's meal_schedules row for this meal when the session began.
     schedule_version: Mapped[int] = mapped_column(Integer, nullable=False)
-    # Where the session was anchored: device (foreground location), home, or
-    # work; legacy_context for sessions migrated from dining contexts.
+    # Where the session was anchored: device (foreground location).  Older rows
+    # may say home or work (saved spots, removed by D061) or legacy_context.
     # The coordinate itself is never stored on the session (D017).
     anchor_source: Mapped[str] = mapped_column(String(20), nullable=False)
     state: Mapped[str] = mapped_column(String(50), default="active", nullable=False)

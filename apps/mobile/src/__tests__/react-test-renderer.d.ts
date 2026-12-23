@@ -15,11 +15,14 @@ declare module 'react-test-renderer' {
     find(predicate: (node: ReactTestInstance) => boolean): ReactTestInstance;
     findAll(predicate: (node: ReactTestInstance) => boolean): ReactTestInstance[];
     findAllByType(type: ElementType): ReactTestInstance[];
+    findByProps(props: Record<string, unknown>): ReactTestInstance;
   }
 
   export interface ReactTestRenderer {
     readonly root: ReactTestInstance;
+    update(element: ReactElement): void;
     unmount(): void;
+    toJSON(): unknown;
   }
 
   export function create(element: ReactElement): ReactTestRenderer;

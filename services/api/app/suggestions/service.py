@@ -15,7 +15,6 @@ from app.core.errors import (
     ConflictError,
     ForbiddenError,
     InvalidStateError,
-    NoshError,
     NotFoundError,
     ValidationFailedError,
 )
@@ -24,7 +23,7 @@ from app.places.service import build_candidates, upsert_user_place_state
 from app.recommendations.engine import POLICY_VERSION, recommend
 from app.recommendations.priors import build_cuisine_stats
 from app.recommendations.types import CuisineStats, RecommendationResult
-from app.schedules.service import get_anchor_point, lock_meal_plan
+from app.schedules.service import lock_meal_plan
 from app.schedules.validation import check_meal_window_key, parse_meal_window_key
 from app.suggestions.models import Proposal, ProposalResponse, SuggestionSession
 from app.suggestions.schemas import ProposalResponse_Schema
@@ -33,7 +32,7 @@ from app.suggestions.schemas import ProposalResponse_Schema
 _CLIENT_EVENT_ID_CONSTRAINT = "proposal_responses_client_event_id_key"
 _PROPOSAL_RESPONSE_CONSTRAINT = "uq_proposal_responses_proposal_id"
 
-# Candidates must be within walking range of the anchor.
+# Candidates must be within walking range of the session's location.
 WALKING_RADIUS_METERS = 1600.0
 
 # Responses that close the session, and those that advance to the next candidate.
@@ -59,23 +58,21 @@ async def get_or_create_session(
     user_id: uuid.UUID,
     meal_window_key: str,
     *,
-    location: tuple[float, float] | None = None,
-    anchor: str | None = None,
+    location: tuple[float, float],
 ) -> SuggestionSession:
     """Idempotent: returns the user's session for the window, or creates it.
 
-    ``location`` is the device's (longitude, latitude); ``anchor`` names a
-    saved Home/Work spot.  Exactly one is given (enforced by the schema).  The
-    coordinate is used once to rank candidates and is never stored or logged.
+    ``location`` is the device's (longitude, latitude).  It is used once to rank
+    candidates and is never stored or logged.
 
     Concurrent-safe: locks the user's meal_schedules row for the meal before
     creating, so simultaneous requests for one window insert exactly one
     session; the (user_id, meal_window_key) unique constraint backs this up.
 
     The key must name an enabled meal of the user's schedule, on one of its
-    active days, with a valid stored schedule (422 ``validation_error``).  An
-    unset anchor is 422 ``anchor_not_set``.  With no eligible candidates the
-    session is created closed with state ``no_candidates``.
+    active days, with a valid stored schedule (422 ``validation_error``).  With no
+    eligible candidates the session is created closed with state
+    ``no_candidates``.
     """
     try:
         _, meal_type = parse_meal_window_key(meal_window_key)
@@ -109,25 +106,11 @@ async def get_or_create_session(
     if session is not None:
         return session
 
-    point: tuple[float, float] | None
-    if location is not None:
-        point, anchor_source = location, "device"
-    else:
-        assert anchor is not None
-        point, anchor_source = await get_anchor_point(db, user_id, anchor), anchor
-    if point is None:
-        raise NoshError(
-            code="anchor_not_set",
-            message=f"No {anchor} spot is saved",
-            status_code=422,
-            field="anchor",
-        )
-
     session = SuggestionSession(
         user_id=user_id,
         meal_window_key=meal_window_key,
         schedule_version=plan.version,
-        anchor_source=anchor_source,
+        anchor_source="device",
         state="active",
         policy_version=POLICY_VERSION,
         candidate_queue=[],
@@ -135,7 +118,7 @@ async def get_or_create_session(
     db.add(session)
     await db.flush()
 
-    session.candidate_queue = await _rank_candidates(db, session, user_id, point, meal_type)
+    session.candidate_queue = await _rank_candidates(db, session, user_id, location, meal_type)
     if await _advance(db, session) is None:
         session.state = "no_candidates"
         session.closed_at = datetime.now(UTC)

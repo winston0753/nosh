@@ -196,6 +196,11 @@ npx expo start                # press i for the iOS simulator
 
 With the Supabase values left empty, sign in with any UUID; the API must have `AUTH_LOCAL_DEV=true`. To use email codes instead, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the app, and `SUPABASE_URL` with `AUTH_LOCAL_DEV=false` in the API. Supabase's Magic Link and Confirm signup email templates must include `{{ .Token }}`, which needs custom SMTP set up in Supabase first.
 
+Two settings are needed before outside testers (D061):
+
+- **`SUPABASE_SERVICE_ROLE_KEY`** (API, `services/api/.env` or the deployment's secrets): lets the server delete a user's sign-in when they choose "Delete my account". It can act on every account, so it must never go in the app. Without it, and always with `AUTH_LOCAL_DEV=true`, that request answers `503 account_deletion_unavailable` and deletes nothing. The same answer comes when Supabase refuses the key or cannot be reached: the server looks the user up with the key before it deletes anything.
+- **`EXPO_PUBLIC_PRIVACY_POLICY_URL`** (app, at build time): the `https://` address of the privacy policy, linked from the sign-in and settings screens. Without it, the app shows no link.
+
 ### Personal build (owner only)
 
 An owner-only build that runs entirely on one iPhone (D051). It needs a private data file and the owner's Expo and Apple accounts, so it can't be built from this repository alone; the steps below are the owner's runbook. It is the lunch-pick loop as an app: pick dishes you enjoy, get one dish at one downtown San Mateo restaurant for lunch, press Go, say how you're getting it, and tell Nosh afterwards what you ate. Everything stays on the phone: the San Mateo data is built into the app, and your history and settings are saved on the device. There is no sign-in and no server. Without the setting below, the app is the normal app.
@@ -300,8 +305,8 @@ npx expo install --check && npx expo-doctor
 services/api/
   app/
     api/              Version 1 router
-    auth/             Supabase token checks and the local-development adapter
-    schedules/        Meal schedule and saved places (home, work)
+    auth/             Supabase token checks, identity deletion and the local-development adapter
+    schedules/        Meal schedule
     catalog/          Dish catalog: tables, checks, loading, merges, batch scoring
     menus/            Provider menu items: table, reading a pull, loading, purge
     offerings/        Dish offerings: mapping menu lines, review, publishing, scoring
@@ -309,7 +314,7 @@ services/api/
     recommendations/  policy_v0 ranking engine (pure functions)
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
     visits/           Confirmation, ratings, history, monthly progress
-    users/            Profile and deletion of product data
+    users/            Profile, and deletion of product data or the whole account
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
   jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, menu mapping, offering review, mapping scorer)
@@ -335,7 +340,7 @@ docs/                 Historical research and early design notes (not canonical)
 - **Placeholder location.** The app anchors every session at one fixed San Francisco point.
 - **Suggestions only when you open the app.** There are no push notifications yet; the database has tables for them, but there is no sending worker.
 - **No reminder after Go.** The confirmation screen opens right after Go; "Remind me later" just closes it.
-- **API-only features.** Saved home and work places, place-state edits and rating corrections exist in the API, but the app has no screens for them.
+- **API-only features.** Place-state edits and rating corrections exist in the API, but the app has no screens for them.
 - **Price ceiling not applied.** You can set one in the app, but ranking doesn't use it yet.
 - **No offline retry.** Failed writes are not queued for retry.
 - **Dishes only in the personal build.** The normal app still suggests restaurants. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.

@@ -7,8 +7,6 @@
  */
 
 import type {
-  Anchor,
-  AnchorKind,
   Coordinate,
   MealSchedule,
   MealScheduleUpdate,
@@ -18,7 +16,6 @@ import type {
   ResponseAction,
   ResponseResult,
   Session,
-  SessionAnchor,
   Visit,
   VisitCreate,
 } from './types';
@@ -69,13 +66,21 @@ export class NoshClient {
 
   /**
    * Delete all Nosh product data for the current user.
-   * Does NOT delete the Supabase Auth identity.
+   * Does NOT delete the sign-in identity; `deleteMyAccount` does.
    */
   deleteMyProductData(): Promise<void> {
     return this.request('/v1/me/product-data', { method: 'DELETE' });
   }
 
-  // ---- Meal schedule and Home/Work spots ----
+  /**
+   * Delete the current user's product data and sign-in identity.  Repeating it
+   * is safe and finishes a deletion that failed part-way.
+   */
+  deleteMyAccount(): Promise<void> {
+    return this.request('/v1/me/account', { method: 'DELETE' });
+  }
+
+  // ---- Meal schedule ----
 
   getMealSchedule(): Promise<MealSchedule> {
     return this.request('/v1/me/meal-schedule');
@@ -87,21 +92,6 @@ export class NoshClient {
       method: 'PUT',
       body: JSON.stringify(body),
     });
-  }
-
-  listAnchors(): Promise<Anchor[]> {
-    return this.request('/v1/me/anchors');
-  }
-
-  setAnchor(kind: AnchorKind, point: Coordinate): Promise<Anchor> {
-    return this.request(`/v1/me/anchors/${kind}`, {
-      method: 'PUT',
-      body: JSON.stringify(point),
-    });
-  }
-
-  deleteAnchor(kind: AnchorKind): Promise<void> {
-    return this.request(`/v1/me/anchors/${kind}`, { method: 'DELETE' });
   }
 
   // ---- Places ----
@@ -120,10 +110,10 @@ export class NoshClient {
    * Open (or fetch) the session for a meal window.  The location is used once
    * to rank nearby places and is never stored by the API.
    */
-  createOrGetSession(mealWindowKey: string, anchor: SessionAnchor): Promise<Session> {
+  createOrGetSession(mealWindowKey: string, location: Coordinate): Promise<Session> {
     return this.request('/v1/suggestion-sessions', {
       method: 'POST',
-      body: JSON.stringify({ meal_window_key: mealWindowKey, ...anchor }),
+      body: JSON.stringify({ meal_window_key: mealWindowKey, location }),
     });
   }
 

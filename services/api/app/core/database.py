@@ -20,7 +20,9 @@ class Base(DeclarativeBase):
 def _make_engine(url: str | None = None) -> AsyncEngine:
     settings = get_settings()
     db_url = url or settings.async_database_url
-    return create_async_engine(db_url, echo=False, pool_pre_ping=True)
+    # Database errors reach the log with their query.  Its parameters can hold a
+    # user's coordinates, so keep them out.
+    return create_async_engine(db_url, echo=False, pool_pre_ping=True, hide_parameters=True)
 
 
 _engine: AsyncEngine | None = None

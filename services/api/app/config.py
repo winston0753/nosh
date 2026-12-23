@@ -5,7 +5,7 @@ from enum import StrEnum
 from functools import lru_cache
 from urllib.parse import urlparse
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Only true loopback addresses are considered local.  0.0.0.0 and *.local are NOT.
@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     # When set alongside SUPABASE_URL, HS256 is used.
     # When empty, RS256 via JWKS is used (preferred for new projects).
     supabase_jwt_secret: str = ""
+
+    # Service-role (or secret) key: deletes a user's sign-in identity (D061).
+    # Server only.  Empty: DELETE /v1/me/account answers 503 and deletes nothing.
+    supabase_service_role_key: SecretStr = SecretStr("")
 
     # CORS — comma-separated list of allowed origins.
     # A native mobile app does not need CORS; leave empty to disable entirely.
