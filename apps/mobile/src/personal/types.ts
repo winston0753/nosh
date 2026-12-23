@@ -19,7 +19,7 @@ export interface Offer {
   names: string[];
   /** Menu price as written (for example "18" or "18 / 27"), or null. */
   price: string | null;
-  /** False when the dish is only on a dinner or breakfast menu there; missing means lunch is fine. */
+  /** False when the dish is only a starter there, or only on a dinner or breakfast menu; missing means lunch is fine. */
   lunch?: boolean;
 }
 

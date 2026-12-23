@@ -112,6 +112,7 @@ SKIP = re.compile(r"cater|party|tray|kids|children|family|bundle|extra|side|sauc
 # Some menus give away what they are only in their address: a tray for ten, a children's menu, a 4 PM happy hour.
 SKIP_SOURCE = re.compile(r"cater|party|tray|kids|children|happy.?hour", re.I)
 BREAKFAST = re.compile(r"^(?!.*lunch).*(breakfast|desayuno)", re.I | re.S)
+STARTER = re.compile(r"appeti[sz]er|starter|\bapp -", re.I)
 # Which menu's wording and price to show when a dish is on several: the one served at lunch first.
 MENU_ORDER = {"lunch": 0, "all-day": 1, "takeout": 2, "other": 3, "specials": 4, "brunch": 5, "dinner": 6}
 
@@ -128,10 +129,18 @@ def short_price(price):
 matches = [r for r in csv.DictReader(open(os.path.join(base, "dish_matches.csv"), encoding="utf-8"))
            if r["tier"] in ("strong", "judged") and not SKIP.search(r["section"] or "")]
 line = lambda r: items.get(r["line_id"], {})
+page = lambda r: (line(r).get("source_url") or "").rsplit("//", 1)[-1].partition("/")[2]
+
+
+def for_lunch(r):
+    """Whether this menu line is a lunch by itself: not on a dinner or breakfast menu, and not a starter."""
+    return (line(r).get("menu") != "dinner" and not BREAKFAST.search(f"{r['section']} {page(r)}")
+            and not STARTER.search(r["section"] or ""))
+
+
 offers = collections.defaultdict(dict)
-for r in sorted(matches, key=lambda r: MENU_ORDER.get(line(r).get("menu"), 3)):
-    source = (line(r).get("source_url") or "").rsplit("//", 1)[-1].partition("/")[2]
-    if SKIP_SOURCE.search(source):
+for r in sorted(matches, key=lambda r: (not for_lunch(r), MENU_ORDER.get(line(r).get("menu"), 3))):
+    if SKIP_SOURCE.search(page(r)):
         continue
     n = int(r["dish_n"])
     o = offers[r["restaurant"]].setdefault(n, dict(d=n, names=[], price=None, lunch=False))
@@ -140,9 +149,9 @@ for r in sorted(matches, key=lambda r: MENU_ORDER.get(line(r).get("menu"), 3)):
         o["names"].append(name)
     if o["price"] is None:
         o["price"] = short_price(line(r).get("price"))
-    if line(r).get("menu") != "dinner" and not BREAKFAST.search(f"{r['section']} {source}"):
+    if for_lunch(r):
         o["lunch"] = True
-# "lunch" is written only when false: the dish is only on a dinner or breakfast menu there.
+# "lunch" is written only when false: there the dish is only a starter, or only on a dinner or breakfast menu.
 for o in (o for rs in offers.values() for o in rs.values()):
     if o["lunch"]:
         del o["lunch"]

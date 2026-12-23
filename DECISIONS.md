@@ -1502,6 +1502,7 @@ A simulation of 5,040 lunches (120 invented users for six weeks each) through th
 - **When a restaurant's own pages disagree on hours, only the hours they all agree on count.** A page that lists only evening hours says nothing about lunch. The hours of one service, such as breakfast, are not the restaurant's hours.
 - **Party trays, catering, children's menus and happy hour are not lunch offers,** including when only the page's address says so.
 - **A dish found only on a dinner or breakfast menu is not suggested for lunch there.** It stays in the data, so it can still be chosen as a taste or as what was eaten. A dish on several menus shows the lunch menu's wording and price.
+- **A dish a restaurant lists only as a starter or appetizer is not suggested for lunch there,** even when the catalog calls it a main. The owner has not answered this one; the agent chose it because it is easy to change back. It also removes a few dishes that are filling.
 - **A dish eaten at a lunch in the past seven days rests** like one that was shown (amends D055).
 - **Prices:** a menu stored in cents is shown in dollars, and a price is never cut in the middle.
 

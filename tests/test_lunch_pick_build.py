@@ -92,6 +92,18 @@ def test_a_dish_only_on_a_dinner_or_breakfast_menu_is_not_for_lunch(build):
     assert got[3] == dict(d=3, names=["Rice (lunch)", "Rice"], price="15")
 
 
+def test_a_dish_listed_only_as_a_starter_is_not_for_lunch(build):
+    r, _ = build([
+        (1, "all-day", "Salads & Appetizers", "Curry", "8", "menu"),
+        (2, "all-day", "Starters", "Small stew", "7", "menu"),
+        (2, "takeout", "Mains", "Stew", "14", "order"),
+    ])
+    got = offers(r)
+    assert got[1]["lunch"] is False
+    # Also a main there: fine, with the main's wording and price.
+    assert got[2] == dict(d=2, names=["Stew", "Small stew"], price="14")
+
+
 def test_prices_stored_in_cents_become_dollars(build):
     r, _ = build([(1, "all-day", "Mains", "Curry", "1111", "menu"), (2, "all-day", "Mains", "Stew", "333", "menu"),
                   (3, "all-day", "Mains", "Rice", "2220", "menu")])

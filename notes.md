@@ -9,7 +9,8 @@ Branch `personal/lunch-pick-bugs`, from `main` at `b19ff1f`. Personal mode and t
 - **Data build:** conflicting hours keep only what every page agrees on; trays, children's menus and happy hour are left out by page address too; dinner-only and breakfast-only dishes are marked `lunch: false`; the lunch menu's wording and price come first; prices in cents are converted; long price lists are no longer cut off. The build also takes an output path and writes its date.
 - **Tests:** `tests/test_lunch_pick_build.py` runs the build on an invented folder; new Jest tests cover the app changes.
 - **Needed for a phone to benefit:** build the data again and copy it in before the next personal build (README).
-- **Not changed:** dishes a restaurant lists as starters are still offered as lunches, holiday hours are not known, and a menu served only on some days counts every day.
+- **Starters:** a dish listed only under appetizers or starters is marked `lunch: false` too. This was the agent's choice, not yet the owner's.
+- **Not changed:** holiday hours are not known, and a menu served only on some days counts every day.
 - **Fixed after an independent review:** the top bar kept moving after Go, a page saying "closed" was ignored, and a stub torn just before 3 PM blocked the next lunch's Go (an older bug).
 
 ## 2026-12-23 — Open items settled by the agent on the owner's delegation
