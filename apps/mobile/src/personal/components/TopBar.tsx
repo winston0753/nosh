@@ -14,6 +14,8 @@ import { BookIcon, ChevronDown, GearIcon } from './Icons';
 interface Props {
   isToday: boolean;
   minute: number;
+  /** First time offered in the list: times already past are left out. */
+  earliest: number;
   /** False after Go (the time is fixed) and while the Go undo runs. */
   canChangeTime: boolean;
   onChangeTime: (minute: number) => void;
@@ -23,7 +25,7 @@ export function lunchLabel(isToday: boolean, minute: number): string {
   return `Lunch · ${isToday ? 'Today' : 'Tomorrow'}, ${formatMinutes(minute)}`;
 }
 
-export default function TopBar({ isToday, minute, canChangeTime, onChangeTime }: Props) {
+export default function TopBar({ isToday, minute, earliest, canChangeTime, onChangeTime }: Props) {
   const [open, setOpen] = useState(false);
   const label = lunchLabel(isToday, minute);
   return (
@@ -75,7 +77,7 @@ export default function TopBar({ isToday, minute, canChangeTime, onChangeTime }:
               Lunch {isToday ? 'today' : 'tomorrow'} at
             </Text>
             <View style={styles.grid}>
-              {lunchSlots().map((m) => {
+              {lunchSlots(earliest).map((m) => {
                 const on = m === minute;
                 return (
                   <TouchableOpacity

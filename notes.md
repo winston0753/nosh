@@ -2,12 +2,25 @@
 
 ## 2026-12-23 — Milestone 3 and 4 questions answered by the owner (D063, D064)
 
-Branch `docs/milestone-3-4-answers`, from `main` at `b19ff1f`. **Docs only: no code changed, and neither milestone has started.**
+Branch `docs/milestone-3-4-answers`, from `main` at `b19ff1f`. `main` is merged in, and the two decisions were renumbered because PR #36 took D062. **Docs only: no code changed, and neither milestone has started.**
 
 - **D063 (owner):** what onboarding asks. Seven food limits, no allergy setting, and about three loved dishes. Answers questions 10 and 20.
 - **D064 (owner):** the pilot's starting rules for ranking. Answers questions 7, 8, 9, 21, 23 and the rest of 24, and question 4 for the pilot. Question 6 gets a starting setting and stays open.
 - **Changes to earlier decisions:** the price limit becomes dollars (D026), and the pilot has no live check of opening hours (D034).
 - **Needed before Milestone 4:** stored opening hours per branch, the owner's yes or no for each pilot restaurant, and a migration of the price limit.
+
+## 2026-12-23 — Lunch picks: closed places, dishes not served at lunch, wrong prices (D062)
+
+Branch `personal/lunch-pick-bugs`, from `main` at `b19ff1f`. Personal mode and the lunch-pick data build only. No API, migration or product ranking change.
+
+- **How they were found:** a throwaway script ran 5,040 lunches through the real ranking, reminder and event code with the private data, then checked each pick against the captured menus and hours.
+- **App:** an app left open since the morning kept ranking for the lunch time set then, so it could offer a place that had closed. The time now follows the clock once it has passed, and past times are no longer listed. A dish eaten at a recent lunch rests like one that was shown. Prices lose stray marks, and "MP" reads "Market price".
+- **Data build:** conflicting hours keep only what every page agrees on; trays, children's menus and happy hour are left out by page address too; dinner-only and breakfast-only dishes are marked `lunch: false`; the lunch menu's wording and price come first; prices in cents are converted; long price lists are no longer cut off. The build also takes an output path and writes its date.
+- **Tests:** `tests/test_lunch_pick_build.py` runs the build on an invented folder; new Jest tests cover the app changes.
+- **Needed for a phone to benefit:** build the data again and copy it in before the next personal build (README).
+- **Starters:** a dish listed only under appetizers or starters is marked `lunch: false` too. This was the agent's choice, not yet the owner's.
+- **Not changed:** holiday hours are not known, and a menu served only on some days counts every day.
+- **Fixed after an independent review:** the top bar kept moving after Go, a page saying "closed" was ignored, and a stub torn just before 3 PM blocked the next lunch's Go (an older bug).
 
 ## 2026-12-23 — Open items settled by the agent on the owner's delegation
 

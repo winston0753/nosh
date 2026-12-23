@@ -76,6 +76,17 @@ describe('scoring', () => {
   });
 });
 
+it('never offers a dish that is only on a dinner or breakfast menu there', () => {
+  const input: RankInput = { day: 'mon', minute: 735, liked: [], tried: [], skip: [], penalties: {} };
+  const [alpha, ...others] = data.restaurants;
+  const dinnerOnly = { ...alpha, offers: alpha.offers.map((o) => (o.d === 10 ? { ...o, lunch: false } : o)) };
+  const ids = (restaurants: typeof data.restaurants) =>
+    rankLunch({ ...data, restaurants }, input).candidates.map((c) => c.dishId);
+  expect(ids(data.restaurants)).toContain(10);
+  expect(ids([dinnerOnly, ...others])).not.toContain(10);
+  expect(ids([dinnerOnly, ...others])).toContain(11);
+});
+
 describe('Another', () => {
   it('passes on the dish at that restaurant and makes the restaurant less likely', () => {
     const first = order({ liked: [10] });
