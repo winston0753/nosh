@@ -13,12 +13,14 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.auth.admin import IdentityAdmin
 from tests.conftest import DB_SYNC_URL
 
 pytestmark = pytest.mark.integration
@@ -99,7 +101,7 @@ async def _make_schedule(
 
 
 def _session_body(window_key: str, **extra: object) -> dict:
-    """Session request anchored at the device location unless overridden."""
+    """Session request at the test location unless overridden."""
     return {"meal_window_key": window_key, **(extra or {"location": _HERE})}
 
 
@@ -173,7 +175,7 @@ async def test_readiness_with_real_db(client):
 
 
 # ---------------------------------------------------------------------------
-# Meal schedule and Home/Work anchors
+# Meal schedule
 # ---------------------------------------------------------------------------
 
 
@@ -199,70 +201,83 @@ async def test_meal_schedule_put_is_idempotent_and_versioned(client):
 
 
 @pytest.mark.integration
-async def test_meal_schedule_and_anchors_are_per_user(client):
+async def test_meal_schedule_is_per_user(client):
     _, auth = _fresh_user()
     _, other = _fresh_user()
     await _make_schedule(client, headers=auth)
-    put = await client.put("/v1/me/anchors/home", json=_HERE, headers=auth)
-    assert put.status_code == 200, put.text
 
     assert (await client.get("/v1/me/meal-schedule", headers=other)).json() == {"meals": []}
-    assert (await client.get("/v1/me/anchors", headers=other)).json() == []
-    # Deleting "your" home spot never touches another user's.
-    assert (await client.delete("/v1/me/anchors/home", headers=other)).status_code == 204
-    assert len((await client.get("/v1/me/anchors", headers=auth)).json()) == 1
+
+
+# ---------------------------------------------------------------------------
+# No exact Home/Work point on the server (D061)
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.integration
-async def test_anchor_set_replace_delete(client):
-    _, auth = _fresh_user()
-    r = await client.put("/v1/me/anchors/work", json=_HERE, headers=auth)
-    assert r.status_code == 200, r.text
-    assert (r.json()["kind"], r.json()["latitude"], r.json()["longitude"]) == (
-        "work",
-        pytest.approx(_HERE["latitude"]),
-        pytest.approx(_HERE["longitude"]),
-    )
-    moved = {"latitude": 37.76, "longitude": -122.42}
-    r = await client.put("/v1/me/anchors/work", json=moved, headers=auth)
-    assert r.json()["latitude"] == pytest.approx(37.76)
-    assert len((await client.get("/v1/me/anchors", headers=auth)).json()) == 1
+async def test_home_and_work_points_are_not_accepted(client, db):
+    from sqlalchemy import select
 
-    for _ in range(2):  # idempotent
-        assert (await client.delete("/v1/me/anchors/work", headers=auth)).status_code == 204
-    assert (await client.get("/v1/me/anchors", headers=auth)).json() == []
+    from app.suggestions.models import SuggestionSession
 
-
-@pytest.mark.integration
-async def test_session_anchored_at_saved_spot(client, db):
-    await _seed_fixtures(db)
-    _, auth = _fresh_user()
+    uid, auth = _fresh_user()
     await _make_schedule(client, headers=auth)
 
-    missing = await client.post(
-        "/v1/suggestion-sessions",
-        json=_session_body("2026-10-12#dinner", anchor="home"),
-        headers=auth,
-    )
-    assert missing.status_code == 422, missing.text
-    assert (missing.json()["code"], missing.json()["field"]) == ("anchor_not_set", "anchor")
+    assert (await client.get("/v1/me/anchors", headers=auth)).status_code == 404
+    for kind in ("home", "work"):
+        put = await client.put(f"/v1/me/anchors/{kind}", json=_HERE, headers=auth)
+        assert put.status_code == 404
 
-    await client.put("/v1/me/anchors/home", json=_HERE, headers=auth)
+    # A session can no longer be opened at a saved spot.
     r = await client.post(
         "/v1/suggestion-sessions",
         json=_session_body("2026-10-12#dinner", anchor="home"),
         headers=auth,
     )
-    assert r.status_code == 201, r.text
-    assert r.json()["anchor_source"] == "home"
-    assert r.json()["current_proposal"] is not None
+    assert r.status_code == 422, r.text
+    assert (r.json()["code"], r.json()["field"]) == ("validation_error", "location")
+    sessions = await db.execute(select(SuggestionSession).where(SuggestionSession.user_id == uid))
+    assert sessions.first() is None
 
-    # The window's session already exists: a later device-anchored request returns it.
-    again = await client.post(
-        "/v1/suggestion-sessions", json=_session_body("2026-10-12#dinner"), headers=auth
-    )
-    assert again.json()["id"] == r.json()["id"]
-    assert again.json()["anchor_source"] == "home"
+
+@pytest.mark.integration
+async def test_migration_0009_erases_saved_points_and_downgrades_empty():
+    import subprocess
+
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from tests.conftest import DB_URL
+
+    def alembic(*arguments: str) -> None:
+        result = subprocess.run(
+            ["uv", "run", "--frozen", "alembic", *arguments],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "DATABASE_URL": DB_SYNC_URL},
+        )
+        assert result.returncode == 0, result.stderr
+
+    own = create_async_engine(DB_URL)
+    try:
+        alembic("downgrade", "0008")
+        async with own.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO saved_anchors (user_id, kind, location) "
+                    "VALUES (:uid, 'home', 'SRID=4326;POINT(-122.419 37.759)'::geography)"
+                ),
+                {"uid": uuid.uuid4()},
+            )
+        alembic("upgrade", "0009")
+        async with own.connect() as conn:
+            assert await conn.scalar(text("SELECT to_regclass('saved_anchors')")) is None
+        alembic("downgrade", "0008")
+        async with own.connect() as conn:
+            assert await conn.scalar(text("SELECT count(*) FROM saved_anchors")) == 0
+    finally:
+        alembic("upgrade", "head")
+        await own.dispose()
 
 
 # ---------------------------------------------------------------------------
@@ -802,16 +817,15 @@ async def test_not_interested_place_excluded(client, db):
 
 
 # ---------------------------------------------------------------------------
-# Product-data deletion (not full Supabase Auth deletion)
+# Product-data deletion and account deletion
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.integration
-async def test_product_data_deletion_removes_schedule_anchors_and_sessions(client, db):
+async def test_product_data_deletion_removes_schedule_and_sessions(client, db):
     """DELETE /v1/me/product-data removes all owned Nosh data.
 
-    This endpoint removes product data only — the Supabase Auth identity
-    is separate and requires a service-role credential (deferred).
+    The sign-in identity stays; DELETE /v1/me/account removes it too.
     """
     from sqlalchemy import func, select
 
@@ -820,7 +834,6 @@ async def test_product_data_deletion_removes_schedule_anchors_and_sessions(clien
     await _seed_fixtures(db)
     uid, auth = _fresh_user()
     await _make_schedule(client, headers=auth)
-    await client.put("/v1/me/anchors/home", json=_HERE, headers=auth)
 
     # Create a session and confirm a visit so there's data to delete.
     _, proposal, _ = await _create_session_and_go(client, headers=auth)
@@ -839,12 +852,192 @@ async def test_product_data_deletion_removes_schedule_anchors_and_sessions(clien
     assert del_resp.status_code == 204, del_resp.text
 
     assert (await client.get("/v1/me/meal-schedule", headers=auth)).json() == {"meals": []}
-    assert (await client.get("/v1/me/anchors", headers=auth)).json() == []
     assert (await client.get("/v1/visits", headers=auth)).json() == []
     sessions = await db.execute(
         select(func.count()).select_from(SuggestionSession).where(SuggestionSession.user_id == uid)
     )
     assert sessions.scalar_one() == 0
+
+
+class _FakeIdentityAdmin:
+    """Stands in for Supabase Auth: a set of identities, and a switch to fail."""
+
+    def __init__(self, *identities: uuid.UUID) -> None:
+        self.identities = set(identities)
+        self.failing = False
+        self.unavailable = False
+        self.calls: list[uuid.UUID] = []
+
+    async def check_access(self, user_id: uuid.UUID) -> None:
+        from app.auth.admin import IdentityAdminUnavailableError
+
+        if self.unavailable:
+            raise IdentityAdminUnavailableError
+
+    async def delete_identity(self, user_id: uuid.UUID) -> None:
+        from app.auth.admin import IdentityDeletionError
+
+        self.calls.append(user_id)
+        if self.failing:
+            raise IdentityDeletionError
+        self.identities.discard(user_id)
+
+
+def _use_identity_admin(client: AsyncClient, fake: IdentityAdmin) -> None:
+    from app.auth.admin import get_identity_admin
+
+    client._transport.app.dependency_overrides[get_identity_admin] = lambda: fake
+
+
+async def _rows_owned_by(db: AsyncSession, user_id: uuid.UUID) -> dict[str, int]:
+    """Rows per table that has a user_id column, so a new personal table is covered."""
+    from sqlalchemy import func, select
+
+    from app.core.database import Base
+
+    counts = {}
+    for table in Base.metadata.sorted_tables:
+        if "user_id" in table.c:
+            query = select(func.count()).select_from(table).where(table.c.user_id == user_id)
+            counts[table.name] = (await db.execute(query)).scalar_one()
+    return counts
+
+
+async def _fill_account(client: AsyncClient, db: AsyncSession, uid: uuid.UUID, auth: dict) -> None:
+    """Give the user at least one row in every personal table."""
+    from app.notifications.models import DeviceToken, NotificationDelivery
+
+    await client.get("/v1/me", headers=auth)
+    await _make_schedule(client, headers=auth)
+    session = await _new_session(client, "2026-10-12#dinner", auth)
+    await _go_and_confirm(client, session["current_proposal"], "positive", auth)
+    db.add(DeviceToken(user_id=uid, platform="ios", expo_push_token=f"token-{uid}"))
+    db.add(
+        NotificationDelivery(
+            user_id=uid,
+            kind="meal",
+            deduplication_key=f"key-{uid}",
+            scheduled_for=datetime(2026, 10, 12, 18, 45, tzinfo=UTC),
+        )
+    )
+    await db.commit()
+    assert all((await _rows_owned_by(db, uid)).values()), await _rows_owned_by(db, uid)
+
+
+@pytest.mark.integration
+async def test_account_deletion_removes_everything_of_this_user_only(client, db):
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    other, other_auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    await _fill_account(client, db, other, other_auth)
+    before = await _rows_owned_by(db, other)
+    fake = _FakeIdentityAdmin(uid, other)
+    _use_identity_admin(client, fake)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert r.status_code == 204, r.text
+    assert not any((await _rows_owned_by(db, uid)).values())
+    assert fake.identities == {other}
+    assert await _rows_owned_by(db, other) == before
+
+    # A duplicate, for example after a lost response, succeeds too.
+    assert (await client.delete("/v1/me/account", headers=auth)).status_code == 204
+    assert fake.calls == [uid, uid]
+
+
+@pytest.mark.integration
+async def test_account_deletion_retry_finishes_after_identity_failure(client, db):
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    fake = _FakeIdentityAdmin(uid)
+    fake.failing = True
+    _use_identity_admin(client, fake)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert (r.status_code, r.json()["code"]) == (502, "identity_deletion_failed")
+    assert not any((await _rows_owned_by(db, uid)).values())
+    assert fake.identities == {uid}
+
+    fake.failing = False
+    assert (await client.delete("/v1/me/account", headers=auth)).status_code == 204
+    assert fake.identities == set()
+
+
+@pytest.mark.integration
+async def test_account_deletion_without_credential_deletes_nothing(client, db):
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    before = await _rows_owned_by(db, uid)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert (r.status_code, r.json()["code"]) == (503, "account_deletion_unavailable")
+    assert await _rows_owned_by(db, uid) == before
+
+
+@pytest.mark.integration
+async def test_account_deletion_with_unusable_admin_access_deletes_nothing(client, db):
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    before = await _rows_owned_by(db, uid)
+    fake = _FakeIdentityAdmin(uid)
+    fake.unavailable = True
+    _use_identity_admin(client, fake)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert (r.status_code, r.json()["code"]) == (503, "account_deletion_unavailable")
+    assert await _rows_owned_by(db, uid) == before
+    assert fake.calls == []
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("lookup_status", "expected"), [(401, 503), (403, 503), (500, 503), (404, 204), (200, 204)]
+)
+async def test_account_deletion_checks_the_key_before_deleting(client, db, lookup_status, expected):
+    """The real client: the lookup decides whether anything is deleted."""
+    import httpx
+
+    from app.auth.admin import SupabaseIdentityAdmin
+
+    await _seed_fixtures(db)
+    uid, auth = _fresh_user()
+    await _fill_account(client, db, uid, auth)
+    before = await _rows_owned_by(db, uid)
+    methods: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        body = {"error_code": "user_not_found"} if lookup_status == 404 else {}
+        return httpx.Response(lookup_status, json=body)
+
+    admin = SupabaseIdentityAdmin(
+        "https://example.supabase.co", "test-key", transport=httpx.MockTransport(handler)
+    )
+    _use_identity_admin(client, admin)
+
+    r = await client.delete("/v1/me/account", headers=auth)
+    assert r.status_code == expected, r.text
+    if expected == 503:
+        assert r.json()["code"] == "account_deletion_unavailable"
+        assert await _rows_owned_by(db, uid) == before
+        assert methods == ["GET"]
+    else:
+        assert not any((await _rows_owned_by(db, uid)).values())
+        assert methods == ["GET", "DELETE"]
+
+
+@pytest.mark.integration
+async def test_account_deletion_requires_sign_in(client):
+    fake = _FakeIdentityAdmin()
+    _use_identity_admin(client, fake)
+    assert (await client.delete("/v1/me/account")).status_code in (401, 403)
+    bad = await client.delete("/v1/me/account", headers={"Authorization": "Bearer nonsense"})
+    assert bad.status_code == 401
+    assert fake.calls == []
 
 
 # ---------------------------------------------------------------------------

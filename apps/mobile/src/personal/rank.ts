@@ -4,7 +4,8 @@
  * same inputs always give the same order, and there is no model call (D041).
  *
  * 1. Keep restaurants open for at least 30 minutes after the chosen time, and
- *    their dishes that are mains and fit lunch (not dinner- or breakfast-only).
+ *    their dishes that are mains and fit lunch (not dinner- or breakfast-only,
+ *    as a dish or on that restaurant's own menus).
  * 2. Score each dish by its best precomputed similarity to a liked dish.  A
  *    liked dish gets a fixed familiar score (0.42).  With no liked dishes,
  *    familiar dishes score higher (popular fallback).
@@ -56,7 +57,6 @@ export interface Candidate {
 export interface RankResult {
   candidates: Candidate[];
   openCount: number;
-  restaurantCount: number;
   dishCount: number;
 }
 
@@ -93,7 +93,7 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
   for (const { r, until } of open) {
     for (const o of r.offers) {
       const d = data.dishes[o.d];
-      if (!isLunchMain(d)) continue;
+      if (!isLunchMain(d) || o.lunch === false) continue;
       if (passed.has(o.d)) continue;
       let s: number;
       let why: string;
@@ -147,7 +147,6 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
   return {
     candidates: cands,
     openCount: open.length,
-    restaurantCount: data.restaurants.length,
     dishCount: new Set(cands.map((c) => c.dishId)).size,
   };
 }

@@ -1,0 +1,14 @@
+{
+  "labelled_by": "invented for tests, not a real menu",
+  "lines": [
+    {"name": "Thai Fried Rice", "expected": 1},
+    {"name": "12. Khao Pad", "expected": 1},
+    {"name": "Fried Rice", "description": "Yangzhou style, with ham and peas", "expected": 2},
+    {"name": "Chicken Fried Rice", "cuisines": ["Thai"], "expected": 1},
+    {"name": "Fried Rice", "expected": "ask_owner"},
+    {"name": "Shrimp Pad Thai", "expected": 4},
+    {"name": "Pad Thai Fries", "expected": "not_in_catalog"},
+    {"name": "Diet Cola", "expected": "not_in_catalog"},
+    {"name": "Crispy Rice Noodles, Bangkok Style", "expected": 4}
+  ]
+}

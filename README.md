@@ -53,7 +53,7 @@ Nosh is moving from suggesting a restaurant to suggesting one specific dish ther
 
 Each batch is scored against hidden answer-key dishes. The answer key was itself drafted by agents, so the scores measure consistency, not accuracy. The [run report](catalog/run-report-2026-12.md) gives the agreement for every field and lists the open problems.
 
-The full catalog (5,495 dishes from 164 countries and places) and the pipeline that made it are kept outside this repository. This repository has the rules, the run report and a [500-dish sample](catalog/catalog-sample.json). Every record is generated and not yet reviewed by a person. The catalog can be loaded into the database (see [below](#dish-catalog)), but no API route, ranking or screen uses it yet. (The personal build bundles the lunch-pick data file, which was built from the full catalog; it does not read the files in `catalog/`.) The full catalog is catalog 1.0, built under rules v1.1; how later versions are numbered and measured is in D053.
+The full catalog and the pipeline that made it are kept outside this repository. Catalog 1.0 has 5,495 dishes; [catalog 1.1](catalog/README.md#catalog-11) has 10,000 and does not meet the pass mark in D053, a gap the owner accepted. This repository has the rules, the run report for 1.0 and a [500-dish sample](catalog/catalog-sample.json) of it. Every record is generated and not yet reviewed by a person. The catalog can be loaded into the database (see [below](#dish-catalog)), but no API route, ranking or screen uses it yet. (The personal build bundles the lunch-pick data file, which was built from the full catalog; it does not read the files in `catalog/`.) Both versions were built under rules v1.1; how versions are numbered and measured is in D053.
 
 ## Tech stack
 
@@ -120,6 +120,71 @@ uv run --frozen python -m jobs.evaluate_catalog.evaluate \
 
 It exits with 0 for a pass, 1 for a fail and 2 when a file cannot be used, for example a batch without a filled `dishes` list. The pass mark is D053.
 
+### Provider menus
+
+Optional: no API route, ranking or screen uses them. This stores the menus of a MealMe pull, a folder that is not in this repository (menus are third-party content; never commit one). MealMe has not confirmed that its content may be stored (D042). Run `alembic upgrade head` first, and load the catalog release the pull's `dish_matches.csv` files were made with.
+
+```bash
+cd services/api
+
+# Report only. Add --apply to load.
+DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev \
+  uv run --frozen python -m jobs.load_menus.loader /path/to/pull
+
+# Report only. Add --apply to remove; add --store <area>/<slug> for one store.
+DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev \
+  uv run --frozen python -m jobs.load_menus.purge mealme
+```
+
+Loading the same pull again changes nothing; a newer pull replaces a store's items. The report lists every store that was skipped or left alone, and every stored one that this pull can no longer load, which keeps its old menu. Loader options:
+
+- `--expires-after-days <days>`: default 30, a placeholder until a licence states a term.
+- `--accept-review <area>/<slug>`: load a store whose match needs review. Repeat it for each store.
+- `--replace-same-day`: pulls carry a date but no time, so a different menu from the day already stored is left out unless you add this. A new dish match or expiry applies without it.
+- `--without-matches`: ignore `dish_matches.csv`.
+
+A purge removes the menu items and source rows, but not always the place. A place that a visit, suggestion, place state, cuisine or other source refers to stays, with the name, address and location MealMe gave. Its metadata records that, later purges list it, and loading the restaurant again uses the same place. A purge also removes the dish offerings, reviews and answers built only from that source.
+
+### Dish offerings
+
+Optional: no API route, ranking or screen uses them. This maps the stored menus to catalog dishes, takes your review, and publishes what you approve. The choices behind it are in D057.
+
+```bash
+cd services/api
+export DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev
+
+# 1. Map. Report only; add --apply to write. Run it again after loading menus or
+#    a catalog, merging dishes, or answering questions.
+uv run --frozen python -m jobs.map_menus.mapper
+
+# 2. Write a sheet, fill in its last column, and read it back (add --apply).
+#    Both take --store <area>/<slug> to do one restaurant at a time.
+uv run --frozen python -m jobs.review_offerings.review questions questions.csv
+uv run --frozen python -m jobs.review_offerings.review answer questions.csv
+uv run --frozen python -m jobs.review_offerings.review offerings offerings.csv
+uv run --frozen python -m jobs.review_offerings.review decide offerings.csv
+
+# 3. Publish what is approved (add --apply). `unpublish` takes it back.
+OFFERING_PUBLISHABLE_SOURCES=mealme \
+  uv run --frozen python -m jobs.review_offerings.review publish --store <area>/<slug>
+```
+
+- `decision` is `approve` or `reject`; `answer` is a dish number or `none`. Empty rows are skipped, so a sheet can be done in parts.
+- To change a decision or an answer, write a new sheet with `offerings ... --status approved` (or `rejected`) or `questions ... --status answered`. A row in an older sheet never replaces a newer decision or answer; it is skipped and listed.
+- No source may be published until `OFFERING_PUBLISHABLE_SOURCES` names it, because no source has granted the right.
+- Loading a newer menu withdraws that restaurant's offerings until you map again.
+- After a catalog merge, an offering that moved to another dish waits for your review again and is not published (D057). Lines that a merge joined to an already approved offering appear only on an `--status approved` sheet, so nothing prompts you for them, and they publish nothing until you review that offering again.
+- The sheets hold menu content from outside sources. Never commit one.
+
+To score the mapping against lines labelled by hand (no database; the format is in `app/offerings/evaluation.py`, with an invented example in `tests/data/`):
+
+```bash
+uv run --frozen python -m jobs.evaluate_menu_mapping.evaluate \
+  --catalog /path/to/catalog.json --labelled /path/to/labelled.json
+```
+
+It only reports unless you add `--min-precision` or `--min-recall`: no pass mark is decided (open question 17).
+
 ### Mobile app
 
 ```bash
@@ -131,9 +196,14 @@ npx expo start                # press i for the iOS simulator
 
 With the Supabase values left empty, sign in with any UUID; the API must have `AUTH_LOCAL_DEV=true`. To use email codes instead, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the app, and `SUPABASE_URL` with `AUTH_LOCAL_DEV=false` in the API. Supabase's Magic Link and Confirm signup email templates must include `{{ .Token }}`, which needs custom SMTP set up in Supabase first.
 
-### Personal build (on your phone)
+Two settings are needed before outside testers (D061):
 
-A version of Nosh just for Winston's iPhone (D051). It is the lunch-pick loop as an app: pick dishes you enjoy, get one dish at one downtown San Mateo restaurant for lunch, press Go, say how you're getting it, and tell Nosh afterwards what you ate. Everything stays on the phone: the San Mateo data is built into the app, and your history and settings are saved on the device. There is no sign-in and no server. Without the setting below, the app is the normal app.
+- **`SUPABASE_SERVICE_ROLE_KEY`** (API, `services/api/.env` or the deployment's secrets): lets the server delete a user's sign-in when they choose "Delete my account". It can act on every account, so it must never go in the app. Without it, and always with `AUTH_LOCAL_DEV=true`, that request answers `503 account_deletion_unavailable` and deletes nothing. The same answer comes when Supabase refuses the key or cannot be reached: the server looks the user up with the key before it deletes anything.
+- **`EXPO_PUBLIC_PRIVACY_POLICY_URL`** (app, at build time): the `https://` address of the privacy policy, linked from the sign-in and settings screens. Without it, the app shows no link.
+
+### Personal build (owner only)
+
+An owner-only build that runs entirely on one iPhone (D051). It needs a private data file and the owner's Expo and Apple accounts, so it can't be built from this repository alone; the steps below are the owner's runbook. It is the lunch-pick loop as an app: pick dishes you enjoy, get one dish at one downtown San Mateo restaurant for lunch, press Go, say how you're getting it, and tell Nosh afterwards what you ate. Everything stays on the phone: the San Mateo data is built into the app, and your history and settings are saved on the device. There is no sign-in and no server. Without the setting below, the app is the normal app.
 
 The San Mateo data is private, so it is not in this repository. You copy it into the app folder first; Git ignores it there, but EAS still uploads it when it builds the app.
 
@@ -146,6 +216,13 @@ The San Mateo data is private, so it is not in this repository. You copy it into
    npm run copy-pilot-data -- /path/to/data.json   # or from anywhere else
    ```
 
+   To build the file again from the captured menus first, from `apps/mobile`:
+
+   ```bash
+   (cd ../.. && python3 prototypes/lunch-pick/build_data.py data/pilot san-mateo-downtown /tmp/lunch-pick.json)
+   npm run copy-pilot-data -- /tmp/lunch-pick.json
+   ```
+
 2. Try it in Expo Go on your phone (same Wi-Fi as the computer; scan the QR code with the Camera app):
 
    ```bash
@@ -154,7 +231,7 @@ The San Mateo data is private, so it is not in this repository. You copy it into
 
    If the app says "No dish data in this build", the data file is missing: do step 1, then restart with `-c`.
 
-3. Put it on your phone for real with TestFlight. The Apple Developer account was approved on 2026-12-13. EAS builds the app in the cloud; you don't need Xcode. `eas.json` already exists, and the app is already linked to its EAS project and its App Store Connect record, so you don't need `eas build:configure`.
+3. Put it on your phone for real with TestFlight. EAS builds the app in the cloud; you don't need Xcode. `eas.json` already exists, and the app is already linked to its EAS project and its App Store Connect record, so you don't need `eas build:configure`.
 
    ```bash
    npx eas-cli login                                                # your Expo account, once
@@ -219,13 +296,14 @@ uv run --frozen alembic upgrade head
 uv run --frozen alembic check    # should report no new upgrade operations
 ```
 
-Run `downgrade` only against the test database. The development database on port 5432 only ever runs `upgrade head`.
+The tests empty tables, so pytest refuses to start if `DATABASE_URL` names a database without the word `test` in its name, such as `nosh_dev`. Run `downgrade` only against the test database. The development database on port 5432 only ever runs `upgrade head`.
 
 Mobile:
 
 ```bash
 cd apps/mobile
 npm run typecheck && npm run lint && npm test -- --runInBand
+npx expo install --check && npx expo-doctor
 ```
 
 ## Project structure
@@ -234,17 +312,19 @@ npm run typecheck && npm run lint && npm test -- --runInBand
 services/api/
   app/
     api/              Version 1 router
-    auth/             Supabase token checks and the local-development adapter
-    schedules/        Meal schedule and saved places (home, work)
+    auth/             Supabase token checks, identity deletion and the local-development adapter
+    schedules/        Meal schedule
     catalog/          Dish catalog: tables, checks, loading, merges, batch scoring
+    menus/            Provider menu items: table, reading a pull, loading, purge
+    offerings/        Dish offerings: mapping menu lines, review, publishing, scoring
     places/           Restaurant data, PostGIS filtering, "been here" state
     recommendations/  policy_v0 ranking engine (pure functions)
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
     visits/           Confirmation, ratings, history, monthly progress
-    users/            Profile and deletion of product data
+    users/            Profile, and deletion of product data or the whole account
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
-  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer)
+  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, menu mapping, offering review, mapping scorer)
   alembic/            Database migrations
   tests/              Unit and integration tests
 apps/mobile/
@@ -257,6 +337,8 @@ spike/                Cuisine-policy simulation
 tests/                Simulation tests
 db/                   Docker database setup (PostGIS)
 .claude/skills/       Restaurant, menu and hours gathering workflow
+.github/              CI workflow and pull request template
+docs/                 Historical research and early design notes (not canonical)
 ```
 
 ## Current limits
@@ -265,7 +347,7 @@ db/                   Docker database setup (PostGIS)
 - **Placeholder location.** The app anchors every session at one fixed San Francisco point.
 - **Suggestions only when you open the app.** There are no push notifications yet; the database has tables for them, but there is no sending worker.
 - **No reminder after Go.** The confirmation screen opens right after Go; "Remind me later" just closes it.
-- **API-only features.** Saved home and work places, place-state edits and rating corrections exist in the API, but the app has no screens for them.
+- **API-only features.** Place-state edits and rating corrections exist in the API, but the app has no screens for them.
 - **Price ceiling not applied.** You can set one in the app, but ranking doesn't use it yet.
 - **No offline retry.** Failed writes are not queued for retry.
 - **Dishes only in the personal build.** The normal app still suggests restaurants. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
@@ -281,3 +363,6 @@ db/                   Docker database setup (PostGIS)
 | [DECISIONS.md](DECISIONS.md) | Product and technical decisions with their reasons, and the open questions |
 | [IMPLEMENTATION_HANDOFF.md](IMPLEMENTATION_HANDOFF.md) | Milestones and what comes next |
 | [notes.md](notes.md) | Dated project log |
+| [AGENTS.md](AGENTS.md) | Brief for coding agents; [CLAUDE.md](CLAUDE.md) imports it and adds instructions for Claude Code |
+| [catalog/README.md](catalog/README.md) | The dish catalog: files, versions and known gaps |
+| [docs/](docs/) | Historical research and early design notes; not canonical |

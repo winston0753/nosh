@@ -6,13 +6,6 @@ from fastapi import Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
-
-
-class ErrorDetail(BaseModel):
-    code: str
-    message: str
-    field: str | None = None
 
 
 class NoshError(Exception):

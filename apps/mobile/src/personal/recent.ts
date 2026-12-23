@@ -4,6 +4,7 @@
  *
  * A dish counts as shown for a lunch window when its ticket was on screen, when
  * the lunch reminder named it, or when the user answered it (Go or Another).
+ * A dish the user ate at a lunch counts too, even when Nosh never showed it.
  * Only earlier windows count: the lunch being ranked never rests its own
  * picks, so the pick stays put while the app is open and "See the three again"
  * shows the same three.
@@ -62,7 +63,7 @@ export interface RecentInput {
   events: readonly NoshEvent[];
 }
 
-/** Dishes shown for a lunch 1 to RECENT_DAYS days before `windowKey`. */
+/** Dishes shown or eaten for a lunch 1 to RECENT_DAYS days before `windowKey`. */
 export function recentDishes(windowKey: string, { shown, announced, events }: RecentInput): number[] {
   const out = new Set<number>();
   const inRange = (k: string) => {
@@ -71,7 +72,9 @@ export function recentDishes(windowKey: string, { shown, announced, events }: Re
   };
   for (const [k, picks] of Object.entries(shown)) if (inRange(k)) picks.forEach((p) => out.add(dishOf(p)));
   for (const [k, pick] of Object.entries(announced)) if (inRange(k)) out.add(dishOf(pick));
-  for (const e of events) if (e.type === 'response' && e.dishId !== null && inRange(e.windowKey)) out.add(e.dishId);
+  for (const e of events) {
+    if ((e.type === 'response' || e.type === 'confirm') && e.dishId !== null && inRange(e.windowKey)) out.add(e.dishId);
+  }
   return [...out];
 }
 

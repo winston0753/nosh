@@ -11,8 +11,6 @@ const REASON_LABELS: Record<string, string> = {
   nearby: 'Nearby',
   new_to_you: 'New to you',
   highly_rated: 'Highly rated',
-  preferred_cuisine: 'Matches your taste',
-  many_options_remaining: 'Lots to explore',
 };
 
 export default function SuggestionCard({ proposal, sequenceNumber }: Props) {

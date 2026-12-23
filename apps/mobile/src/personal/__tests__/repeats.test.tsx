@@ -48,7 +48,28 @@ describe('within one lunch', () => {
   });
 });
 
+describe('a reminder between two slots', () => {
+  it('does not name a place that closes within 30 minutes of it', () => {
+    const early = { ...place('G', 1), hours: { mon: [[660, 840]] } as PilotData['restaurants'][number]['hours'] };
+    const reminder = { enabled: true, hour: 13, minute: 35 }; // rounds to the 1:30 slot
+    const plan = planReminders({
+      ...none, reminder, now: new Date(2026, 11, 14, 9, 0), seeds: [1], count: 1,
+      data: { ...data, restaurants: [early, place('F', 5)] },
+    });
+    expect(plan[0].announced).toBe('5@F');
+  });
+});
+
 describe('across days', () => {
+  it('a dish eaten at a recent lunch rests, even when Nosh never showed it', () => {
+    const ate = (windowKey: string, dishId: number | null): NoshEvent => ({
+      id: `${windowKey}:confirm`, at: `${windowKey.slice(0, 10)}T21:00:00.000Z`, windowKey, type: 'confirm',
+      outcome: 'ate_other', dishId, dishName: 'x', restaurant: 'E', isNew: true, firstPick: false,
+    });
+    const events = [ate('2026-12-06#lunch', 3), ate('2026-12-11#lunch', 4), ate('2026-12-12#lunch', null), ate(WK, 5)];
+    expect(recentDishes(WK, { ...none, events })).toEqual([4]);
+  });
+
   it('among equal scores, a dish not shown recently comes first', () => {
     const r = rankLunch({ ...data, nb: {} }, { ...base, liked: [9], recent: [1, 2] });
     expect(r.candidates[0].dishId).toBe(3);

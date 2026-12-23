@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.admin import IdentityAdminDep
 from app.auth.dependencies import CurrentUser
 from app.core.database import get_db
 from app.users import schemas, service
@@ -25,13 +26,41 @@ async def delete_my_product_data(
     """Delete all Nosh product data owned by the current user.
 
     This endpoint removes: suggestion sessions (cascades to proposals and
-    responses), the meal schedule, saved Home/Work spots, visits, notification
-    deliveries, place states, device tokens, and the Nosh profile row.
+    responses), the meal schedule, visits, notification deliveries, place
+    states, device tokens, and the Nosh profile row.
 
-    It does NOT delete the Supabase Auth identity.  A user with a valid token
-    can still authenticate after calling this endpoint; they will receive a
-    fresh profile on next access.  Full identity deletion requires calling the
-    Supabase Admin API with a service-role credential, which is not yet
-    implemented (see notes.md for the planned capability).
+    It does NOT delete the sign-in identity; DELETE /v1/me/account does.  The
+    user can still sign in and gets a fresh profile on next access.
     """
-    await service.delete_account(db, current_user)
+    await service.delete_product_data(db, current_user)
+
+
+@router.delete(
+    "/account",
+    status_code=204,
+    responses={
+        502: {
+            "description": (
+                "`identity_deletion_failed`: product data is deleted but the sign-in identity "
+                "may remain. Repeat the request to finish."
+            )
+        },
+        503: {
+            "description": (
+                "`account_deletion_unavailable`: the server cannot delete identities now "
+                "(no usable key, or Supabase Auth did not confirm it). Nothing was deleted."
+            )
+        },
+    },
+)
+async def delete_my_account(
+    current_user: CurrentUser,
+    identity_admin: IdentityAdminDep,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Delete the current user's product data and their sign-in identity.
+
+    Idempotent: repeating it, also after a partial failure, finishes the job and
+    returns 204.
+    """
+    await service.delete_account(db, current_user, identity_admin)

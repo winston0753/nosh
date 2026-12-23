@@ -39,6 +39,7 @@ import {
   undoSecondsLeft,
 } from '../../src/personal/deck';
 import { eventIds, pendingConfirmations, sessionFor, tasteInputs } from '../../src/personal/events';
+import { LUNCH_LAST_SLOT } from '../../src/personal/mealWindow';
 import { usePersonal } from '../../src/personal/PersonalProvider';
 import { candidateKey, rankLunch, type Candidate } from '../../src/personal/rank';
 import { openPicks, recentDishes } from '../../src/personal/recent';
@@ -77,10 +78,13 @@ export default function TodayScreen() {
   const { data, settings, events, lunch, announced, shown, append, updateSettings } = usePersonal();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
-  // Fix the lunch time once per window so the pick does not drift with the clock.
+  // The lunch time is set once per window, so the pick does not drift with the
+  // clock before lunch.  Once that time has passed it follows the clock, so an
+  // app left open since the morning never offers a place that has closed.
   const [chosen, setChosen] = useState({ key: lunch.key, minute: lunch.defaultMinute });
   if (chosen.key !== lunch.key) setChosen({ key: lunch.key, minute: lunch.defaultMinute });
-  const minute = chosen.key === lunch.key ? chosen.minute : lunch.defaultMinute;
+  const minute = Math.max(chosen.key === lunch.key ? chosen.minute : lunch.defaultMinute, lunch.earliestMinute);
+  const arrival = Math.max(minute, lunch.nowMinute);
   const [busy, setBusy] = useState(false);
   const [tear, setTear] = useState<Tear | null>(null);
   const [clock, setClock] = useState(() => Date.now());
@@ -97,7 +101,7 @@ export default function TodayScreen() {
       data.ok
         ? rankLunch(data.data, {
             day: lunch.day,
-            minute,
+            minute: arrival,
             liked: taste.liked,
             tried: taste.tried,
             recent,
@@ -105,7 +109,7 @@ export default function TodayScreen() {
             penalties: session.penalties,
           })
         : null,
-    [data, lunch.day, minute, taste, recent, session.skip, session.penalties],
+    [data, lunch.day, arrival, taste, recent, session.skip, session.penalties],
   );
   // Lead with the pick already shown for this lunch, so it does not change
   // under the user; else the one the lunch reminder named, if still a candidate.
@@ -273,7 +277,7 @@ export default function TodayScreen() {
           onNext={() => another(ticketCandidate)}
           committing={tearing && !!tear.committing}
           onTear={() => {
-            if (busy || tear) return;
+            if (busy || tearing) return; // a tear from an earlier lunch no longer counts
             const now = Date.now();
             setClock(now);
             setTear({ windowKey: wk, candidate: ticketCandidate, minute, startedAt: now });
@@ -298,7 +302,7 @@ export default function TodayScreen() {
     content = (
       <StateCard
         title="Nothing open"
-        body={`No restaurant here is open for lunch at ${formatMinutes(minute)} on this day, or you’ve passed on every dish. Try another time.`}
+        body={`No restaurant here is open for lunch at ${formatMinutes(arrival)} on this day, or you’ve passed on every dish.${minute < LUNCH_LAST_SLOT ? ' Try another time.' : ''}`}
         action={
           session.skip.length > 0
             ? { label: 'Show passed dishes again', onPress: () => toggle('reset_passes'), testID: 'reset-passes' }
@@ -314,7 +318,8 @@ export default function TodayScreen() {
       <StatusBar style="light" />
       <TopBar
         isToday={lunch.isToday}
-        minute={minute}
+        minute={session.go?.minute ?? (tearing ? tear.minute : minute)}
+        earliest={lunch.earliestMinute}
         canChangeTime={session.state !== 'go' && !tearing}
         onChangeTime={(m) => setChosen({ key: wk, minute: m })}
       />

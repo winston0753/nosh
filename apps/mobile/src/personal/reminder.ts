@@ -49,8 +49,7 @@ export function shiftReminder(r: ReminderSettings, delta: number): ReminderSetti
 }
 
 export function formatReminderTime(r: Pick<ReminderSettings, 'hour' | 'minute'>): string {
-  const h = r.hour % 12 || 12;
-  return `${h}:${String(r.minute).padStart(2, '0')} ${r.hour < 12 ? 'AM' : 'PM'}`;
+  return formatMinutes(r.hour * 60 + r.minute);
 }
 
 /** How many upcoming weekday lunches get a reminder. */
@@ -154,7 +153,7 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
     const ranked = data
       ? rankLunch(data, {
           day: lw.day,
-          minute: lw.defaultMinute,
+          minute: Math.max(lw.defaultMinute, lw.nowMinute),
           liked: taste.liked,
           tried: taste.tried,
           recent: recentDishes(lw.key, { shown: input.shown ?? {}, announced: named, events }),

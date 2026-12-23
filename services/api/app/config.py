@@ -5,6 +5,7 @@ from enum import StrEnum
 from functools import lru_cache
 from urllib.parse import urlparse
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Only true loopback addresses are considered local.  0.0.0.0 and *.local are NOT.
@@ -58,13 +59,22 @@ class Settings(BaseSettings):
     # When empty, RS256 via JWKS is used (preferred for new projects).
     supabase_jwt_secret: str = ""
 
+    # Service-role (or secret) key: deletes a user's sign-in identity (D061).
+    # Server only.  Empty: DELETE /v1/me/account answers 503 and deletes nothing.
+    supabase_service_role_key: SecretStr = SecretStr("")
+
     # CORS — comma-separated list of allowed origins.
     # A native mobile app does not need CORS; leave empty to disable entirely.
     cors_origins: str = ""
 
+    # Dish offerings.  The owner accepted both cautious defaults (D057).
+    # Comma-separated menu sources whose offerings may be published.  Empty: none.
+    offering_publishable_sources: str = ""
+    # Days a published offering outlives the expiry of its last menu line.
+    offering_expiry_grace_days: int = Field(default=0, ge=0)
+
     # App
     api_version: str = "0.1.0"
-    log_level: str = "INFO"
 
     # ------------------------------------------------------------------ #
     # Derived properties
@@ -77,12 +87,6 @@ class Settings(BaseSettings):
         return url
 
     @property
-    def sync_database_url(self) -> str:
-        url = self.database_url
-        url = re.sub(r"^postgresql(\+\w+)?://", "postgresql+psycopg2://", url)
-        return url
-
-    @property
     def normalised_supabase_url(self) -> str:
         """Supabase URL with trailing slash removed."""
         return self.supabase_url.rstrip("/")
@@ -92,6 +96,10 @@ class Settings(BaseSettings):
         if not self.cors_origins:
             return []
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def publishable_sources(self) -> list[str]:
+        return [s.strip() for s in self.offering_publishable_sources.split(",") if s.strip()]
 
     @property
     def supabase_issuer(self) -> str:

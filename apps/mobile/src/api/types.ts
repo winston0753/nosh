@@ -33,20 +33,10 @@ export interface MealSchedule {
   meals: MealPlan[];
 }
 
-export type AnchorKind = 'home' | 'work';
-
 export interface Coordinate {
   latitude: number;
   longitude: number;
 }
-
-export interface Anchor extends Coordinate {
-  kind: AnchorKind;
-  updated_at: string;
-}
-
-/** Where a new session is centred: the device location or a saved spot. */
-export type SessionAnchor = { location: Coordinate } | { anchor: AnchorKind };
 
 export interface Proposal {
   id: string;
@@ -64,7 +54,7 @@ export interface Proposal {
 export interface Session {
   id: string;
   meal_window_key: string;
-  anchor_source: string; // device, home, work (legacy_context for migrated sessions)
+  anchor_source: string; // device; older sessions may say home, work or legacy_context
   state: 'active' | 'accepted' | 'skipped' | 'exhausted' | 'no_candidates';
   policy_version: string;
   current_proposal: Proposal | null;
@@ -114,10 +104,4 @@ export interface PlaceState {
   state: PlaceStateValue;
   source: 'onboarding' | 'been_here' | 'confirmation' | 'manual' | 'import';
   was_visited_before_nosh: boolean;
-}
-
-export interface NoshApiError {
-  code: string;
-  message: string;
-  field?: string | null;
 }

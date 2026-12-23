@@ -6,6 +6,8 @@
  * never creates a second record.
  */
 
+import { candidateKey } from './rank';
+
 export type ResponseAction = 'go' | 'another' | 'not_today' | 'undo_not_today' | 'reset_passes';
 export type HandoffMode = 'dine_in' | 'takeout' | 'delivery';
 export type DeliveryApp = 'doordash' | 'ubereats' | 'grubhub';
@@ -131,7 +133,7 @@ export function sessionFor(events: readonly NoshEvent[], windowKey: string): Mea
           break;
         case 'another':
           if (e.dishId !== null && e.restaurant !== null) {
-            s.skip.push(`${e.dishId}@${e.restaurant}`);
+            s.skip.push(candidateKey(e.dishId, e.restaurant));
             s.penalties[e.restaurant] = (s.penalties[e.restaurant] ?? 0) + 1;
             s.anotherCount += 1;
           }

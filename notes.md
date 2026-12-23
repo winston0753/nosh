@@ -1,5 +1,69 @@
 # Project Notes
 
+## 2026-12-23 — Milestone 3 and 4 questions answered by the owner (D063, D064)
+
+Branch `docs/milestone-3-4-answers`, from `main` at `b19ff1f`. `main` is merged in, and the two decisions were renumbered because PR #36 took D062. **Docs only: no code changed, and neither milestone has started.**
+
+- **D063 (owner):** what onboarding asks. Seven food limits, no allergy setting, and about three loved dishes. Answers questions 10 and 20.
+- **D064 (owner):** the pilot's starting rules for ranking. Answers questions 7, 8, 9, 21, 23 and the rest of 24, and question 4 for the pilot. Question 6 gets a starting setting and stays open.
+- **Changes to earlier decisions:** the price limit becomes dollars (D026), and the pilot has no live check of opening hours (D034).
+- **Needed before Milestone 4:** stored opening hours per branch, the owner's yes or no for each pilot restaurant, and a migration of the price limit.
+
+## 2026-12-23 — Lunch picks: closed places, dishes not served at lunch, wrong prices (D062)
+
+Branch `personal/lunch-pick-bugs`, from `main` at `b19ff1f`. Personal mode and the lunch-pick data build only. No API, migration or product ranking change.
+
+- **How they were found:** a throwaway script ran 5,040 lunches through the real ranking, reminder and event code with the private data, then checked each pick against the captured menus and hours.
+- **App:** an app left open since the morning kept ranking for the lunch time set then, so it could offer a place that had closed. The time now follows the clock once it has passed, and past times are no longer listed. A dish eaten at a recent lunch rests like one that was shown. Prices lose stray marks, and "MP" reads "Market price".
+- **Data build:** conflicting hours keep only what every page agrees on; trays, children's menus and happy hour are left out by page address too; dinner-only and breakfast-only dishes are marked `lunch: false`; the lunch menu's wording and price come first; prices in cents are converted; long price lists are no longer cut off. The build also takes an output path and writes its date.
+- **Tests:** `tests/test_lunch_pick_build.py` runs the build on an invented folder; new Jest tests cover the app changes.
+- **Needed for a phone to benefit:** build the data again and copy it in before the next personal build (README).
+- **Starters:** a dish listed only under appetizers or starters is marked `lunch: false` too. This was the agent's choice, not yet the owner's.
+- **Not changed:** holiday hours are not known, and a menu served only on some days counts every day.
+- **Fixed after an independent review:** the top bar kept moving after Go, a page saying "closed" was ignored, and a stub torn just before 3 PM blocked the next lunch's Go (an older bug).
+
+## 2026-12-23 — Open items settled by the agent on the owner's delegation
+
+Branch `docs/2026-12-23-judgement-calls`, from `main` at `79f72c2`. **Docs only: no code changed.** Files: `DECISIONS.md`, `catalog/README.md`, `AGENTS.md`, `IMPLEMENTATION_HANDOFF.md`, `ARCHITECTURE.md` and notes.md.
+
+The owner told the agent to use its best judgement on the items then open, and to merge the privacy work (PR #33, now on `main`). **The agent made the choices below, not the owner, who can revisit any of them.**
+
+- **D061's five choices stay as built.** The data-only delete stays; deletion is immediate and final; nothing replaces Home and Work before the meal area exists; the server neither remembers deleted user IDs nor takes a per-user lock. That last gap is accepted for the private pilot and must be revisited before a wider release.
+- **Still open, as a precondition:** the exact distance stored with each suggestion is unchanged, and must be settled before the app sends a real location.
+- **D061 stays partially implemented.** Missing: the policy and its address, the server key, and one deletion against a real sign-in project.
+- **D057, row 8:** the cuisine source stands, but its loader is deferred. It would map very few lines, a sizeable share of them wrongly. The row now names two defects in the mapper and a purge rule to deal with first.
+- **Catalog 1.2, 1.3 and 1.4** are described in `catalog/README.md`. 1.4 adds 50 dishes, not scored against D053's hidden answer key. The agent also settled two of its questions, Guiso carrero and Balandėliai.
+
+## 2026-12-23 — Privacy work before outside testers (D061)
+
+Branch `privacy/before-testers`, from `decisions/2026-12-22-owner-answers` (PR #32, since merged; `main` is merged in). Migration `0009`; API and mobile changes. No ranking change.
+
+- **Account deletion:** new `DELETE /v1/me/account` deletes product data, then the Supabase identity (`app/auth/admin.py`). A retry finishes a half-done deletion. Without `SUPABASE_SERVICE_ROLE_KEY` it answers 503 and deletes nothing. Settings has "Delete my account" with a confirmation, then signs out. "Delete my Nosh data" stays.
+- **Fixed after an independent review:** a wrong key, or one with characters that cannot be sent, deleted product data and then failed on every retry. The server now looks the user up with the key first; if that fails, it answers 503 and deletes nothing. D061's question 4 now also names requests in progress during a deletion.
+- **Home and Work points:** migration 0009 drops `saved_anchors` and every point in it. **API contract:** the `/v1/me/anchors` routes and the session request's `anchor` are gone; `location` is required. The app never used either.
+- **Logs:** no code logs a coordinate. Database errors could have carried one in their query parameters, so parameters are now hidden.
+- **Privacy policy link:** sign-in and both settings screens, from `EXPO_PUBLIC_PRIVACY_POLICY_URL`; hidden while unset.
+- **Not done:** the policy and its address, the service-role key, and a deletion against a real Supabase project (tests use a fake). D061 lists five choices awaiting the owner; the one to settle before the app sends a real location is the exact distances kept with each suggestion.
+
+## 2026-12-23 — The owner's answers of 2026-12-22 recorded; a merge sends an offering back to review
+
+Branch `decisions/2026-12-22-owner-answers`, from `main` at `0a1c39d`. No migration, API route, ranking or mobile change.
+
+- **D057 is accepted,** except its row 10 (the menu-mapping evaluation set and pass mark), which stays open while a draft is prepared. The owner changed row 12 (merges) and chose the gathered restaurant lists as the source of cuisines (row 8).
+- **Code (D057, row 12):** after a catalog merge, an offering that moves to another dish returns to pending, with its review cleared, and is not published. Before, it kept its approval and stayed published. If the restaurant already offers that dish, that offering's own review stands and covers only the lines it saw; the lines that join it publish nothing until it is reviewed again.
+- **Fixed after a review:** an old rejection could hide a moved offering. If the offering already there was rejected and none of the lines its reviewer saw is still on the menu, it now returns to pending too. D059 now says that a pass's routine changes wait until its sheet is answered.
+- **Not built: cuisines from the gathered lists.** The list holds a country label, not a cuisine, and its format is defined only by a file outside the repository. D057 says what is needed.
+- **MealMe:** the owner lets pilot testers see dishes from its menus before it confirms in writing. The default is unchanged (no source may be published), no licence has been granted, and its rows can still be purged.
+- **New decisions, none built:** D058 (the source experiment's pass marks and new sample), D059 (the agent catalog-review workflow), D060 (delivery links) and D061 (privacy work before outside testers).
+- **Open questions:** 18 and 25 are answered. 3, 11, 17 and 31 are answered in part.
+
+## 2026-12-23 — D053's pass-mark readings confirmed
+
+Branch `docs/d053-pass-marks`, from `main`. **Docs only: no code changed.** Files: `DECISIONS.md`, `IMPLEMENTATION_HANDOFF.md` and notes.md.
+
+- **Owner (2026-12-22):** "95 should be one score. fine as built." The 95% for the six judgement fields is one pooled score; the scorer also reports each field. The 90% exact-match marks apply to each must-be-right fact in each batch, as D053 is written: with 8 or 9 key dishes no miss is allowed, with 10 one is. No change to the scorer.
+- `CLAUDE.md` and `AGENTS.md` still list these two points as awaiting the owner; they are left for the session editing those files.
+
 ## 2026-12-22 — Taste map, step 0: the map risk test (D056)
 
 Branch `tastemap/m0-map-risk-test`, from `main` at `adaf9ee`. **Not yet run on a phone.** The owner runs it with `docs/tastemap/m0-checklist.md`.
@@ -8,6 +72,66 @@ Branch `tastemap/m0-map-risk-test`, from `main` at `adaf9ee`. **Not yet run on a
 - The map and Skia load only when the screen opens.
 - Reanimated, Gesture Handler and Worklets came in through Expo Router at newer versions than SDK 58 expects (4.8.1, 3.5.1, 0.14.1). They are now direct dependencies at 4.7.1, ~3.3.0 and 0.13.3. Skia 2.14.0 is new.
 - No existing screen, storage key, reminder or ranking code changed, apart from the Settings row.
+
+## 2026-12-22 — Milestone 2, second slice: offerings, review and mapping
+
+Branch `milestone-2/offerings`, from `main` at `85e3af3`. **No API route, ranking or mobile code changed.** Nothing has run against the owner's development database, and no real offering has been reviewed or published.
+
+- **Migration `0008` (additive):** `dish_offerings`, `offering_evidence`, `menu_questions`. `places` stays the branch registry.
+- **Mapping (`app/offerings/`, `jobs/map_menus`):** D054's order, whole names only, no model. It does not use the pull's own matches (`menu_items.dish_id`): among those, "likely" has bare "Fried Rice" as Fujian fried rice.
+- **Review and publishing (`jobs/review_offerings`):** CSV sheets, then a separate publish step.
+- **Scorer (`jobs/evaluate_menu_mapping`):** with an invented example. The real set and pass mark stay open (question 17).
+- **Awaiting the owner: D057,** thirteen choices made where nothing is decided. By default no source may be published.
+- **Purge** now also removes offerings, reviews and answers built only from that source.
+- **Real scale,** in a disposable database (catalog 1.3; 794 restaurants, 71,600 lines): the job takes about 6 seconds. 11,977 lines map (8,456 by name, 3,452 by alias, 69 by description) to 10,850 offerings at 763 restaurants, 464 of them in downtown San Mateo. 3,287 lines raise 2,671 questions, against D054's expectation that bare generic lines are rare. 56,336 are not in the catalog, drinks and sides included.
+- **Against the pull's 14,841 strong matches:** 8,817 map to the same dish, 39 to another, and 5,985 are not mapped, mostly because the line has words the dish's name lacks. Of its 7,429 likely ones, 395 map to the same dish.
+- **How good it looks:** one reading of random samples by the agent that built it, not an evaluation. About 5 of 100 name and alias offerings looked wrong or doubtful, mostly aliases ("Veggie Patty" as Jamaican vegetable patty). About 9 of 30 description ones did.
+- **The cuisine step is weak.** Tried with a cuisine for 255 restaurants, it mapped 90 lines, and many were poor ("Sausage" as Texas smoked sausage). It never applies today, because no loaded restaurant has a cuisine.
+- **Fixed after an independent review:** an old sheet can no longer approve a merged dish or undo a newer decision or answer; answered questions can be listed and corrected; an answer or a bracket no longer hides a contradicting protein; spreadsheets cannot rewrite `seen`; a mapping waits for a catalog merge. The counts and samples above are from before these fixes.
+- **Not built:** the San Mateo hand-verified index itself, adapters for other sources, the source comparison, and removal of expired rows. Two known gaps: an extra word stops a match ("Super Burrito"), and combo meals named only "Combo" match a South Sudanese dish.
+- **Docs:** `CLAUDE.md`, `AGENTS.md`, `IMPLEMENTATION_HANDOFF.md`, `PRODUCT.md`, `ARCHITECTURE.md` and the introduction of `DECISIONS.md` now describe `main` with this slice merged.
+
+## 2026-12-22 — Public repository clean-up, two rounds
+
+**No behaviour change.** No migration, API contract or ranking change.
+
+- **Round 1 (PR #29):** removed unused code and dependencies, the learning map and the empty decision template; made CI's whitespace step check every committed file (it compared a clean checkout with itself, so it never failed); added signing and credential files to the ignore files; made the setup notes neutral and fixed broken links.
+- **Round 2 (branch `chore/public-repo-cleanup-2`, from `main` at `c809aca`):**
+  - `AGENTS.md` is now the single full brief. `CLAUDE.md` imports it and keeps only the Claude Code orchestration section, so the two are no longer identical copies.
+  - The root `.env.example` is gone; its comments and `CORS_ORIGINS` are in `services/api/.env.example`. `LOG_LEVEL` and the unused settings `log_level` and `sync_database_url` are removed. An existing `.env` that sets `LOG_LEVEL` still loads.
+  - The handoff's list of pull requests is replaced by a pointer to Git, GitHub and this file. The layout in `ARCHITECTURE.md` lists the missing files, and `PRODUCT.md` §2 no longer says that the backend knows nothing of dishes.
+
+## 2026-12-22 — Docs brought up to date after PRs #22 to #25
+
+Branch `docs/sync-2026-12-22`, from `main` at `85e3af3`. **Docs only: no code changed.** Files: `CLAUDE.md` and `AGENTS.md` (kept identical), `IMPLEMENTATION_HANDOFF.md`, `PRODUCT.md`, `README.md`, `ARCHITECTURE.md` and notes.md.
+
+- Merged since the last sync: Milestone 1 (PR #22), personal mode's no-repeat rule (PR #23, D055), catalog 1.1's country names (PR #24) and the `menu_items` table with its loader and purge (PR #25). The entries below that say "awaiting the owner's review" were written before those merges.
+- **PR #24 (2026-12-21), not recorded here until now:** `app/catalog/vocab.py` gained the 35 country names that catalog 1.1 needs; the loader refused that release without them. `catalog/README.md` describes the release and its known gap against D053's pass mark.
+- Milestone 2 has only `menu_items` on `main`. The offering tables, review and the San Mateo index are not built.
+- D053's two pass-mark readings still await the owner.
+
+## 2026-12-22 — Expo 58.1.5 and three related patches (D049)
+
+Branch `chore/expo-58.1.5`, from `main` at `85e3af3`. **Only `apps/mobile/package.json`, `package-lock.json`, the version strings in CLAUDE.md and AGENTS.md, DECISIONS.md and notes.md changed.**
+
+- CI's Mobile job failed on `main` at `npx expo install --check`. Updated under D049's rule: `expo` 58.1.4 → 58.1.5, `expo-linking` 58.0.17 → 58.0.18, `expo-router` 58.1.1 → 58.1.2, `jest-expo` 58.0.17 → 58.0.18. No other direct dependency changed; the lockfile also moves packages these depend on.
+- Verified here (Node 22.24.0, npm 10.9.9): `npm ci`, `npm run typecheck`, `npm run lint`, and `npm test -- --runInBand` (14 suites, 173 tests) pass.
+- **Not verified here, because the sandbox blocks Expo's servers:** `npx expo install --check` ran only in offline mode, against the version list bundled with `expo` 58.1.5 (up to date). `npx expo-doctor` passed 18 of 20 checks; the app config schema and React Native Directory checks could not reach the network. CI must confirm both commands.
+
+## 2026-12-22 — Milestone 2, first slice: provider menu items
+
+Branch `milestone-2/menu-items`, from `main` at `adaf9ee`. Uncommitted, awaiting the owner's review. **No API route, ranking or mobile code changed.** MealMe has not confirmed that its content may be stored (D042). The loader has run only against a disposable test database.
+
+- **Migration `0007` (additive):** `menu_items`, tied to a branch through `place_sources`, with source, retrieval time and expiry, and an unreviewed catalog match (`dish_id`, `match_tier`). No `dish_offering`.
+- **Loader and purge (`jobs/load_menus`):** both only report unless given `--apply`. Rules are in `ARCHITECTURE.md` §6; commands are in `README.md`.
+- **Suggestions stay on fixture places.** `policy_v0` already drops places without a cuisine, and the loader writes none. That is a side effect, not a rule, so registered branches also get status `unpublished`, which the ranking's `active` filter excludes. A test covers a branch with a cuisine.
+- **Expiry of 30 days is a placeholder.** Nothing removes expired rows yet.
+- **Dates have no time.** A different menu from the day already stored is left out unless `--replace-same-day`.
+- **A purge can leave a place behind** if something refers to it. Its metadata then says its facts came from the purged source.
+- **pytest refuses a database whose name lacks the word `test`,** because the integration tests empty tables.
+- **Coordinates are ours, geocoded.** In the real pull, each of the 272 stores returned so far has a `location` identical to the search centre, so it is the street address we searched with, not an independent store coordinate.
+- **Seen in a real pull:** MealMe gives no menu sections, so `section` holds option-group names. Items priced by option come with a price of 0 and are stored without a price.
+- `tests/test_catalog_integration.py` now empties `menu_items` with the catalog tables, because it refers to `dishes`.
 
 ## 2026-12-21 — Personal mode: stop repeated picks (D055)
 
@@ -100,7 +224,7 @@ Branch `personal/app-icon`, from `main` at `3937e2b`. **Only image assets, `app.
 
 Branch `personal/on-device-dish-app`, from `main`. Not committed. **The default app is unchanged; the new experience runs only with `EXPO_PUBLIC_NOSH_MODE=personal`.**
 
-- **D051 (Accepted 2026-12-11 by owner):** an owner-only build for Winston's iPhone that runs entirely on the phone: bundled San Mateo lunch-pick data, on-device storage, a local weekday reminder; no server, no sign-in, no push server. The server-backed pilot (D030) and the seven milestones stay as planned. Scoped exceptions (no published index, personal data on the phone, no meal area) apply to this build only.
+- **D051 (Accepted 2026-12-11 by owner):** an owner-only build for the owner's iPhone that runs entirely on the phone: bundled San Mateo lunch-pick data, on-device storage, a local weekday reminder; no server, no sign-in, no push server. The server-backed pilot (D030) and the seven milestones stay as planned. Scoped exceptions (no published index, personal data on the phone, no meal area) apply to this build only.
 - **Mobile, personal mode (`app/personal/`, `src/personal/`):** onboarding with dishes you enjoy; Today with one dish at one restaurant and a placeholder `DishVisual` (country flag or initials, colored card); Go / Another / Not today, with Go final for the meal window (D037); "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search as a stand-in, D050); "Did you eat it?" (ate it / something else / didn't go), "Did you enjoy it?", and a "New to you!" moment; journal of dishes and restaurants with visit counts; Settings with tastes, reminder on/off and time, and erase.
 - **Ranking:** `src/personal/rank.ts` is a pure port of the prototype's `rank()`. Checked once against the prototype code on the real data: 630 scenarios (every day, every lunch slot, six taste profiles, with tried dishes and an Another) gave identical orderings, scores and reasons. History feeds it: enjoyed dishes join the seeds; eaten dishes count ×0.7.
 - **Storage:** an append-only event log in AsyncStorage with deterministic event IDs and serialised writes, so double taps and retries record once; confirmation and novelty run in the same serialised write.
@@ -293,18 +417,18 @@ Started from `main` at `e1d16ca` (PR #3, Expo SDK 58, merged).
 - **Configuration:** new `apps/mobile/.env.example`. Local `apps/mobile/.env.local` and `services/api/.env` (`AUTH_LOCAL_DEV=false`, `SUPABASE_URL`, empty JWT secret) are git-ignored and were not committed. No API code changes.
 
 ### Verification (actual results)
-- Supabase project `arrjixzbzumvxytlimpf`: the publishable key returns 200 from `/auth/v1/settings` (a bogus key returns 401); email sign-in is enabled with confirmation required; JWKS publishes an ES256 key.
+- Supabase project: the publishable key returns 200 from `/auth/v1/settings` (a bogus key returns 401); email sign-in is enabled with confirmation required; JWKS publishes an ES256 key.
 - API booted with the new `.env`: `/health/live` returned ok; a UUID bearer token and a forged ES256 token both returned 401.
 - Mobile: typecheck and ESLint clean; Jest 58 passed (4 suites; +6 storage, +9 provider/client). Removing `queryClient.clear()` makes exactly the 2 cache-isolation tests fail.
 - 2026-10-25: a real email-code round trip succeeded on a physical iPhone in Expo Go (API reached over the LAN with `--host 0.0.0.0`).
 
 ### Dashboard setup (done 2026-10-25)
-- Supabase only allows editing email templates once custom SMTP is configured. Interim sender: Gmail SMTP with an app password (`smtp.gmail.com:465`). Before external testers, move to a domain sender (e.g. Resend).
+- Supabase only allows editing email templates once custom SMTP is configured. Interim sender: a personal SMTP account. Before external testers, move to a domain sender (e.g. Resend).
 - **Magic Link** and **Confirm signup** templates now include `{{ .Token }}`.
 - The sign-in screen now distinguishes a network failure (supabase-js status 0) from a provider-side send failure and shows the provider message. Previously every non-429 failure said "check your connection", which hid an SMTP misconfiguration.
 
 ### Open items
-- Replace the Gmail SMTP sender with a domain sender before testers arrive.
+- Replace the personal SMTP sender with a domain sender before testers arrive.
 - Pre-existing: API auth errors return FastAPI's `{"detail": …}` body rather than the documented `{"code", "message"}` envelope.
 
 ## 2026-10-21 — Expo SDK 53 → 58 (D019, branch `expo-sdk-58`)

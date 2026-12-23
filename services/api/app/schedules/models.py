@@ -3,7 +3,6 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from geoalchemy2 import Geography
 from sqlalchemy import ARRAY, CheckConstraint, DateTime, Integer, SmallInteger, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -41,26 +40,3 @@ class MealSchedule(Base):
             name="ck_meal_schedules_price_ceiling",
         ),
     )
-
-
-class SavedAnchor(Base):
-    """Optional Home/Work spot, used only when the device location is unavailable (D020).
-
-    The point is precise user data: never log it, and delete it with the account.
-    """
-
-    __tablename__ = "saved_anchors"
-
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
-    kind: Mapped[str] = mapped_column(String(20), primary_key=True)  # home/work
-    location: Mapped[object] = mapped_column(
-        Geography(geometry_type="POINT", srid=4326), nullable=False
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
-    )
-
-    __table_args__ = (CheckConstraint("kind IN ('home', 'work')", name="ck_saved_anchors_kind"),)

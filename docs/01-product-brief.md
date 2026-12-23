@@ -4,7 +4,7 @@
 
 ## TL;DR
 
-- **Good project, wrong center of gravity.** The core is a recommender + notification UX + data-capture problem. As specified, no step in the flow needs an LLM, so on its own it would **not** close the "RAG agent + tracing + eval suite" gap. It can, once the LLM is put where language is actually the problem (below).
+- **Good project, wrong center of gravity.** The core is a recommender + notification UX + data-capture problem. As specified, no step in the flow needs an LLM, so an LLM belongs only where language is actually the problem (below).
 - **Biggest risks, in order:** (1) knowing what the user actually ate, (2) the been-to % objective, which is confounded with taste, (3) notification friction, (4) data licensing and the delivery handoff.
 - **The been-to % policy as written loses to picking cuisines at random** in simulation (64 vs 76 new restaurants over 90 days; a rejection-learning policy gets 80). See [Simulation](#simulation-is-lowest-been-to--a-good-policy).
 - **Recommended shape:** deterministic decision core, LLM only at the language edges, eval suite built on a user simulator. Python backend first, TestFlight before App Store.
@@ -27,7 +27,6 @@ Goal: maximize the number of distinct neighborhood restaurants the user tries. T
 3. **The objective is measurable.** "Distinct new restaurants tried per month" is a clean North Star, which makes the whole system evaluable. Rare for consumer AI ideas.
 4. **Been-to % is a great *user-facing* feature.** "You've tried 3 of 14 Thai places near the office" is a collection mechanic (neighborhood Pokédex). It may be the hook that makes people keep the app. It's a weak *decision rule* (below), but a strong UI.
 5. **Decision reduction.** One suggestion beats a list of 40 when you're hungry.
-6. **It maps onto your roadmap** — FastAPI/Postgres backend, an MCP server, retrieval, Langfuse, evals with real statistics, LangGraph human-in-the-loop. See [03-learning-map.md](03-learning-map.md).
 
 ## What doesn't work, and the fix
 
@@ -85,13 +84,13 @@ Lunch is near the office, dinner near home — two universes, two been-to maps. 
 
 ### 7. The LLM isn't load-bearing in the spec
 
-The flow is a state machine. An LLM generating "Are you in the mood for lunch?" adds latency, cost and nondeterminism, and nothing else. Interviewers will spot an LLM bolted onto a deterministic flow. The decision at noon should be precomputed and deterministic.
+The flow is a state machine. An LLM generating "Are you in the mood for lunch?" adds latency, cost and nondeterminism, and nothing else. The decision at noon should be precomputed and deterministic.
 
 **Fix:** put the LLM where language is the actual problem — see [Where AI is load-bearing](#where-ai-is-actually-load-bearing).
 
 ### 8. App Store is the last mile, not the first
 
-Fine as a goal, but it adds the $99/year developer program, privacy policy and nutrition label, location-permission justification, and review. A solo Swift app + backend + LLM layer is a lot alongside a new job. Ship to TestFlight for yourself and a few friends first; the App Store follows evidence that people keep it.
+Fine as a goal, but it adds the $99/year developer program, privacy policy and nutrition label, location-permission justification, and review. A solo Swift app + backend + LLM layer is a lot of work for one person. Ship to TestFlight for yourself and a few friends first; the App Store follows evidence that people keep it.
 
 ## Simulation: is lowest been-to % a good policy?
 
@@ -138,7 +137,7 @@ Fine as a goal, but it adds the $99/year developer program, privacy policy and n
 | 3. iOS | Local notifications with actions, one-screen card, TestFlight with you + a few friends | Real usage data |
 | 4. App Store | Only if TestFlight users keep it | Retention |
 
-Phases 1–2 are portfolio-ready before any Swift is written.
+Phases 1–2 can be finished before any Swift is written.
 
 ## Landscape (light)
 
