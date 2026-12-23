@@ -9,11 +9,12 @@
 
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, SafeAreaView, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import DishVisual from '../../src/personal/components/DishVisual';
 import { Button, Tag } from '../../src/personal/components/Ui';
 import { eventIds, normalizeDishName, sessionFor, type MealOutcome } from '../../src/personal/events';
 import { usePersonal } from '../../src/personal/PersonalProvider';
+import Txt from '../../src/personal/taste/Txt';
 import { C } from '../../src/personal/theme';
 
 export default function ConfirmScreen() {
@@ -37,7 +38,7 @@ export default function ConfirmScreen() {
   if (!data.ok || !session || !pick || !windowKey) {
     return (
       <SafeAreaView style={styles.center}>
-        <Text style={styles.title}>Nothing to confirm</Text>
+        <Txt w="display" style={styles.title}>Nothing to confirm</Txt>
         <Button label="Back to today" onPress={() => router.replace('/personal')} />
       </SafeAreaView>
     );
@@ -86,13 +87,13 @@ export default function ConfirmScreen() {
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <DishVisual dishId={pick.dishId} name={pick.dishName} country={dish?.country ?? ''} role={dish?.role} size="small" />
-        <Text style={styles.sub}>
+        <Txt style={styles.sub}>
           You picked {pick.dishName} at {pick.restaurant}.
-        </Text>
+        </Txt>
 
         {!done && !choosingOther && (
           <>
-            <Text style={styles.title}>Did you eat it?</Text>
+            <Txt w="display" style={styles.title}>Did you eat it?</Txt>
             <Button label="Yes, I ate it" kind="primary" disabled={busy} testID="ate-pick"
               onPress={() => confirm('ate_pick', pick.dishId, pick.dishName)} />
             <Button label="I ate something else" disabled={busy} onPress={() => setChoosingOther(true)} />
@@ -102,12 +103,12 @@ export default function ConfirmScreen() {
 
         {!done && choosingOther && (
           <>
-            <Text style={styles.title}>What did you eat at {pick.restaurant}?</Text>
+            <Txt w="display" style={styles.title}>What did you eat at {pick.restaurant}?</Txt>
             {otherDishes.map((id) => (
               <Button key={id} label={data.data.dishes[id].name} disabled={busy}
                 onPress={() => confirm('ate_other', id, data.data.dishes[id].name)} />
             ))}
-            <Text style={styles.hint}>Not listed? Type it:</Text>
+            <Txt style={styles.hint}>Not listed? Type it:</Txt>
             <TextInput
               value={typed}
               onChangeText={setTyped}
@@ -124,18 +125,18 @@ export default function ConfirmScreen() {
         {done && (
           <View style={styles.result}>
             {done.outcome === 'didnt_go' ? (
-              <Text style={styles.title}>Got it. You didn’t go this time.</Text>
+              <Txt w="display" style={styles.title}>Got it. You didn’t go this time.</Txt>
             ) : (
               <>
                 {done.isNew && (
                   <View style={styles.newBox}>
                     <Tag label="New to you!" highlight />
-                    <Text style={styles.newText}>{done.dishName} is a new dish for you. Nice.</Text>
+                    <Txt w="semibold" style={styles.newText}>{done.dishName} is a new dish for you. Nice.</Txt>
                   </View>
                 )}
-                <Text style={styles.title}>
+                <Txt w="display" style={styles.title}>
                   {session.enjoy ? 'Saved to your journal.' : `Did you enjoy ${done.dishName}?`}
-                </Text>
+                </Txt>
                 {!session.enjoy && (
                   <>
                     <Button label="Yes" kind="primary" disabled={busy} onPress={() => enjoy(true)} testID="enjoy-yes" />
@@ -159,13 +160,13 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 },
   scroll: { padding: 20, gap: 12 },
-  title: { fontSize: 24, fontWeight: '800', color: C.ink },
+  title: { fontSize: 30, lineHeight: 34, letterSpacing: -0.7, color: C.ink },
   sub: { fontSize: 15, color: C.muted },
   hint: { fontSize: 14, color: C.muted, marginTop: 8 },
   input: {
     borderWidth: 1.5,
     borderColor: C.line,
-    borderRadius: 12,
+    borderRadius: 23,
     paddingHorizontal: 14,
     minHeight: 46,
     fontSize: 16,
@@ -173,5 +174,5 @@ const styles = StyleSheet.create({
   },
   result: { gap: 12 },
   newBox: { backgroundColor: C.soft, borderRadius: 14, padding: 14, gap: 8 },
-  newText: { fontSize: 16, fontWeight: '600', color: C.ink },
+  newText: { fontSize: 16, color: C.ink },
 });

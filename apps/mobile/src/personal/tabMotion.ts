@@ -1,5 +1,5 @@
 /**
- * The movement of the map test's tab control, as plain maths.
+ * The movement of the tab control, as plain maths.
  *
  * `tab` is the same 0 to 2 value that drives the camera, so the pill is always
  * where the finger put it.  `Feel` adds what that position cannot show: how fast

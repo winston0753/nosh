@@ -1,7 +1,8 @@
 /**
- * The Today screen: three picks with Another, the end card, tear-to-Go with a
+ * Today: three picks with a swipe up, the end of the three, slide to go with a
  * five-second undo (Go recorded only after it), the face-down reveal, and the
- * reminder's announced pick shown first.
+ * reminder's announced pick shown first.  The rules are the ones the old lunch
+ * ticket had; only the words on screen differ.
  */
 
 import React from 'react';
@@ -17,7 +18,12 @@ import { SETTINGS_KEY } from '../settings';
 jest.mock('expo-router', () => ({
   Redirect: () => null,
   router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
+  useLocalSearchParams: () => ({}),
 }));
+jest.mock('react-native-reanimated', () => jest.requireActual('../__fixtures__/nativeStandIns').reanimated);
+jest.mock('react-native-gesture-handler', () => jest.requireActual('../__fixtures__/nativeStandIns').gestureHandler);
+jest.mock('react-native-worklets', () => jest.requireActual('../__fixtures__/nativeStandIns').worklets);
+jest.mock('../map/loadMapCanvas', () => jest.requireActual('../__fixtures__/nativeStandIns').mapCanvas);
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -48,11 +54,22 @@ async function render(storage: ReturnType<typeof memoryStorage>, clock = monday9
 
 const byId = (r: ReactTestRenderer, id: string) =>
   r.root.findAll((n) => n.props.testID === id && typeof n.type !== 'string')[0] as ReactTestInstance | undefined;
+/** The words inside a Text, including those of a Text nested in it. */
+function plain(node: unknown): string {
+  if (Array.isArray(node)) return node.map(plain).join('');
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) return plain(node.props.children);
+  return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
+}
 const texts = (r: ReactTestRenderer) =>
   r.root
     .findAllByType(Text)
-    .map((t) => [t.props.children].flat().join(''))
+    .map((t) => plain(t.props.children))
     .join(' | ');
+/** The dish, or the message, at the top of the sheet. */
+const title = (r: ReactTestRenderer) => plain(byId(r, 'title')?.props.children).split('\u00a0')[0];
+/** All text and all labels, so nothing slips out to VoiceOver either. */
+const everything = (r: ReactTestRenderer) =>
+  `${texts(r)} ${r.root.findAll((n) => typeof n.props.accessibilityLabel === 'string').map((n) => n.props.accessibilityLabel).join(' ')}`;
 const saved = (s: ReturnType<typeof memoryStorage>): NoshEvent[] => JSON.parse(s.data[EVENTS_KEY] ?? '[]');
 
 async function press(r: ReactTestRenderer, id: string) {
@@ -64,12 +81,11 @@ async function press(r: ReactTestRenderer, id: string) {
   await act(async () => undefined);
 }
 
-async function tear(r: ReactTestRenderer) {
+async function slide(r: ReactTestRenderer) {
   const stub = byId(r, 'go');
-  if (!stub) throw new Error('no stub');
+  if (!stub) throw new Error('no slide bar');
   await act(async () => {
-    const onAction = stub.props.onAccessibilityAction as (e: { nativeEvent: { actionName: string } }) => void;
-    onAction({ nativeEvent: { actionName: 'activate' } });
+    stub.props.onPress?.();
   });
 }
 
@@ -92,29 +108,28 @@ describe('three picks', () => {
   it('Another records a pass with the existing event shape and moves to pick 2; three passes show the end card', async () => {
     const storage = storageWith({ revealPick: false });
     const r = await render(storage);
-    expect(texts(r)).toContain('PICK 1 OF 3');
-    const first = texts(r);
+    expect(title(r)).toBe('Alpha Noodle Soup');
+    const first = title(r);
 
     await press(r, 'another');
-    await wait(400);
+    await wait(700);
     const events = saved(storage);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: 'response', action: 'another', windowKey: WK });
     expect(events[0].id).toBe(`${WK}:another:0:${(events[0] as { dishId: number }).dishId}@${(events[0] as { restaurant: string }).restaurant}`);
-    expect(texts(r)).toContain('PICK 2 OF 3');
-    expect(texts(r)).not.toBe(first);
+    expect(title(r)).not.toBe(first);
 
     for (let i = 0; i < 2; i += 1) {
       await press(r, 'another');
-      await wait(400);
+      await wait(700);
     }
     expect(saved(storage)).toHaveLength(3);
-    expect(texts(r)).toContain('That’s today’s three.');
+    expect(texts(r)).toContain('That’s today’s three');
     expect(byId(r, 'another')).toBeUndefined();
 
     await press(r, 'see-again');
     expect(saved(storage).at(-1)).toMatchObject({ action: 'reset_passes', id: `${WK}:reset_passes:0` });
-    expect(texts(r)).toContain('PICK 1 OF 3');
+    expect(title(r)).toBe(first);
     await act(async () => r.unmount());
   });
 
@@ -123,7 +138,7 @@ describe('three picks', () => {
     const r = await render(storage);
     for (let i = 0; i < 3; i += 1) {
       await press(r, 'another');
-      await wait(400);
+      await wait(700);
     }
     await press(r, 'deck-not-today');
     expect(saved(storage).at(-1)).toMatchObject({ action: 'not_today' });
@@ -140,17 +155,17 @@ describe('an app left open since the morning', () => {
     let now = new Date(2026, 11, 14, 9, 0);
     const storage = storageWith({ revealPick: false });
     const r = await render(storage, () => now);
-    expect(texts(r)).toContain('Lunch · Today, 12:15 PM');
+    expect(texts(r)).toContain('Today, 12:15 PM');
     expect(texts(r)).toContain('Alpha Kitchen');
 
     now = new Date(2026, 11, 14, 12, 10);
     await wait(30_000);
-    expect(texts(r)).toContain('Lunch · Today, 12:15 PM');
+    expect(texts(r)).toContain('Today, 12:15 PM');
     expect(texts(r)).toContain('Alpha Kitchen'); // still the same pick at lunch
 
     now = new Date(2026, 11, 14, 13, 45);
     await wait(30_000);
-    expect(texts(r)).toContain('Lunch · Today, 1:45 PM');
+    expect(texts(r)).toContain('Today, 1:45 PM');
     expect(texts(r)).not.toContain('Alpha Kitchen');
     expect(texts(r)).toContain('Gamma Grill');
 
@@ -169,11 +184,11 @@ describe('an app left open since the morning', () => {
   it('keeps the lunch time of the Go afterwards', async () => {
     let now = new Date(2026, 11, 14, 12, 0);
     const r = await render(storageWith({ revealPick: false }), () => now);
-    await tear(r);
+    await slide(r);
     await wait(5100);
     now = new Date(2026, 11, 14, 13, 45);
     await wait(30_000);
-    expect(texts(r)).toContain('Lunch · Today, 12:00 PM');
+    expect(texts(r)).toContain('Lunch is on, 12:00 PM');
     expect(texts(r)).not.toContain('1:45 PM');
     await act(async () => r.unmount());
   });
@@ -185,12 +200,12 @@ describe('an app left open since the morning', () => {
     const storage = storageWith({ revealPick: false });
     const r = await render(storage, () => now, data);
     await wait(29_000);
-    await tear(r);
+    await slide(r);
     now = new Date(2026, 11, 13, 15, 0);
     await wait(1500); // the clock ticks over to Monday's lunch during the undo
     await wait(6000);
     expect(saved(storage)).toHaveLength(0);
-    await tear(r);
+    await slide(r);
     await wait(5100);
     expect(saved(storage)[0]).toMatchObject({ id: `${WK}:go` });
     await act(async () => r.unmount());
@@ -201,7 +216,7 @@ describe('tear to Go', () => {
   it('records Go only after the five-second undo runs out, then shows the hand-off', async () => {
     const storage = storageWith({ revealPick: false });
     const r = await render(storage);
-    await tear(r);
+    await slide(r);
     expect(byId(r, 'undo-go')).toBeDefined();
     expect(texts(r)).toContain('Undo · 5s');
     await act(async () => {
@@ -224,7 +239,7 @@ describe('tear to Go', () => {
   it('Undo restores the stub and records nothing', async () => {
     const storage = storageWith({ revealPick: false });
     const r = await render(storage);
-    await tear(r);
+    await slide(r);
     await act(async () => {
       jest.advanceTimersByTime(2000);
     });
@@ -245,12 +260,12 @@ describe('tear to Go', () => {
     await act(async () => {
       byId(r, 'another')?.props.onPress?.();
     });
-    await tear(r); // mid fly-off
+    await slide(r); // mid fly-off
     expect(byId(r, 'undo-go')).toBeUndefined();
-    await wait(400);
+    await wait(700);
     expect(saved(storage).map((e) => (e as { action: string }).action)).toEqual(['another']);
     expect(byId(r, 'undo-go')).toBeUndefined();
-    expect(texts(r)).toContain('PICK 2 OF 3');
+    expect(title(r)).not.toBe('Alpha Noodle Soup');
     await wait(6000);
     expect(saved(storage)).toHaveLength(1);
     await act(async () => r.unmount());
@@ -270,7 +285,7 @@ describe('tear to Go', () => {
       },
     };
     const r = await render(storage as ReturnType<typeof memoryStorage>);
-    await tear(r);
+    await slide(r);
     await wait(5100);
     expect(byId(r, 'undo-go')).toBeUndefined();
     expect(texts(r)).toContain('Saving…');
@@ -292,7 +307,7 @@ describe('tear to Go', () => {
       },
     };
     const r = await render(storage as ReturnType<typeof memoryStorage>);
-    await tear(r);
+    await slide(r);
     await wait(5100);
     expect(alert).toHaveBeenCalledWith('Could not save', expect.stringContaining('Lunch was not set'));
     expect(byId(r, 'undo-go')).toBeUndefined();
@@ -304,7 +319,7 @@ describe('tear to Go', () => {
   it('leaving the screen during the countdown records nothing', async () => {
     const storage = storageWith({ revealPick: false });
     const r = await render(storage);
-    await tear(r);
+    await slide(r);
     await act(async () => r.unmount());
     await act(async () => {
       jest.advanceTimersByTime(10_000);
@@ -317,18 +332,18 @@ describe('daily reveal', () => {
   it('starts face down, and turning it over shows the ticket and remembers the window', async () => {
     const storage = storageWith({});
     const r = await render(storage);
-    expect(texts(r)).toContain('Your lunch pick is ready.');
-    expect(texts(r)).toContain('MON 14 DEC · LUNCH');
+    expect(texts(r)).toContain('Your pick is ready');
+    for (const name of ['Alpha Noodle Soup', 'Alpha Kitchen']) expect(everything(r)).not.toContain(name);
     expect(byId(r, 'another')).toBeUndefined();
     await press(r, 'turn-over');
-    await wait(400);
-    expect(texts(r)).toContain('PICK 1 OF 3');
+    await wait(700);
+    expect(title(r)).toBe('Alpha Noodle Soup');
     expect(JSON.parse(storage.data[SETTINGS_KEY]).revealedWindow).toBe(WK);
     await act(async () => r.unmount());
 
     // Reopening the same lunch keeps it face up.
     const again = await render(storage);
-    expect(texts(again)).toContain('PICK 1 OF 3');
+    expect(title(again)).toBe('Alpha Noodle Soup');
     await act(async () => again.unmount());
   });
 });

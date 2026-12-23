@@ -11,7 +11,6 @@ import {
   SafeAreaView,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   TouchableOpacity,
   View,
@@ -22,6 +21,7 @@ import { searchDishes } from '../../src/personal/data';
 import { syncReminder } from '../../src/personal/notifications';
 import { usePersonal } from '../../src/personal/PersonalProvider';
 import { formatReminderTime } from '../../src/personal/reminder';
+import Txt from '../../src/personal/taste/Txt';
 import { C } from '../../src/personal/theme';
 
 export default function OnboardingScreen() {
@@ -74,12 +74,12 @@ export default function OnboardingScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.pad}>
-          <Text style={styles.title}>A nudge before lunch?</Text>
-          <Text style={styles.body}>
+          <Txt w="display" style={styles.title}>A nudge before lunch?</Txt>
+          <Txt style={styles.body}>
             Nosh can remind you at {formatReminderTime(settings.reminder)} on weekdays that today’s dish is ready. It’s a
             notification from this phone only; you can change the time or turn it off in Settings.
-          </Text>
-          <Text style={styles.body}>If you say yes, iOS will ask whether Nosh may send notifications.</Text>
+          </Txt>
+          <Txt style={styles.body}>If you say yes, iOS will ask whether Nosh may send notifications.</Txt>
           <Button label="Yes, remind me" kind="primary" disabled={busy} onPress={() => finish(true)} />
           <Button label="Not now" disabled={busy} onPress={() => finish(false)} />
         </View>
@@ -90,19 +90,19 @@ export default function OnboardingScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled">
-        {!editing && <Text style={styles.title}>Which dishes do you already enjoy?</Text>}
-        <Text style={styles.body}>
+        {!editing && <Txt w="display" style={styles.title}>Which dishes do you already enjoy?</Txt>}
+        <Txt style={styles.body}>
           Pick a few. Nosh suggests dishes near downtown San Mateo that eat like these.
-        </Text>
+        </Txt>
 
         <View style={styles.chips}>
           {selected.map((id) => (
             <TouchableOpacity key={id} style={styles.chip} onPress={() => toggle(id)} accessibilityRole="button"
               accessibilityLabel={`Remove ${dishes[id]?.name ?? 'dish'}`}>
-              <Text style={styles.chipText}>{dishes[id]?.name ?? `Dish ${id}`} ✕</Text>
+              <Txt w="semibold" style={styles.chipText}>{dishes[id]?.name ?? `Dish ${id}`} ✕</Txt>
             </TouchableOpacity>
           ))}
-          {selected.length === 0 && <Text style={styles.hint}>None picked yet.</Text>}
+          {selected.length === 0 && <Txt style={styles.hint}>None picked yet.</Txt>}
         </View>
 
         <TextInput
@@ -117,13 +117,13 @@ export default function OnboardingScreen() {
           <TouchableOpacity key={id} style={styles.result} onPress={() => toggle(id)} accessibilityRole="button">
             <DishVisual dishId={id} name={dishes[id].name} country={dishes[id].country} size="small" />
             <View style={styles.resultText}>
-              <Text style={styles.resultName}>{dishes[id].name}</Text>
-              <Text style={styles.hint}>{dishes[id].country}</Text>
+              <Txt w="semibold" style={styles.resultName}>{dishes[id].name}</Txt>
+              <Txt style={styles.hint}>{dishes[id].country}</Txt>
             </View>
-            <Text style={styles.add}>Add</Text>
+            <Txt w="bold" style={styles.add}>Add</Txt>
           </TouchableOpacity>
         ))}
-        {results.length === 0 && <Text style={styles.hint}>No dish served here matches “{query}”.</Text>}
+        {results.length === 0 && <Txt style={styles.hint}>No dish served here matches “{query}”.</Txt>}
       </ScrollView>
       <View style={styles.footer}>
         {editing ? (
@@ -137,7 +137,7 @@ export default function OnboardingScreen() {
               onPress={() => setStep('reminder')}
             />
             <TouchableOpacity onPress={() => setStep('reminder')} accessibilityRole="button">
-              <Text style={styles.skip}>Skip for now (picks lean on what’s popular)</Text>
+              <Txt style={styles.skip}>Skip for now (picks lean on what’s popular)</Txt>
             </TouchableOpacity>
           </>
         )}
@@ -149,16 +149,16 @@ export default function OnboardingScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
   pad: { padding: 20, gap: 12 },
-  title: { fontSize: 26, fontWeight: '800', color: C.ink },
+  title: { fontSize: 32, lineHeight: 36, letterSpacing: -0.8, color: C.ink },
   body: { fontSize: 15, color: C.muted },
   hint: { fontSize: 13, color: C.muted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { backgroundColor: C.soft, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipText: { fontSize: 14, fontWeight: '500', color: C.ink },
+  chipText: { fontSize: 14, color: C.ink },
   input: {
     borderWidth: 1.5,
     borderColor: C.line,
-    borderRadius: 12,
+    borderRadius: 23,
     paddingHorizontal: 14,
     minHeight: 46,
     fontSize: 16,
@@ -166,8 +166,8 @@ const styles = StyleSheet.create({
   },
   result: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   resultText: { flex: 1 },
-  resultName: { fontSize: 16, fontWeight: '500', color: C.ink },
-  add: { color: C.red, fontWeight: '600' },
+  resultName: { fontSize: 16, color: C.ink },
+  add: { color: C.red },
   footer: { padding: 16, gap: 8, borderTopWidth: 1, borderTopColor: C.line },
   skip: { textAlign: 'center', color: C.muted, padding: 8 },
 });

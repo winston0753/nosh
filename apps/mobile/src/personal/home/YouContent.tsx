@@ -1,0 +1,232 @@
+/** Journal rows and settings, shared by the You tab and their own screens. */
+
+import { router } from 'expo-router';
+import React, { useState } from 'react';
+import { Alert, Image, Pressable, StyleSheet, Switch, View } from 'react-native';
+import PrivacyPolicyLink from '../../components/PrivacyPolicyLink';
+import DishVisual from '../components/DishVisual';
+import { Button, Tag } from '../components/Ui';
+import { dishCut } from '../dishCuts';
+import type { JournalEntry } from '../events';
+import { mapTestEnabled } from '../mapTest/enabled';
+import { syncReminder } from '../notifications';
+import { usePersonal } from '../PersonalProvider';
+import { formatReminderTime, shiftReminder, type ReminderSettings } from '../reminder';
+import { INK, ORANGE, RED_TEXT, RULE, SHEET, SOFT } from '../taste/theme';
+import Txt from '../taste/Txt';
+
+function dateLabel(windowKey: string): string {
+  const [y, m, d] = windowKey.split('#')[0].split('-').map(Number);
+  return new Date(y, m - 1, d, 12).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+export function JournalRows({ entries }: { entries: readonly JournalEntry[] }) {
+  const { data } = usePersonal();
+  return entries.map((e) => {
+    const dish = data.ok && e.dishId !== null ? data.data.dishes[e.dishId] : undefined;
+    return (
+      <View key={e.windowKey} style={styles.row}>
+        <DishVisual dishId={e.dishId} name={e.dishName} country={dish?.country ?? '?'} size="small" />
+        <View style={styles.rowText}>
+          <Txt w="bold" style={styles.name}>
+            {e.dishName}
+          </Txt>
+          <Txt style={styles.meta}>
+            {e.restaurant} · {dateLabel(e.windowKey)}
+          </Txt>
+          <View style={styles.tags}>
+            {e.isNew && <Tag label="New to you" highlight />}
+            {e.enjoyed === true && <Tag label="Enjoyed" />}
+            {e.enjoyed === false && <Tag label="Not for me" />}
+            {e.outcome === 'ate_other' && <Tag label="Instead of the pick" />}
+          </View>
+        </View>
+      </View>
+    );
+  });
+}
+
+export function Heading({ children }: { children: string }) {
+  return (
+    <Txt w="display" style={styles.h2} accessibilityRole="header">
+      {children}
+    </Txt>
+  );
+}
+
+export function SettingsContent() {
+  const { data, settings, updateSettings, eraseAll } = usePersonal();
+  const [busy, setBusy] = useState(false);
+  const r = settings.reminder;
+
+  const saveReminder = async (next: ReminderSettings, askPermission: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await updateSettings({ reminder: next });
+      const ok = await syncReminder(next, askPermission);
+      if (!ok && next.enabled) {
+        await updateSettings({ reminder: { ...next, enabled: false } });
+        Alert.alert(
+          'Notifications are off',
+          'Allow notifications for Nosh in iOS Settings, then turn the reminder on again.',
+        );
+      }
+    } catch {
+      Alert.alert('Could not update the reminder', 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const erase = () =>
+    Alert.alert(
+      'Erase Nosh data on this phone',
+      'This removes your dishes, journal and settings from this phone. It cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Erase',
+          style: 'destructive',
+          onPress: async () => {
+            await syncReminder({ ...r, enabled: false }, false).catch(() => undefined);
+            await eraseAll();
+            router.replace('/personal/onboarding');
+          },
+        },
+      ],
+    );
+
+  const dishes = data.ok ? data.data.dishes : {};
+  const [time, half] = formatReminderTime(r).split(' ');
+
+  return (
+    <>
+      <View style={styles.between}>
+        <Heading>Lunch nudge</Heading>
+        <Switch
+          value={r.enabled}
+          disabled={busy}
+          onValueChange={(v) => saveReminder({ ...r, enabled: v }, v)}
+          trackColor={{ true: ORANGE }}
+          accessibilityLabel="Lunch nudge on weekdays"
+          testID="reminder"
+        />
+      </View>
+      <View style={styles.between}>
+        <Txt w="display" allowFontScaling={false} style={[styles.time, !r.enabled && styles.off]}>
+          {time}
+          <Txt w="display" allowFontScaling={false} style={styles.half}>{` ${half}`}</Txt>
+        </Txt>
+        <View style={styles.steps}>
+          <Step sign="−" label="15 minutes earlier" disabled={busy} onPress={() => saveReminder(shiftReminder(r, -15), false)} />
+          <Step sign="+" label="15 minutes later" disabled={busy} onPress={() => saveReminder(shiftReminder(r, 15), false)} />
+        </View>
+      </View>
+      <Txt style={styles.hint}>
+        A notification from this phone, Monday to Friday, in the phone’s own time zone. It names that lunch’s pick.
+      </Txt>
+
+      <View style={[styles.between, styles.gapAbove]}>
+        <View style={styles.grow}>
+          <Txt w="bold" style={styles.label}>
+            Turn over the pick at lunch
+          </Txt>
+          <Txt style={styles.hint}>Each lunch’s pick starts face down until you turn it over.</Txt>
+        </View>
+        <Switch
+          value={settings.revealPick}
+          disabled={busy}
+          onValueChange={(v) => {
+            updateSettings({ revealPick: v }).catch(() => Alert.alert('Could not save', 'Please try again.'));
+          }}
+          trackColor={{ true: ORANGE }}
+          accessibilityLabel="Turn over the pick at lunch"
+          testID="reveal-pick"
+        />
+      </View>
+
+      <Heading>Dishes you enjoy</Heading>
+      {settings.seeds.length > 0 && (
+        <View style={styles.loved} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {settings.seeds
+            .filter((id) => dishCut(id) !== undefined)
+            .slice(0, 6)
+            .map((id) => (
+              <Image key={id} source={dishCut(id)} style={styles.thumb} />
+            ))}
+        </View>
+      )}
+      <Txt style={styles.body}>
+        {settings.seeds.length
+          ? settings.seeds.map((id) => dishes[id]?.name ?? `Dish ${id}`).join(', ')
+          : 'None yet; picks lean on what is popular.'}
+      </Txt>
+      <Txt style={styles.hint}>Dishes you say you enjoyed after lunch are added automatically.</Txt>
+      <Button
+        label="Change dishes"
+        onPress={() => router.push({ pathname: '/personal/onboarding', params: { mode: 'edit' } })}
+      />
+
+      <Heading>About this build</Heading>
+      <Txt style={styles.body}>
+        Personal build. {data.ok ? `${data.data.area} data from ${data.data.built}. ` : ''}Menus come from restaurants’
+        own websites; dish matches are generated and not yet reviewed, so check the menu before you go. Everything you do
+        in Nosh stays on this phone; there is no account and no server.
+      </Txt>
+      <PrivacyPolicyLink textStyle={styles.link} />
+      <Pressable onPress={erase} accessibilityRole="button" style={styles.erase} testID="erase">
+        <Txt w="bold" style={styles.eraseText}>
+          Erase Nosh data on this phone
+        </Txt>
+      </Pressable>
+
+      {mapTestEnabled && (
+        <>
+          <Heading>Developer</Heading>
+          <Button label="Map test" onPress={() => router.push('/personal/map-test')} />
+          <Txt style={styles.hint}>A trial of the new map, only in your own builds. It saves nothing.</Txt>
+        </>
+      )}
+    </>
+  );
+}
+
+function Step({ sign, label, disabled, onPress }: { sign: string; label: string; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} style={styles.step}>
+      <Txt w="semibold" allowFontScaling={false} style={styles.sign}>
+        {sign}
+      </Txt>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: RULE },
+  rowText: { flex: 1, gap: 2 },
+  name: { fontSize: 16, color: INK },
+  meta: { fontSize: 14, color: SOFT },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  h2: { fontSize: 22, lineHeight: 26, letterSpacing: -0.4, color: INK, marginTop: 14 },
+  body: { fontSize: 15, lineHeight: 21, color: INK },
+  hint: { fontSize: 13.5, lineHeight: 18, color: SOFT },
+  label: { fontSize: 16, color: INK },
+  link: { fontSize: 15, color: INK, textDecorationLine: 'underline', paddingVertical: 8 },
+  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14 },
+  gapAbove: { marginTop: 10 },
+  grow: { flex: 1, gap: 2 },
+  time: { fontSize: 50, lineHeight: 56, letterSpacing: -1.5, color: INK },
+  off: { opacity: 0.45 },
+  half: { fontSize: 22, letterSpacing: 0 },
+  steps: { flexDirection: 'row', gap: 8 },
+  step: {
+    width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: INK, backgroundColor: SHEET, alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sign: { fontSize: 24, lineHeight: 28, color: INK },
+  loved: { flexDirection: 'row', gap: 6 },
+  thumb: { width: 48, height: 48 },
+  erase: { minHeight: 44, justifyContent: 'center' },
+  eraseText: { fontSize: 15, color: RED_TEXT },
+});

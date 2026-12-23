@@ -1,5 +1,5 @@
 /**
- * The map test's tab control: a dark pill that follows the finger between words.
+ * The tab control of the home screen and the map test: a dark pill that follows the finger between words.
  *
  * The pill is one ordinary view with a real width, drawn above the bar and below
  * the words.  Where it goes is worked out from the equal tab width, never from
@@ -18,6 +18,7 @@ import Animated, {
   type FrameInfo,
   type SharedValue,
 } from 'react-native-reanimated';
+import { useFace } from '../taste/Txt';
 import {
   AT_REST,
   coverAt,
@@ -29,7 +30,7 @@ import {
   tabWidth,
   type Feel,
   type Span,
-} from './tabMotion';
+} from '../tabMotion';
 
 const INK = '#2a1f17';
 const CREAM = '#fbf6ec';
@@ -133,12 +134,13 @@ function Word({ label, index, tab, feel, plain, pill, box, width, onWidth }: Wor
     const { scaleX, scaleY, shift } = squishAt(index, tab.get(), feel.get(), plain);
     return { transform: [{ translateX: shift }, { scaleX }, { scaleY }] };
   });
+  const face = useFace('display');
   // The ink word never fades: on the ink pill it cannot be seen anyway.
   const cream = useAnimatedStyle(() => ({ opacity: coverAt(pill.get(), box, width) }));
   return (
     <Animated.View style={squish}>
       <Text
-        style={[styles.word, styles.ink]}
+        style={[styles.word, face, styles.ink]}
         numberOfLines={1}
         maxFontSizeMultiplier={MAX_TEXT_SCALE}
         onLayout={(e) => onWidth(e.nativeEvent.layout.width)}
@@ -146,7 +148,7 @@ function Word({ label, index, tab, feel, plain, pill, box, width, onWidth }: Wor
         {label}
       </Text>
       <Animated.View style={[styles.over, cream]}>
-        <Text style={[styles.word, styles.cream]} numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE}>
+        <Text style={[styles.word, face, styles.cream]} numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE}>
           {label}
         </Text>
       </Animated.View>
@@ -172,7 +174,7 @@ const styles = StyleSheet.create({
     backgroundColor: INK,
   },
   tab: { height: TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', paddingHorizontal: TAB_PADDING },
-  word: { fontSize: 16, fontWeight: '700' },
+  word: { fontSize: 17, letterSpacing: -0.2 },
   ink: { color: INK },
   // Wider than the word, so rounding can never cut its last letter.
   over: { position: 'absolute', left: -TAB_PADDING, right: -TAB_PADDING, top: 0, alignItems: 'center' },

@@ -23,6 +23,7 @@ import {
   type NoshEvent,
 } from './events';
 import { currentLunchWindow, type LunchWindow } from './mealWindow';
+import { MAP_KEY, parseDaySet, sameDaySet, type DaySet } from './map/mapDay';
 import { ANNOUNCED_KEY, parseAnnounced, type AnnouncedPicks } from './reminder';
 import { SHOWN_KEY, addShown, parseShown, type ShownPicks } from './recent';
 import { bumpReminderEpoch, reminderEpoch } from './reminderQueue';
@@ -47,6 +48,9 @@ export interface PersonalContextValue {
   /** Picks whose ticket was on screen, by lunch window; their dishes rest for a week. */
   shown: ShownPicks;
   markShown: (windowKey: string, pick: string) => Promise<void>;
+  /** The towns on the map for the last lunch it was drawn for, or null. */
+  mapSet: DaySet | null;
+  saveMapSet: (next: DaySet) => Promise<void>;
   updateSettings: (patch: Partial<PersonalSettings>) => Promise<PersonalSettings>;
   /** Append an event; false when it already existed (a double tap). */
   append: (draft: EventDraft) => Promise<boolean>;
@@ -74,6 +78,7 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
   const [announced, setAnnounced] = useState<AnnouncedPicks>({});
   const [shown, setShown] = useState<ShownPicks>({});
   const shownRef = useRef(shown);
+  const [mapSet, setMapSet] = useState<DaySet | null>(null);
   const [now, setNow] = useState(() => clock());
 
   useEffect(() => {
@@ -83,7 +88,8 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
       store.load(),
       storage.getItem(ANNOUNCED_KEY),
       storage.getItem(SHOWN_KEY),
-    ]).then(([s, e, a, sh]) => {
+      storage.getItem(MAP_KEY),
+    ]).then(([s, e, a, sh, m]) => {
       if (!active) return;
       settingsRef.current = s;
       setSettings(s);
@@ -91,6 +97,7 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
       setAnnounced(parseAnnounced(a));
       shownRef.current = parseShown(sh);
       setShown(shownRef.current);
+      setMapSet(parseDaySet(m));
       setReady(true);
     });
     return () => {
@@ -153,12 +160,23 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
     if (epoch !== reminderEpoch()) await storage.removeItem(SHOWN_KEY);
   };
 
+  const saveMapSet = async (next: DaySet) => {
+    if (sameDaySet(mapSet, next)) return;
+    setMapSet(next);
+    const epoch = reminderEpoch();
+    await storage.setItem(MAP_KEY, JSON.stringify(next));
+    // Erased while this write was in flight: do not bring the map back.
+    if (epoch !== reminderEpoch()) await storage.removeItem(MAP_KEY);
+  };
+
   const eraseAll = async () => {
     bumpReminderEpoch(); // a reschedule in flight must not write its picks back
     await store.clear();
     await storage.removeItem(SETTINGS_KEY);
     await storage.removeItem(ANNOUNCED_KEY);
     await storage.removeItem(SHOWN_KEY);
+    await storage.removeItem(MAP_KEY);
+    setMapSet(null);
     shownRef.current = {};
     setShown({});
     setAnnounced({});
@@ -180,6 +198,8 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
     saveAnnounced,
     shown,
     markShown,
+    mapSet,
+    saveMapSet,
     updateSettings,
     append,
     confirmMeal,

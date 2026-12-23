@@ -1,4 +1,4 @@
-import { AT_REST, coverAt, equalTabs, pillAt, squishAt, stepFeel, tabWidth, type Feel } from '../mapTest/tabMotion';
+import { AT_REST, coverAt, equalTabs, pillAt, squishAt, stepFeel, tabWidth, type Feel } from '../tabMotion';
 
 /** Three equal tabs, 258 pt with the space around them. */
 const TABS = equalTabs(3, 84, 3);

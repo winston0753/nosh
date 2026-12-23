@@ -4,7 +4,7 @@ import React from 'react';
 import { StyleSheet, type ViewStyle } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { TabSlider } from '../mapTest/TabSlider';
+import { TabSlider } from '../components/TabSlider';
 
 // Only what the control uses (Reanimated's own mock does not load here).  Styles are
 // worked out once, at render, and nothing moves.

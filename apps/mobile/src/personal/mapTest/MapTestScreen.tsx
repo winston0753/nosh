@@ -17,7 +17,7 @@ import { usePersonal } from '../PersonalProvider';
 import { cameraAt, screenToMap, settleTab, type MapPoint } from './camera';
 import { MapScene } from './MapScene';
 import { buildTestMap, dayAt, townAt, type TestMap } from './testMap';
-import { TabSlider } from './TabSlider';
+import { TabSlider } from '../components/TabSlider';
 import { perSecond, type Timing } from './timing';
 import { useFrameStats } from './useFrameStats';
 
