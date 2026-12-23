@@ -72,7 +72,6 @@ class Settings(BaseSettings):
 
     # App
     api_version: str = "0.1.0"
-    log_level: str = "INFO"
 
     # ------------------------------------------------------------------ #
     # Derived properties
@@ -82,12 +81,6 @@ class Settings(BaseSettings):
     def async_database_url(self) -> str:
         url = self.database_url
         url = re.sub(r"^postgresql(\+\w+)?://", "postgresql+asyncpg://", url)
-        return url
-
-    @property
-    def sync_database_url(self) -> str:
-        url = self.database_url
-        url = re.sub(r"^postgresql(\+\w+)?://", "postgresql+psycopg2://", url)
         return url
 
     @property

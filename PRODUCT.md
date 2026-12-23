@@ -29,7 +29,7 @@ Nosh is not a search box or a list. It turns a recurring decision into one concr
 
 ## 2. What exists today
 
-The server product on `main` is a **restaurant-shaped prototype** from the old direction. Its backend does not know what a dish is. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
+The server product on `main` is a **restaurant-shaped prototype** from the old direction. No route, ranking or screen in it knows what a dish is; only the tables and batch jobs listed below do. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
 
 - **Sign-in and accounts.** Supabase email one-time-code sign-in works. Each user's data is kept separate. "Delete my data" removes the user's product data, but not their sign-in identity.
 - **Meal schedule.** A short survey sets the meal schedule (weekday lunch by default, dinner optional), a 1–4 price ceiling per meal, and optional Home and Work spots. The price ceiling is stored but not used anywhere.

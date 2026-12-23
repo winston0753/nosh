@@ -38,25 +38,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 ### Where the last session left off
 
 - **Milestone 1 is on `main`** (PR #22). **Milestone 2 is started:** its first two pieces are on `main`: the `menu_items` table with a loader and a purge (PR #25), and the offering tables with mapping, review and publishing (PR #27). No real offering has been reviewed or published, and D057's choices await the owner.
-- PRs #1–#28 are merged. Since PR #7 (the dish-first pivot documents):
-  - #8 (2026-11-17): decisions D044–D048 and the pilot-data note below.
-  - #9 (2026-12-03): the catalog rules and a 500-dish sample in `catalog/`.
-  - #10 (2026-12-05): `README.md` rewritten.
-  - #11, #12, #17 and #28: Expo patch updates under D049.
-  - #13 (2026-12-06): two static web prototypes in `prototypes/`.
-  - #14 (2026-12-11): D050, "Dine in, or takeout/delivery?" after Go.
-  - #15 (2026-12-11): the owner-only personal mode (D051).
-  - #16 (2026-12-14): the real app icon.
-  - #18 (2026-12-16): 110 dish pictures for personal mode.
-  - #19 (2026-12-16): the lunch-ticket Today screen and a reminder that names the pick (D052).
-  - #20 (2026-12-17): the app is linked to its Expo (EAS) project.
-  - #21 (2026-12-18): documents brought up to date; D053 and D054.
-  - #22 (2026-12-21): Milestone 1: the dish catalog's tables (migration `0006`), loader, merges and batch scoring.
-  - #23 (2026-12-21): personal mode stops repeating a dish within a lunch, and rests it for a week after it is shown (D055).
-  - #24 (2026-12-21): the 35 country names that catalog 1.1 needs, so the loader accepts it.
-  - #25 (2026-12-22): the `menu_items` table (migration `0007`), with a loader and a purge.
-  - #26 (2026-12-22): documents brought up to date after #22 to #25.
-  - #27: dish offerings (migration `0008`): menu mapping, the owner's review, publishing and a mapping scorer; D057 proposed.
+- For what each pull request changed, see `git log`, the merged pull request list on GitHub, and `notes.md`.
 - **Apple and TestFlight.** The Apple Developer Program was approved on 2026-12-13, and the app exists in App Store Connect. The first personal-mode build was uploaded to TestFlight on 2026-12-16 with `npx eas-cli build -p ios --profile personal --auto-submit`, run from `apps/mobile`. This is the owner's personal build only; the product's tester build is still Milestone 6.
 - **Catalog.** The full catalog (5,495 dishes, rules v1.1, 2 December 2026) was generated outside the repository; D053 names it catalog 1.0. The repository holds a 500-dish sample, the rules, the run report and the answer-key corrections in `catalog/`. The full catalog must stay outside the repository. Catalog 1.1 (21 December 2026) has 10,000 dishes and also stays outside the repository; it passes the automatic checks but not D053's pass mark, and the owner accepted it with that known gap (`catalog/README.md`). No fact in either has been reviewed.
 - **Source experiment.** A first vendor trial (MealMe) ran on 2026-12-13, outside the repository, on the 40 restaurants. It found about 18 of 40 (45%): San Mateo 5 of 10, North Beach (San Francisco) 8 of 10, San Jose 5 of 10, SoHo (New York) 1 of 10. The results are in the git-ignored `data/pilot/` folder. No source is selected, and MealMe's rights to store its content are not resolved. **Planning assumption (owner, 2026-12-21):** plan as if MealMe permits our intended use of its data. MealMe has not confirmed this, and no licence has been granted.
@@ -66,7 +48,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 - **Pilot data set (local only).** A crawl of restaurants' own sites exists on the owner's machine under `data/pilot/`. It is gitignored and **not in the repository**. The skills that gather it are committed in `.claude/skills/` (`gather-neighborhood` for one area, `gather-all` for every area still to do). Summary: 14 areas, 500 restaurants with menus, about 50,600 menu lines. About 120 restaurants need manual capture, and 9 areas are below their target of 40 restaurants; the owner has deferred both.
 - All of the pilot data is **generated, unreviewed** crawl data. It is relevant to Milestone 2 (the San Mateo hand-verified index, and the "crawling restaurants' own sites" arm of the source experiment), but it is **not** the hand-verified index and nothing has been published from it.
 - The owner has set aside D045 (text messages as a second channel). It stays proposed; do not build on it.
-- The repository has no branch protection. The owner reviews and merges PRs on GitHub. `gh` is installed and logged in.
+- The repository has no branch protection. The owner reviews and merges PRs on GitHub.
 - Test counts are not written here. Run the checks in `README.md` to see the current state.
 
 ---

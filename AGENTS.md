@@ -28,7 +28,7 @@ Root documents are canonical. Files under `docs/` are historical research. `DECI
 
 ## Current state (as of 2026-12-22)
 
-PRs #1–#28 are merged. Milestone 1 (the dish catalog) is on `main` (PR #22), and so are the first two pieces of Milestone 2: the `menu_items` table (PR #25) and the offering tables with mapping, review and publishing (PR #27). No real offering has been reviewed or published. The local foundation works end to end for restaurants. The owner's personal build (D051) has been on TestFlight since 2026-12-16; the product's own tester build is still Milestone 6, and the product is not ready for external testers. Start with "Where the last session left off" in `IMPLEMENTATION_HANDOFF.md`.
+Milestone 1 (the dish catalog) is on `main` (PR #22), and so are the first two pieces of Milestone 2: the `menu_items` table (PR #25) and the offering tables with mapping, review and publishing (PR #27). No real offering has been reviewed or published. The local foundation works end to end for restaurants. The owner's personal build (D051) has been on TestFlight since 2026-12-16; the product's own tester build is still Milestone 6, and the product is not ready for external testers. Start with "Where the last session left off" in `IMPLEMENTATION_HANDOFF.md`.
 
 This section has three separate parts. Keep them separate when you write about the project.
 
@@ -77,7 +77,7 @@ Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, 
 - **D054 — Generic menu lines (2026-12-18):** a line such as "fried rice" is mapped from its own name and description first, then from the restaurant's cuisine if exactly one dish fits (marked inferred), otherwise the owner decides once per restaurant. A choice of protein is the restaurant's version, not a different dish.
 - **D055 — No repeated picks (2026-12-21):** implemented, for the personal build only (above). The product's own rule on repeats stays open (question 21).
 
-Awaiting the owner (D053, "Implementation notes"): whether the 95% is pooled across the judgement fields, and whether the 90% marks are too strict for one batch. Also D057 (Proposed): the thirteen choices the offering code makes where nothing was decided.
+Awaiting the owner: D057 (Proposed), the thirteen choices the offering code makes where nothing was decided. D053's two pass-mark readings were confirmed on 2026-12-22: the 95% is one pooled score, and the 90% marks stay per fact and per batch, as built.
 
 ### 3. Historical or superseded
 
@@ -158,33 +158,3 @@ A change is ready for review only when:
 - `git diff --check` passes;
 - `README.md` commands remain reproducible;
 - phase-one non-goals remain absent, and future extension points (Nosh Meals, social) have no tables, services, or infrastructure.
-
-## Default objective-driven orchestration
-
-For substantive repository tasks, the main conversation acts as the Fable supervisor. Delegate research, implementation, testing, and independent review to Opus subagents automatically, without requiring me to request delegation each time.
-
-The supervisor owns:
-- Understanding the objective and identifying acceptance criteria.
-- Decomposing the work into bounded assignments.
-- Resolving architectural decisions and conflicting findings.
-- Maintaining continuity, reviewing evidence, and reporting the outcome.
-
-Workers own the assigned investigation, implementation, or verification.
-
-For each substantive task:
-1. Establish the objective, constraints, and observable completion criteria.
-2. Inspect existing work before assigning changes.
-3. Delegate execution to at least one Opus subagent. Give each assignment a clear scope, expected output, and relevant context.
-4. Parallelize independent work only. Prevent simultaneous edits to the same files unless explicitly coordinated.
-5. Have workers report findings, changes, verification evidence, and unresolved issues.
-6. Use a fresh Opus reviewer for material implementation changes.
-7. Evaluate the evidence before declaring completion. Continue resolving issues within the authorized scope.
-8. Maintain a concise work-plan record for longer tasks, including decisions, completed work, and next steps.
-
-Use ordinary subagents for workers. Avoid forks or inheriting agents that would run on Fable.
-
-Use only as many workers as the task needs, normally no more than three concurrently. Simple conversational answers can remain in the main conversation.
-
-For architecture-review requests, workers investigate and assess; they do not implement unless implementation is part of my request.
-
-Report the delegation briefly: assignment, worker role, result, and verification. Do not claim delegation or testing that did not occur.

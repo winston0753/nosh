@@ -18,6 +18,16 @@ Branch `milestone-2/offerings`, from `main` at `85e3af3`. **No API route, rankin
 - **Not built:** the San Mateo hand-verified index itself, adapters for other sources, the source comparison, and removal of expired rows. Two known gaps: an extra word stops a match ("Super Burrito"), and combo meals named only "Combo" match a South Sudanese dish.
 - **Docs:** `CLAUDE.md`, `AGENTS.md`, `IMPLEMENTATION_HANDOFF.md`, `PRODUCT.md`, `ARCHITECTURE.md` and the introduction of `DECISIONS.md` now describe `main` with this slice merged.
 
+## 2026-12-22 — Public repository clean-up, two rounds
+
+**No behaviour change.** No migration, API contract or ranking change.
+
+- **Round 1 (PR #29):** removed unused code and dependencies, the learning map and the empty decision template; made CI's whitespace step check every committed file (it compared a clean checkout with itself, so it never failed); added signing and credential files to the ignore files; made the setup notes neutral and fixed broken links.
+- **Round 2 (branch `chore/public-repo-cleanup-2`, from `main` at `c809aca`):**
+  - `AGENTS.md` is now the single full brief. `CLAUDE.md` imports it and keeps only the Claude Code orchestration section, so the two are no longer identical copies.
+  - The root `.env.example` is gone; its comments and `CORS_ORIGINS` are in `services/api/.env.example`. `LOG_LEVEL` and the unused settings `log_level` and `sync_database_url` are removed. An existing `.env` that sets `LOG_LEVEL` still loads.
+  - The handoff's list of pull requests is replaced by a pointer to Git, GitHub and this file. The layout in `ARCHITECTURE.md` lists the missing files, and `PRODUCT.md` §2 no longer says that the backend knows nothing of dishes.
+
 ## 2026-12-22 — Docs brought up to date after PRs #22 to #25
 
 Branch `docs/sync-2026-12-22`, from `main` at `85e3af3`. **Docs only: no code changed.** Files: `CLAUDE.md` and `AGENTS.md` (kept identical), `IMPLEMENTATION_HANDOFF.md`, `PRODUCT.md`, `README.md`, `ARCHITECTURE.md` and notes.md.
