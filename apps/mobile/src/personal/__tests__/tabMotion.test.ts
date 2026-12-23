@@ -1,11 +1,7 @@
-import { AT_REST, pillAt, squishAt, stepFeel, tabWidth, type Feel } from '../mapTest/tabMotion';
+import { AT_REST, coverAt, equalTabs, pillAt, squishAt, stepFeel, tabWidth, type Feel } from '../mapTest/tabMotion';
 
-/** Three equal tabs in a 258 pt bar. */
-const TABS = [
-  { left: 3, right: 87 },
-  { left: 87, right: 171 },
-  { left: 171, right: 255 },
-];
+/** Three equal tabs, 258 pt with the space around them. */
+const TABS = equalTabs(3, 84, 3);
 const width = (s: { left: number; right: number }) => s.right - s.left;
 
 /** Plays tab positions, one per frame, and returns the feel after each. */
@@ -29,6 +25,40 @@ describe('tabWidth', () => {
 
   it('grows for every tab when the widest word needs it', () => {
     expect(tabWidth([48, 70.2, 44])).toBe(91);
+  });
+});
+
+describe('equalTabs', () => {
+  it('puts the tabs side by side after the inset', () => {
+    expect(TABS).toEqual([
+      { left: 3, right: 87 },
+      { left: 87, right: 171 },
+      { left: 171, right: 255 },
+    ]);
+  });
+});
+
+describe('coverAt', () => {
+  it('is 1 for the word under a resting pill and 0 for the others', () => {
+    [0, 1, 2].forEach((at) => {
+      const pill = pillAt(TABS, at, AT_REST, false);
+      expect(TABS.map((box) => coverAt(pill, box, 46))).toEqual([0, 1, 2].map((i) => (i === at ? 1 : 0)));
+    });
+  });
+
+  it('follows the pill onto a word without a jump', () => {
+    let last = 0;
+    for (let t = 0; t <= 1; t += 0.01) {
+      const cover = coverAt(pillAt(TABS, t, AT_REST, false), TABS[1], 46);
+      expect(cover).toBeGreaterThanOrEqual(last);
+      expect(cover - last).toBeLessThan(0.08);
+      last = cover;
+    }
+    expect(last).toBe(1);
+  });
+
+  it('is half when the pill reaches the middle of the word', () => {
+    expect(coverAt({ left: 3, right: 129 }, TABS[1], 46)).toBeCloseTo(0.5);
   });
 });
 

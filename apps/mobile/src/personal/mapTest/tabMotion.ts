@@ -3,10 +3,11 @@
  *
  * `tab` is the same 0 to 2 value that drives the camera, so the pill is always
  * where the finger put it.  `Feel` adds what that position cannot show: how fast
- * it is going, and a small knock on arrival.  All functions but `tabWidth` are worklets.
+ * it is going, and a small knock on arrival.  All functions but `tabWidth` and
+ * `equalTabs` are worklets.
  */
 
-/** The left and right edges of one tab, or of the pill, measured from the bar's left. */
+/** The left and right edges of one tab, or of the pill, measured from inside the bar's outline. */
 export interface Span {
   left: number;
   right: number;
@@ -49,6 +50,11 @@ export const TAB_PADDING = 10;
 /** One width for all tabs, from the measured widths of their words. */
 export function tabWidth(words: readonly number[]): number {
   return Math.max(TAB_WIDTH, Math.ceil(Math.max(...words)) + 2 * TAB_PADDING);
+}
+
+/** Where `count` tabs of one width sit, after `inset` points of space. */
+export function equalTabs(count: number, width: number, inset: number): Span[] {
+  return Array.from({ length: count }, (_, i) => ({ left: inset + i * width, right: inset + (i + 1) * width }));
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -110,6 +116,14 @@ export function pillAt(tabs: readonly Span[], tab: number, feel: Feel, plain: bo
     left: Math.max(tabs[0].left, left - Math.max(0, pace) * 9 + Math.max(0, knock) * 7 + Math.max(0, press)),
     right: Math.min(tabs[last].right, right - Math.min(0, pace) * 9 + Math.min(0, knock) * 7 + Math.min(0, press)),
   };
+}
+
+/** How much of a word of `width`, centered in its tab, is under the pill: 0 to 1. */
+export function coverAt(pill: Span, tab: Span, width: number): number {
+  'worklet';
+  const start = (tab.left + tab.right - width) / 2;
+  const covered = Math.min(pill.right, start + width) - Math.max(pill.left, start);
+  return clamp(covered / width, 0, 1);
 }
 
 /** How word `index` gives way: most when the pill is halfway onto or off it. */
