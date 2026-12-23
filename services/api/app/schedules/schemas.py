@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field, StrictInt, ValidationInfo, field_validato
 from app.schedules import validation
 
 MealType = Literal["lunch", "dinner"]
-AnchorKind = Literal["home", "work"]
 
 
 class MealPlanIn(BaseModel):
@@ -85,15 +84,3 @@ class MealScheduleResponse(BaseModel):
     """``meals`` is empty until the user completes the schedule survey."""
 
     meals: list[MealPlan]
-
-
-class AnchorIn(BaseModel):
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
-
-
-class AnchorResponse(BaseModel):
-    kind: AnchorKind
-    latitude: float
-    longitude: float
-    updated_at: datetime

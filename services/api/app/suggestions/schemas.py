@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 
 class Coordinate(BaseModel):
@@ -15,24 +15,16 @@ class Coordinate(BaseModel):
 class SessionCreateRequest(BaseModel):
     """Open (or fetch) the session for one meal window.
 
-    Give exactly one anchor: ``location`` (the device's foreground location,
-    transient: never logged or stored) or ``anchor`` (a saved Home/Work spot,
-    used when location is unavailable).  Once a session exists, later requests
-    for the same window return it unchanged whatever anchor they give.
+    ``location`` is the device's foreground location, transient: never logged
+    or stored.  Once a session exists, later requests for the same window return
+    it unchanged whatever location they give.
     """
 
     meal_window_key: str = Field(
         description="YYYY-MM-DD#meal_type, e.g. 2026-10-12#lunch",
         pattern=r"^\d{4}-\d{2}-\d{2}#(lunch|dinner)$",
     )
-    location: Coordinate | None = None
-    anchor: Literal["home", "work"] | None = None
-
-    @model_validator(mode="after")
-    def _one_anchor(self) -> SessionCreateRequest:
-        if (self.location is None) == (self.anchor is None):
-            raise ValueError("give exactly one of location or anchor")
-        return self
+    location: Coordinate
 
 
 class ProposalResponse_Schema(BaseModel):
@@ -53,7 +45,7 @@ class ProposalResponse_Schema(BaseModel):
 class SessionResponse(BaseModel):
     id: uuid.UUID
     meal_window_key: str
-    # device, home, or work (legacy_context for sessions migrated from contexts)
+    # device; older sessions may say home, work, or legacy_context
     anchor_source: str
     state: str
     policy_version: str

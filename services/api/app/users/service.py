@@ -30,8 +30,7 @@ async def delete_account(db: AsyncSession, user_id: uuid.UUID) -> None:
          SET NULL), but references user_id directly; delete explicitly.
       3. suggestion_sessions — cascades:
            suggestion_sessions → proposals → proposal_responses
-      3b. meal_schedules and saved_anchors.  Precise Home/Work coordinates in
-          saved_anchors.location are erased here.
+      3b. meal_schedules — no cascades.
       4. user_place_states — no cascades.
       5. device_tokens — no cascades.
       6. profiles — must be last (FK target for Supabase Auth; or simply last
@@ -44,7 +43,7 @@ async def delete_account(db: AsyncSession, user_id: uuid.UUID) -> None:
     """
     from app.notifications.models import DeviceToken, NotificationDelivery
     from app.places.models import UserPlaceState
-    from app.schedules.models import MealSchedule, SavedAnchor
+    from app.schedules.models import MealSchedule
     from app.suggestions.models import SuggestionSession
     from app.visits.models import Visit
 
@@ -54,10 +53,9 @@ async def delete_account(db: AsyncSession, user_id: uuid.UUID) -> None:
     # 2. Notification deliveries (not covered by any cascade).
     await db.execute(delete(NotificationDelivery).where(NotificationDelivery.user_id == user_id))
 
-    # 3. Sessions (cascades → proposals → responses), then schedule and anchors.
+    # 3. Sessions (cascades → proposals → responses), then the schedule.
     await db.execute(delete(SuggestionSession).where(SuggestionSession.user_id == user_id))
     await db.execute(delete(MealSchedule).where(MealSchedule.user_id == user_id))
-    await db.execute(delete(SavedAnchor).where(SavedAnchor.user_id == user_id))
 
     # 4. Place states.
     await db.execute(delete(UserPlaceState).where(UserPlaceState.user_id == user_id))
