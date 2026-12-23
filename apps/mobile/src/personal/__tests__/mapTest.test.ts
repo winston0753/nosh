@@ -1,5 +1,6 @@
 import type { Dish } from '../types';
 import { cameraAt, countryCamera, screenToMap, settleTab, todayAmount, todayCamera, youCamera } from '../mapTest/camera';
+import { readMapTestFlag } from '../mapTest/enabled';
 import { buildTestMap, dayAt, REGION_NAMES, SPOTS, townAt } from '../mapTest/testMap';
 import { addTiming, perSecond, timingOf } from '../mapTest/timing';
 
@@ -14,6 +15,19 @@ function invented(count: number): Record<string, Dish> {
   );
 }
 const painted = (id: number) => id % 3 === 0;
+
+describe('map test switch', () => {
+  it('is on only when EXPO_PUBLIC_NOSH_MAP_TEST is exactly 1', () => {
+    expect(readMapTestFlag('1')).toBe(true);
+    for (const off of [undefined, '', '0', 'true']) expect(readMapTestFlag(off)).toBe(false);
+  });
+
+  it('is set by the personal EAS profile and no other', () => {
+    const { build } = jest.requireActual<{ build: Record<string, { env?: Record<string, string> }> }>('../../../eas.json');
+    const on = Object.keys(build).filter((name) => readMapTestFlag(build[name].env?.EXPO_PUBLIC_NOSH_MAP_TEST));
+    expect(on).toEqual(['personal']);
+  });
+});
 
 describe('map test data', () => {
   const map = buildTestMap(invented(384), painted);

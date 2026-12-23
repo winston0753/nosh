@@ -2,7 +2,7 @@
 
 This test answers one question before the new design is built: **does the moving map run smoothly on your iPhone?** It takes about 20 minutes.
 
-The test is one hidden, throwaway screen. It loads your pilot dishes and draws 13 of them on a rough map. It saves nothing, and your lunch picks, history and reminder work as before. The screen is not in the TestFlight app.
+The test is one hidden, throwaway screen. It loads your pilot dishes and draws 13 of them on a rough map. It saves nothing, and your lunch picks, history and reminder work as before. Since 2026-12-23, at the owner's request, the screen is also in the owner's personal TestFlight build (see "Open the test in TestFlight" below).
 
 Only the map's movement is being tested. The regions are rough guesses, the "tried" dishes are pretend, and the fonts and pictures are placeholders.
 
@@ -41,9 +41,18 @@ On the iPhone:
 
 1. Scan the code in Terminal with the Camera app. Expo Go opens Nosh. The first load can take a minute or two.
 2. If Nosh asks you to pick dishes, finish that first. Expo Go keeps its own storage, so your real history is not there. That is normal.
-3. Tap the Settings icon at the top right and scroll to the bottom. Under **Developer**, tap **Map test (development only)**.
+3. Tap the Settings icon at the top right and scroll to the bottom. Under **Developer**, tap **Map test**.
 
 You can also open it with a link: in Safari on the iPhone, type the `exp://` address that Terminal shows, followed by `/--/personal/map-test`.
+
+## Open the test in TestFlight
+
+The owner's personal TestFlight build includes the test from the first build made after 2026-12-23 on this branch. Its build profile sets `EXPO_PUBLIC_NOSH_MAP_TEST=1`; no other profile does.
+
+1. Update Nosh in TestFlight and open it.
+2. Tap the Settings icon at the top right and scroll to the bottom. Under **Developer**, tap **Map test**.
+
+Checks 1 to 4 work the same way there. Check 5 needs the development menu, so do it in Expo Go. This app has your real history; the test does not change it.
 
 ## What you can do on the screen
 

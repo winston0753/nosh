@@ -1228,6 +1228,7 @@ This answers open question 21 for the owner's phone only. The product's rule cam
 - **What stays:** how lunch is picked, the stored data, Go being final once recorded (D037), everything on the phone (D051), and a dish's week of rest (D055). The old screens keep working until the last step of the plan.
 - **New libraries:** `@shopify/react-native-skia` draws the map; `react-native-reanimated`, `react-native-worklets` and `react-native-gesture-handler` move it. They stay at the versions Expo SDK 58 expects, so that Expo Go can run them.
 - **The map is tested on the owner's phone first** (`docs/tastemap/m0-checklist.md`).
+  - Note, 2026-12-23: the owner asked for the test to ship in the personal TestFlight build. The `personal` build profile turns it on with `EXPO_PUBLIC_NOSH_MAP_TEST=1`; every other build profile leaves it off.
 
 ### If the test fails
 

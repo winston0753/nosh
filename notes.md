@@ -1,5 +1,13 @@
 # Project Notes
 
+## 2026-12-23 — Taste map: the map test goes into the personal TestFlight build (D056)
+
+Branch `tastemap/m0-map-risk-test`, with `main` at `48010fa` merged in. **Not built or uploaded yet, and Skia has not run in a native build of this app.**
+
+- The owner asked for the map test to ship in the personal TestFlight build. Until now it showed only in Expo Go and development bundles.
+- New build-time switch `EXPO_PUBLIC_NOSH_MAP_TEST=1`, set only in the `personal` profile of `eas.json` and read in `src/personal/mapTest/enabled.ts`.
+- The build also needs fresh pilot data (D062): build the data again and copy it in first (README).
+
 ## 2026-12-23 — Milestone 3 and 4 questions answered by the owner (D063, D064)
 
 Branch `docs/milestone-3-4-answers`, from `main` at `b19ff1f`. `main` is merged in, and the two decisions were renumbered because PR #36 took D062. **Docs only: no code changed, and neither milestone has started.**

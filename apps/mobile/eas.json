@@ -12,7 +12,7 @@
     "personal": {
       "distribution": "store",
       "autoIncrement": true,
-      "env": { "EXPO_PUBLIC_NOSH_MODE": "personal" }
+      "env": { "EXPO_PUBLIC_NOSH_MODE": "personal", "EXPO_PUBLIC_NOSH_MAP_TEST": "1" }
     }
   },
   "submit": {

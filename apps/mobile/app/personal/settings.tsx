@@ -118,8 +118,8 @@ export default function PersonalSettingsScreen() {
         {mapTestEnabled && (
           <>
             <Text style={styles.h2}>Developer</Text>
-            <Button label="Map test (development only)" onPress={() => router.push('/personal/map-test')} />
-            <Text style={styles.hint}>A trial of the new map. It saves nothing and is not in the TestFlight app.</Text>
+            <Button label="Map test" onPress={() => router.push('/personal/map-test')} />
+            <Text style={styles.hint}>A trial of the new map, only in your own builds. It saves nothing.</Text>
           </>
         )}
       </ScrollView>
