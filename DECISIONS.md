@@ -1,7 +1,7 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-12-22
+- **Last updated:** 2026-12-23
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
@@ -19,6 +19,8 @@ How to read a status line:
 - **Resolved** — a deferred choice that a later entry has since made.
 - **Superseded** — replaced by a later entry; kept as history.
 - **Amended** — still stands, with the change the named entry describes.
+
+**"Decided by the agent on the owner's delegation"** means that the owner told the agent to use its best judgement and the agent chose. The owner did not make that choice, and can revisit it at any time.
 
 In entries dated before 2026-11-10, "the North Star" means the earlier restaurant measure (D002), now superseded by D033.
 
@@ -1211,7 +1213,7 @@ This answers open question 21 for the owner's phone only. The product's rule sta
 
 ## D057 — Offerings: cautious defaults for what is not decided
 
-- **Status:** Accepted 2026-12-22 by the owner, except row 10, which stays open. Rows 1 to 7, 9, 11 and 13 are implemented as they were proposed. Row 12 was changed by the owner and the change is implemented. Accepted (not implemented): the cuisine source in row 8, and approving whole-name matches without a review, later, in row 4
+- **Status:** Accepted 2026-12-22 by the owner, except row 10, which stays open. Rows 1 to 7, 9, 11 and 13 are implemented as they were proposed. Row 12 was changed by the owner and the change is implemented. Accepted (not implemented): the cuisine source in row 8, whose loader was deferred on 2026-12-23 by the agent on the owner's delegation, and approving whole-name matches without a review, later, in row 4
 - **Date:** 2026-12-22 (proposed and answered the same day)
 - **Relates to:** D034, D040, D042, D054, D058; open questions 3, 17 and 25
 
@@ -1232,7 +1234,7 @@ The "Proposed" and "Alternative" columns are kept as they were put to the owner.
 | 5 | How long does a review last? | A newer menu withdraws an offering until the menus are mapped again. An approval then holds only if at least one menu line the reviewer saw is unchanged (name and description). A rejection holds until a purge | Keep an approval for as long as the dish is still mapped | Accepted. Because row 12 changed, a merge that moves an offering also sends it back for review, a rejected one included |
 | 6 | When does a description "clearly describe" a dish (D054, step 1)? | Only when the text has the dish's name, or its distinguishing words followed by "style". Ingredients alone never decide | Also match on the dish's defining ingredients | Accepted |
 | 7 | When does a cuisine "point to exactly one dish" (D054, step 2)? | When one dish of that kind has the cuisine's tag, or, among several, one is named after it ("Thai fried rice"). The dish's own name must end in the kind | Only dishes named after the cuisine | Accepted |
-| 8 | Where does a restaurant's cuisine come from? | From `place_cuisines`, which nothing fills for loaded restaurants. So step 2 does not apply yet and those lines go to the owner | Fill it from the gathered restaurant lists, or from what most of the menu is | **Decided: from the gathered restaurant lists.** Not implemented; see below |
+| 8 | Where does a restaurant's cuisine come from? | From `place_cuisines`, which nothing fills for loaded restaurants. So step 2 does not apply yet and those lines go to the owner | Fill it from the gathered restaurant lists, or from what most of the menu is | **Decided: from the gathered restaurant lists.** Not implemented, and deferred on 2026-12-23; see below |
 | 9 | What counts as a choice of protein? | A fixed list of words at either end of a name (`app/offerings/mapping.py`). It does not apply when the dish is named after another protein (row 13 has an exception), whether that protein is beside the name, in brackets, or in a line that the owner's answer for its kind of dish would cover | Always ask the owner | Accepted |
 | 10 | What are the menu-mapping evaluation set and pass mark? (question 17) | Not chosen. The scorer reports and gives no verdict unless a mark is passed to it | For the owner to set | **Still open.** A draft is being prepared for the owner's sign-off |
 | 11 | Which other words are ignored at either end of a name? | A fixed list of "decoration" words, such as "special", "house", "side", "half" and "kid" (`_DECORATION` in `app/offerings/mapping.py`). So "Kid's Pad Thai" and "Side Pad Thai" count as Pad thai | Ignore fewer words, for example not "side", "half" and "kid", which are smaller or different servings, or "house" and "special", which can mean the restaurant's own dish | Accepted |
@@ -1246,6 +1248,14 @@ The "Proposed" and "Alternative" columns are kept as they were put to the owner.
 - The label is generated and unreviewed. How it is marked, and what a later list or a purge does to it, must be settled. Today a cuisine row keeps a restaurant's place through a purge.
 
 Until then, step 2 of D054 does not apply and those lines go to the owner.
+
+**Row 8, deferred. Decided by the agent on the owner's delegation (2026-12-23).** The owner's answer stands: when cuisines are loaded, they come from the gathered restaurant lists. Building that loader is put off, with no date. The owner can revisit this.
+
+- **Reason:** in a trial with a draft label table, the cuisine step would map only on the order of a hundred of roughly seventy thousand menu lines, a sizeable share of them wrongly. Every mapped dish would still need the owner's review.
+- **Two defects to fix first, if it is ever built.** Both were found by reading and running the mapper. They have no effect today, because no loaded restaurant has a cuisine.
+  - The cuisine is tried before the owner's stored answer is looked up. If a cuisine inference appears after the owner has answered that question, the answer is bypassed.
+  - A line mapped by inference no longer asks its question. So a wrong inference also removes the unanswered question that would have put the line to the owner.
+- **Purging:** a cuisine row would need a source, so that it can be purged with that source, and it must not keep a place alive through a purge, as any cuisine row does today.
 
 **Row 12, merges.** When the menus are next mapped after a catalog merge:
 
@@ -1431,7 +1441,7 @@ The loader never overwrites a reviewed fact, so marking first would block the co
 
 ## D061 — Privacy work required before outside testers
 
-- **Status:** Partially implemented (2026-12-23) — the code for all three is built (migration 0009). Still missing before outside testers: the policy itself and its address, and the server's key for deleting identities. The choices marked below await the owner
+- **Status:** Partially implemented (2026-12-23) — the code for all three is built (migration 0009). Still missing before outside testers: the policy itself and its address, and the server's key for deleting identities. One deletion against a real sign-in project has not been tried either. Of the five choices below, four were settled and one was left open on 2026-12-23 by the agent on the owner's delegation; the open one, the exact distances, must be settled before the app sends a real location
 - **Date:** 2026-12-22
 - **Relates to:** D009, D035, D048; open questions 11 and 18. **Amends:** D020 (the saved Home and Work points)
 
@@ -1464,15 +1474,15 @@ All three are required before anyone outside uses the product:
 - **Logs.** Database errors no longer include query parameters, which could hold the location sent with a session request.
 - **Privacy policy link.** On the sign-in screen and in both settings screens, from `EXPO_PUBLIC_PRIVACY_POLICY_URL`. Without an `https://` address there is no link.
 
-**Awaiting the owner.** The build needed an answer to each of these and took the cautious one:
+**The five choices. Decided by the agent on the owner's delegation (2026-12-23).** The build needed an answer to each of these. They were listed here as awaiting the owner, who then told the agent to use its best judgement. All five stay as built, and no code changed. The owner did not choose them and can revisit any of them.
 
-| # | Question | What the build does now |
-|---|---|---|
-| 1 | Does "Delete my Nosh data" (keeps the sign-in) stay beside "Delete my account"? | It stays |
-| 2 | Is there a grace period in which a deletion can be undone? | No. Deletion is immediate and final, after one confirmation |
-| 3 | What replaces the Home and Work spots before the meal area exists? | Nothing. The points were removed, not coarsened, because the cell size is open (question 11) |
-| 4 | An access token stays valid until it expires (one hour by default in Supabase). In that time another signed-in device could write new data for a deleted account. A request already in progress that commits just after the deletion can also leave rows. Should the server remember deleted user IDs to refuse such writes, or make a user's requests wait for each other with a per-user lock? | Neither is built, so both gaps remain. Remembering means keeping an ID after deletion. A lock alone covers only requests in progress, not later ones with a token that is still valid |
-| 5 | Each suggestion keeps its exact distance from the location used. Several of them together could reveal that location. Should distances be rounded or dropped? | Unchanged, because the app sends only a fixed placeholder location today. Needs an answer before the app sends a real one |
+| # | Question | What the build does now | Outcome (2026-12-23) |
+|---|---|---|---|
+| 1 | Does "Delete my Nosh data" (keeps the sign-in) stay beside "Delete my account"? | It stays | Stays as built |
+| 2 | Is there a grace period in which a deletion can be undone? | No. Deletion is immediate and final, after one confirmation | Stays as built |
+| 3 | What replaces the Home and Work spots before the meal area exists? | Nothing. The points were removed, not coarsened, because the cell size is open (question 11) | Stays as built. The cell size is still open |
+| 4 | An access token stays valid until it expires (one hour by default in Supabase). In that time another signed-in device could write new data for a deleted account. A request already in progress that commits just after the deletion can also leave rows. Should the server remember deleted user IDs to refuse such writes, or make a user's requests wait for each other with a per-user lock? | Neither is built, so both gaps remain. Remembering means keeping an ID after deletion. A lock alone covers only requests in progress, not later ones with a token that is still valid | Stays as built. The gap is accepted for the private pilot only, and **must be revisited before a wider release** |
+| 5 | Each suggestion keeps its exact distance from the location used. Several of them together could reveal that location. Should distances be rounded or dropped? | Unchanged, because the app sends only a fixed placeholder location today | **Still open.** Unchanged for now. **Must be settled before the app sends a real location** |
 
 ## Open questions
 
@@ -1490,7 +1500,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 8. **Price ceiling (D026).** How the per-meal ceiling applies to dish offerings.
 9. **Response meanings for dishes.** What Another, Not today, and "Been here" teach the dish policy. D011 was written for restaurants.
 10. **Explicit constraints.** Which constraints onboarding collects (for example dietary ones) and how they are worded. The policy never overrides them, whatever they are.
-11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers.
+11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5).
 12. **Notifications (D035, D044).** The pilot starts with a nudge about 15 minutes before the scheduled eating time, as a hypothesis to test (D044); the lasting send time is open. Also open: what a dish-naming notification may show, and whether it offers actions.
 13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog.
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.

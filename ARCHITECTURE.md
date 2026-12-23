@@ -2,7 +2,7 @@
 
 - **Status:** Phase-one baseline, being reconciled with the dish-first pivot
 - **Version:** 0.2
-- **Last updated:** 2026-12-22
+- **Last updated:** 2026-12-23
 
 > **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055 and D057–D061). **Everything this document labels "Planned" does not exist yet.** Of these, the server product has only the shared dish catalog (D040, D046, D053; Milestone 1), and provider menu items and dish offerings (part of D034, and D054; the first two pieces of Milestone 2), and no route or ranking uses them yet. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The server product on `main` still suggests restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
 >
@@ -696,7 +696,7 @@ Implemented today:
 | `502 identity_deletion_failed` | Product data is gone; the identity may remain. The user can still sign in, and repeating the request finishes the job |
 | `503 account_deletion_unavailable` | Nothing was deleted by this request. Either there is no usable `SUPABASE_SERVICE_ROLE_KEY` (empty, or not plain printable ASCII), or the server is in local-dev mode, or the lookup failed: Supabase refused the key (401 or 403), gave another error, or could not be reached |
 
-Product data goes first because a user without an identity could never sign in to remove the rest. The service-role key stays on the server and is never logged. An access token issued before deletion stays valid until it expires, so another signed-in device could still write in that time. A request already in progress that commits just after the deletion can also leave rows (D061, both awaiting the owner).
+Product data goes first because a user without an identity could never sign in to remove the rest. The service-role key stays on the server and is never logged. An access token issued before deletion stays valid until it expires, so another signed-in device could still write in that time. A request already in progress that commits just after the deletion can also leave rows. Both gaps are accepted for the private pilot and must be revisited before a wider release (D061, choice 4).
 
 ### Planned (not implemented)
 
@@ -728,7 +728,7 @@ Two tables only (`device_tokens`, `notification_deliveries`). There is no worker
 
 ## 15. Location
 
-- **Today:** the API accepts a transient `location` per session (D017); the coordinate is never stored or logged. Database errors are logged without query parameters for the same reason. Proposals and the open candidate queue do store exact distances from that location (D061, awaiting the owner). No Home or Work point is stored (D061). The app always sends a hard-coded San Francisco point.
+- **Today:** the API accepts a transient `location` per session (D017); the coordinate is never stored or logged. Database errors are logged without query parameters for the same reason. Proposals and the open candidate queue do store exact distances from that location (D061, choice 5: still open, and to be settled before the app sends a real location). No Home or Work point is stored (D061). The app always sends a hard-coded San Francisco point.
 - **Planned (D035):** the user confirms a coarse meal area per meal, stored as a coarse cell and never as a point. The app revalidates it with foreground location when opened. Background location, geofencing, and continuous tracking remain prohibited (D010, D017).
 
 ## 16. LLM boundary (D041, not implemented)

@@ -1,6 +1,6 @@
 # Nosh Implementation Handoff
 
-- **Last updated:** 2026-12-22
+- **Last updated:** 2026-12-23
 - **Direction:** dish-first pivot (D032–D043, with later additions D044–D055 and D057–D061). **The server product has only the dish catalog's tables, loader and evaluation (Milestone 1), and provider menu items and dish offerings with their batch jobs (the first two pieces of Milestone 2). No route, ranking or screen uses them yet.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
 
 This file tells the next person (or Claude session) what exists, what has been agreed but not built, and what is only history. It keeps those three apart on purpose:
@@ -31,7 +31,7 @@ Treat these root documents as authoritative:
 
 If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material under `docs/` is historical research and never overrides the root documents.
 
-## Where things stand (2026-12-22)
+## Where things stand (2026-12-23)
 
 **Confirm this against Git before acting on it.** Run `git status`, `git log --oneline -5`, and `gh pr list`. This text is a snapshot and goes stale.
 
@@ -45,6 +45,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 - **New decisions on 2026-12-18:** D053 (the catalog's evaluation set, pass mark and version numbers) and D054 (how a menu line that names only a generic dish is mapped).
 - **New decision on 2026-12-21:** D055 (no repeated picks), for the personal build only.
 - **Decided on 2026-12-22:** D057 (the choices behind the offering code; a merge now sends a moved offering back to review), D058 (the source experiment's pass marks and new sample), D059 (the agent catalog-review workflow), D060 (which delivery app comes first) and D061 (privacy work before outside testers). Only D057 and D061 have code. The owner also lets pilot testers see MealMe-based dishes before MealMe confirms in writing; the owner turns that on with `OFFERING_PUBLISHABLE_SOURCES`, which stays empty by default.
+- **Decided by the agent on the owner's delegation (2026-12-23), open to the owner's revision:** D061's choices stay as built, and the loader for restaurants' cuisines is deferred (D057, row 8). One precondition stays open: the exact distance stored with each suggestion must be settled before the app sends a real location (D061, choice 5).
 - **Pilot data set (local only).** A crawl of restaurants' own sites exists on the owner's machine under `data/pilot/`. It is gitignored and **not in the repository**. The skills that gather it are committed in `.claude/skills/` (`gather-neighborhood` for one area, `gather-all` for every area still to do). Summary: 14 areas, 500 restaurants with menus, about 50,600 menu lines. About 120 restaurants need manual capture, and 9 areas are below their target of 40 restaurants; the owner has deferred both.
 - All of the pilot data is **generated, unreviewed** crawl data. It is relevant to Milestone 2 (the San Mateo hand-verified index, and the "crawling restaurants' own sites" arm of the source experiment), but it is **not** the hand-verified index and nothing has been published from it.
 - The owner has set aside D045 (text messages as a second channel). It stays proposed; do not build on it.
@@ -158,7 +159,7 @@ What it does not do, and what is left:
 - **Menu items (PR #25):** migration `0007` (`menu_items`), `app/menus/` and `jobs/load_menus/` (loader and purge). It stores a MealMe pull's menus with unreviewed catalog matches.
 - **Offerings (PR #27):** migration `0008` (`dish_offerings`, `offering_evidence`, `menu_questions`), `app/offerings/`, `jobs/map_menus/`, `jobs/review_offerings/` and `jobs/evaluate_menu_mapping/`. It maps menu lines by D054, takes the owner's review from CSV sheets and publishes what is approved. A purge also removes offerings built only from that source.
 
-Nothing real has been reviewed or published, and by default no source may be published. The choices behind this code are in D057. Not built: filling restaurants' cuisines from the gathered lists (D057, row 8, says what is needed), the San Mateo index, the source comparison, adapters for other sources, and removal of expired rows. MealMe has not confirmed storage rights, and no source is selected.
+Nothing real has been reviewed or published, and by default no source may be published. The choices behind this code are in D057. Not built: filling restaurants' cuisines from the gathered lists (deferred on 2026-12-23; D057, row 8, says why), the San Mateo index, the source comparison, adapters for other sources, and removal of expired rows. MealMe has not confirmed storage rights, and no source is selected.
 
 **Done looks like:**
 
@@ -231,7 +232,7 @@ Nothing real has been reviewed or published, and by default no source may be pub
 - For the pilot the nudge goes out about 15 minutes before the scheduled eating time. This is a hypothesis to test, so the timing must be easy to change (D044). What "scheduled eating time" means is open (question 26).
 - A notification worker in the same backend codebase sends deduplicated, schedule-aware notifications. It names a dish only when a meal area exists; otherwise it sends a generic nudge.
 - The first EAS/TestFlight build, with the bundle identifier `com.winstontang.nosh` (D029), and the Fly.io deployment (D030). Push needs a real build and the worker needs a running server (D048).
-- Before any outside tester (D061): deletion that includes the sign-in identity, no exact Home or Work points stored on the server, and a privacy policy link in the app. The code is built (2026-12-23). Still needed: `SUPABASE_SERVICE_ROLE_KEY` on the server, a published policy with `EXPO_PUBLIC_PRIVACY_POLICY_URL` set in the build, and the owner's answers to D061's five choices.
+- Before any outside tester (D061): deletion that includes the sign-in identity, no exact Home or Work points stored on the server, and a privacy policy link in the app. The code is built (2026-12-23). Still needed: `SUPABASE_SERVICE_ROLE_KEY` on the server, a published policy with `EXPO_PUBLIC_PRIVACY_POLICY_URL` set in the build, and one deletion against a real sign-in project. Separately, before the app sends a real location: settle the exact distance stored with each suggestion (D061, choice 5, still open). Before a release wider than the private pilot: revisit writes that arrive after a deletion (D061, choice 4).
 - Real app icons, made by the owner, are in place before that first TestFlight build (D048). Done: the real icon landed in PR #16 (2026-12-14). The owner's personal build has been on TestFlight since 2026-12-16; it does not count as this milestone's build.
 - Open: cell size, how the area is confirmed or changed, and how long it is kept (question 11); send time, what a dish-naming notification may show, and whether it has actions (question 12).
 
@@ -334,7 +335,9 @@ Settled on 2026-12-22: the two readings of D053's pass mark. The 95% for judgeme
 Still to settle, before or during the milestone that needs it:
 
 - **The rest of question 17:** the evaluation set and pass mark for menu mapping (Milestone 2; a scorer exists, and a draft is being prepared for the owner's sign-off). Until a mark exists, every offering is reviewed (D057, row 4).
-- **D057, row 8:** the table from the gathered lists' country labels to the catalog's cuisine tags, and the list's exact format.
+- **D061, choice 5:** whether the exact distance stored with each suggestion is rounded or dropped. Required before the app sends a real location.
+
+Deferred on 2026-12-23: the loader for restaurants' cuisines (D057, row 8). If it is ever built, it first needs the table from the gathered lists' country labels to the catalog's cuisine tags, the list's exact format, and the fixes that row names.
 
 The other open questions (map and handoff, policy weights, quality signal, price ceiling, response meanings, constraints, meal area, notifications, "I ate something else", active user, legacy screens, avatar and journal, budget, text messages, which source is used and its rights, whether delivery changes eligibility, and questions 20–30 apart from those above) can be settled when the milestone that needs them comes up. Each milestone above names the ones it touches.
 
