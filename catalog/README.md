@@ -39,5 +39,21 @@ Catalog 1.1 (21 December 2026, rules v1.1) has 10,000 dishes from 202 countries 
 
 It passes every automatic check but not the D053 pass mark. On 460 hidden answers it matched 98.5% on format, 95.2% on role, 96.5% on main starch, 87.6% on main protein and 72.0% on the exact allergen list. It caught 95% of the key's single allergen flags. Home country was given to the drafters, so it was not tested. Five of 46 batches pass every mark. The owner accepted the release with that known gap on 21 December 2026. Every fact stays marked as generated, and allergen flags must not be shown as safety advice.
 
+## Catalog 1.2
+Catalog 1.2 holds corrections from a first review pass over 1.1.
+
+## Catalog 1.3
+Catalog 1.3 corrects one allergen.
+
+## Catalog 1.4
+Catalog 1.4 (23 December 2026) has 10,050 dishes: the 10,000 of catalog 1.3 unchanged, plus 50 new main dishes, numbered 10001 to 10050, for under-represented countries. The full file stays outside this repository, like the others.
+
+- **How the 50 were made:** one agent drafted them and another checked them independently. The checker added missing allergen or diet flags to ten dishes and dropped two.
+- **How it was measured:** it passes the automatic file checks. The new dishes were **not** scored against D053's hidden answer key, so the release does not meet D053's pass mark. Catalog 1.1 has the same known gap: it was scored and fell short.
+- **Two questions decided by the agent on the owner's delegation (2026-12-23).** The owner can revisit both.
+  - **Guiso carrero** is Argentine, with Uruguay as its second country.
+  - **Balandėliai** is its own entry, with Gołąbki as its base dish.
+- Every fact is marked generated. None has been reviewed, and allergen flags must not be shown as safety advice.
+
 ## Known problem in catalog 1.0
 Two countries are written in two ways: "DR Congo" (6 dishes) and "Democratic Republic of the Congo" (1), and "Ivory Coast" (2) and "Côte d'Ivoire" (4). Catalog 1.1 settles on "DR Congo" and "Côte d'Ivoire", because a cosmetic unlocks per country (D039). So "164 countries and places" is really 162.

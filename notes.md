@@ -1,5 +1,17 @@
 # Project Notes
 
+## 2026-12-23 — Open items settled by the agent on the owner's delegation
+
+Branch `docs/2026-12-23-judgement-calls`, from `main` at `79f72c2`. **Docs only: no code changed.** Files: `DECISIONS.md`, `catalog/README.md`, `AGENTS.md`, `IMPLEMENTATION_HANDOFF.md`, `ARCHITECTURE.md` and notes.md.
+
+The owner told the agent to use its best judgement on the items then open, and to merge the privacy work (PR #33, now on `main`). **The agent made the choices below, not the owner, who can revisit any of them.**
+
+- **D061's five choices stay as built.** The data-only delete stays; deletion is immediate and final; nothing replaces Home and Work before the meal area exists; the server neither remembers deleted user IDs nor takes a per-user lock. That last gap is accepted for the private pilot and must be revisited before a wider release.
+- **Still open, as a precondition:** the exact distance stored with each suggestion is unchanged, and must be settled before the app sends a real location.
+- **D061 stays partially implemented.** Missing: the policy and its address, the server key, and one deletion against a real sign-in project.
+- **D057, row 8:** the cuisine source stands, but its loader is deferred. It would map very few lines, a sizeable share of them wrongly. The row now names two defects in the mapper and a purge rule to deal with first.
+- **Catalog 1.2, 1.3 and 1.4** are described in `catalog/README.md`. 1.4 adds 50 dishes, not scored against D053's hidden answer key. The agent also settled two of its questions, Guiso carrero and Balandėliai.
+
 ## 2026-12-23 — Privacy work before outside testers (D061)
 
 Branch `privacy/before-testers`, from `decisions/2026-12-22-owner-answers` (PR #32, since merged; `main` is merged in). Migration `0009`; API and mobile changes. No ranking change.

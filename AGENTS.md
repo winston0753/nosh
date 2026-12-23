@@ -26,7 +26,7 @@ Read these before changing code:
 
 Root documents are canonical. Files under `docs/` are historical research. `DECISIONS.md` explains how to read each decision's status line (Implemented, Accepted (not implemented), Proposed, Superseded, Amended).
 
-## Current state (as of 2026-12-22)
+## Current state (as of 2026-12-23)
 
 Milestone 1 (the dish catalog) is on `main` (PR #22), and so are the first two pieces of Milestone 2: the `menu_items` table (PR #25) and the offering tables with mapping, review and publishing (PR #27). No real offering has been reviewed or published. The local foundation works end to end for restaurants. The owner's personal build (D051) has been on TestFlight since 2026-12-16; the product's own tester build is still Milestone 6, and the product is not ready for external testers. Start with "Where the last session left off" in `IMPLEMENTATION_HANDOFF.md`.
 
@@ -51,7 +51,7 @@ Still decided and unchanged: bundle identifier `com.winstontang.nosh` (D029); Fl
 
 ### 2. Accepted but not implemented (the dish-first pivot, 2026-11-10, with additions to 2026-12-22)
 
-D040, D046 and D053 are built for the catalog itself (Milestone 1, above). D034 is partly built: provider menu items with source, retrieval time and expiry, a purge by source, and mapping, review and publishing of offerings (above). D054 is built in the mapping job; its cuisine step never applies yet, because no loaded restaurant has a cuisine (cuisines will come from the gathered restaurant lists; D057, row 8, says what is needed first). The San Mateo index, adapters for other sources, and everything a user would see are not built.
+D040, D046 and D053 are built for the catalog itself (Milestone 1, above). D034 is partly built: provider menu items with source, retrieval time and expiry, a purge by source, and mapping, review and publishing of offerings (above). D054 is built in the mapping job; its cuisine step never applies yet, because no loaded restaurant has a cuisine (cuisines are to come from the gathered restaurant lists, but building that loader is deferred; D057, row 8, says why and what must be fixed first). The San Mateo index, adapters for other sources, and everything a user would see are not built.
 
 Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside).
 
@@ -81,7 +81,7 @@ Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, 
 - **D058 — Source experiment (2026-12-22):** the pass marks; 40 newly drawn restaurants, with the 20 in downtown San Mateo deciding; earlier results set aside; at most $1 per usable restaurant per month for the pilot, which is not a budget. Agents gather evidence; the owner judges branch and dish matches.
 - **D059 — Catalog review by agents (2026-12-22):** agents recheck only dishes seen on real menus and may settle routine facts, which stay marked generated. Home countries, merges, renames, removals and broad rules go to the owner, on one sheet of up to 40 rows, at most weekly.
 - **D060 — Delivery links (2026-12-22):** an app with a direct link comes first and the others as searches; without one, searches only. Personal mode first, after the owner checks the links.
-- **D061 — Privacy before outside testers (2026-12-22):** account deletion that includes the sign-in identity, no exact Home/Work points on the server, and a privacy policy link in the app. The code for all three is built (2026-12-23, migration `0009`). The policy, its address and the server key are still missing, and D061 lists five choices awaiting the owner.
+- **D061 — Privacy before outside testers (2026-12-22):** account deletion that includes the sign-in identity, no exact Home/Work points on the server, and a privacy policy link in the app. The code for all three is built (2026-12-23, migration `0009`). The policy, its address and the server key are still missing, and no deletion has run against a real sign-in project. The agent settled four of D061's five choices on the owner's delegation (2026-12-23), as built. The fifth is open: the exact distance stored with each suggestion **must be settled before the app sends a real location**.
 
 Awaiting the owner: the evaluation set and pass mark for menu mapping (question 17; a draft is being prepared). D053's two pass-mark readings were confirmed on 2026-12-22: the 95% is one pooled score, and the 90% marks stay per fact and per batch, as built.
 
@@ -104,7 +104,7 @@ They are an ordered queue. Milestone 1 is built and merged. Milestone 2 is **sta
 6. Notification worker and meal area.
 7. Minimal journal and avatar.
 
-Queued after Milestone 1: build the agent catalog-review workflow (designed in D059). Before outside testers: what D061 still lacks (the policy, its address, the server key and the owner's answers). Milestone 5 includes the stored, retried confirmation and Milestone 6 the product's TestFlight tester build and the Fly.io deployment (D048). The owner's personal build on TestFlight does not count as Milestone 6.
+Queued after Milestone 1: build the agent catalog-review workflow (designed in D059). Before outside testers: what D061 still lacks (the policy, its address, the server key and one deletion against a real sign-in project). Milestone 5 includes the stored, retried confirmation and Milestone 6 the product's TestFlight tester build and the Fly.io deployment (D048). The owner's personal build on TestFlight does not count as Milestone 6.
 
 First target: one complete loop — dish onboarding → dish-and-restaurant recommendation → scheduled delivery → actual-dish confirmation → immediate discovery reward → updated profile and minimal avatar/journal.
 
