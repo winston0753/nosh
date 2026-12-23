@@ -5,7 +5,7 @@
 
 > **Read this first.**
 >
-> - **Accepted, not implemented:** Nosh is moving to a dish policy. It suggests one dish at one restaurant branch (DECISIONS.md D032). Sections 1–6 describe it only as far as it has been decided. **No dish policy code exists in the product yet.** The owner-only personal mode (D051) has its own small dish ranking on the phone (`apps/mobile/src/personal/rank.ts`, ported from the lunch-pick prototype). It is scoped to that build and is not the product's dish policy. D063 sets the pilot's starting rules (section 3.9). The weights behind them, and the lasting familiar/new balance, are not decided (section 5).
+> - **Accepted, not implemented:** Nosh is moving to a dish policy. It suggests one dish at one restaurant branch (DECISIONS.md D032). Sections 1–6 describe it only as far as it has been decided. **No dish policy code exists in the product yet.** The owner-only personal mode (D051) has its own small dish ranking on the phone (`apps/mobile/src/personal/rank.ts`, ported from the lunch-pick prototype). It is scoped to that build and is not the product's dish policy. D064 sets the pilot's starting rules (section 3.9). The weights behind them, and the lasting familiar/new balance, are not decided (section 5).
 > - **Implemented (historical design):** the code on `main` still runs `policy_v0`. It suggests one nearby restaurant the user has not visited, from 20 fictional San Francisco fixture places. Appendix A describes exactly what it does today.
 > - **Historical, never built:** `policy_v1` (D024) was a planned restaurant policy built on Google Places data. It was never built and is superseded by D032. Appendix B keeps a short record of it.
 >
@@ -39,7 +39,7 @@ What counts as an "active user" is open (DECISIONS.md open question 14).
 - **Dish experience:** the record that a user actually ate a dish, confirmed after the meal (D038).
 - **Session:** one decision opportunity for one user and one meal window. There is still one session per user and meal window (D037).
 - **Proposal:** the one dish-at-a-branch shown to the user at a given point in a session.
-- **Explicit constraint:** a limit the user has stated, such as a dietary rule. D062 lists the ones onboarding collects.
+- **Explicit constraint:** a limit the user has stated, such as a dietary rule. D063 lists the ones onboarding collects.
 
 ## 3. The dish policy: what is decided
 
@@ -52,7 +52,7 @@ The policy picks **one specific dish at one specific restaurant branch** (D032).
 ### 3.2 What the policy reads
 
 - **Only published offerings** (D034). The index is built offline: sources → adapters → branch match → source-backed menu items → mapping to the dish catalog → review → published offering. Meal-time ranking never reads raw provider content directly.
-- **Live place status and opening hours, as a separate eligibility input** (D034). They can make an offering ineligible right now (for example, the branch is closed). They never prove that a restaurant serves a dish. The pilot uses hours from restaurants' own sites, with no live check (D063).
+- **Live place status and opening hours, as a separate eligibility input** (D034). They can make an offering ineligible right now (for example, the branch is closed). They never prove that a restaurant serves a dish. The pilot uses hours from restaurants' own sites, with no live check (D064).
 - **The shared catalog** for facts about dishes, including cuisine tags (D040, D046). Cuisine comes from the catalog, not from place types. The optional base-dish link may be used to judge how similar two dishes are (D046); how it feeds the familiar, adjacent, and broader kinds of suggestion is part of open question 6.
 - **The user's own data:** preferences, explicit constraints, the meal area (D035), and their dish experiences.
 
@@ -79,18 +79,18 @@ The balance between the three kinds, how "concentrated" is measured, and how fas
 
 ### 3.5 What the policy learns from
 
-- **Taste evidence comes from dish experiences** (D038) and the dishes pinned in onboarding (D062). It is derived from them each time it is needed, not stored separately as the source of truth. That means it can always be recomputed.
+- **Taste evidence comes from dish experiences** (D038) and the dishes pinned in onboarding (D063). It is derived from them each time it is needed, not stored separately as the source of truth. That means it can always be recomputed.
 - **Tried and enjoyed are separate signals** (D033, D038). A dish can be tried and not enjoyed.
 - **Novelty is per dish ID** (D046). A newly named version of a dish the user knows (miso carbonara after carbonara) is a different dish, so it is personally new. The base-dish link does not change that.
 - **Corrections are appended as new events** (D038). If the user changes which dish they ate, both the old and the new dish are re-evaluated. If the user retracts an experience, it stops counting.
 - **"Been here" keeps its meaning** (the user had been to that restaurant before Nosh) but is **a familiarity signal only** (D036). It no longer removes the restaurant from suggestions.
 - **Old restaurant data is frozen history** (D036). Restaurant visits and place states recorded before the pivot are kept, read-only. They are not turned into dish experiences.
 
-What each response teaches is in D063: Another and Not today are not dislikes. "Been here already" leaves the dish card.
+What each response teaches is in D064: Another and Not today are not dislikes. "Been here already" leaves the dish card.
 
 ### 3.6 Menu evidence is not quality evidence
 
-A published offering shows that a branch **offers** a dish. It does not show the dish is **good** (D034). Google ratings are not stored (D034 keeps D022's rule that Google content other than place IDs is not stored). The pilot uses no rating score: the owner says yes or no to each restaurant once, and an offering two people did not enjoy is paused until the owner looks at it. The card never claims a dish is the best of its kind (D063).
+A published offering shows that a branch **offers** a dish. It does not show the dish is **good** (D034). Google ratings are not stored (D034 keeps D022's rule that Google content other than place IDs is not stored). The pilot uses no rating score: the owner says yes or no to each restaurant once, and an offering two people did not enjoy is paused until the owner looks at it. The card never claims a dish is the best of its kind (D064).
 
 ### 3.7 Deterministic at meal time; LLMs only offline
 
@@ -106,7 +106,7 @@ These session rules affect what the policy may do (D037):
 - The system may replace an **unanswered** proposal, for example when the location changed or the offering went stale. That replacement is recorded separately from user responses, so it is never read as the user's feedback.
 - An accepted proposal is never replaced silently. If an accepted offering goes stale, the user sees a notice.
 
-### 3.9 The pilot's starting rules (D062, D063)
+### 3.9 The pilot's starting rules (D063, D064)
 
 Accepted on 2026-12-23, not implemented. `DECISIONS.md` has the full text and the reasons.
 
@@ -170,16 +170,16 @@ The paired-user cuisine simulator (`spike/cuisine_policy_sim.py`) stays. It is a
 
 These are **not decided**. Do not build on an assumed answer. The canonical list is "Open questions" at the end of `DECISIONS.md`; numbers below refer to it.
 
-- **Policy weights (open question 6).** D063 gives a starting setting only. Still open: the balance between familiar, adjacent, and broader-exploration suggestions; how "recent experience is concentrated" is measured; how fast suggestions widen toward other culinary regions.
+- **Policy weights (open question 6).** D064 gives a starting setting only. Still open: the balance between familiar, adjacent, and broader-exploration suggestions; how "recent experience is concentrated" is measured; how fast suggestions widen toward other culinary regions.
 - **A live check of opening hours (rest of open question 4).** Which provider would supply one after the pilot, and what its terms require of the card.
 - **"I ate something else" (open question 13).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog.
 - **Active user (open question 14).** The period that defines "active" for the North Star, and any target values.
 - **Catalog process (open question 17).** The evaluation set and pass mark for menu mapping. (Who reviews is answered by D047: the owner, for now. The later agent review workflow is answered by D059. Catalog generation's evaluation set and pass mark, and version numbering, are answered by D053.)
-- **Answered on 2026-12-23:** questions 10 and 20 by D062; 7, 8, 9, 21 and 23, and 4 for the pilot, by D063 (section 3.9).
+- **Answered on 2026-12-23:** questions 10 and 20 by D063; 7, 8, 9, 21 and 23, and 4 for the pilot, by D064 (section 3.9).
 - **Generic menu lines (open question 1): answered by D054 (2026-12-18).** The item's own name and description first; then the restaurant's cuisine, only when exactly one qualified dish fits (marked inferred); otherwise the owner decides once for that restaurant. Nothing is guessed (D040).
 
 
-The dish policy's version name, formulas, and any numeric thresholds beyond D063's are also undecided.
+The dish policy's version name, formulas, and any numeric thresholds beyond D064's are also undecided.
 
 ## 6. Out of scope
 
