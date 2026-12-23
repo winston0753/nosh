@@ -4,7 +4,7 @@ You are continuing the phase-one Nosh MVP in this repository.
 
 Nosh is an iOS-first app that proactively suggests one specific dish at a specific restaurant branch on the user's meal schedule, then confirms what the user actually ate and whether they enjoyed it.
 
-**The server product today is still the earlier restaurant-shaped prototype.** It suggests one nearby restaurant, not a dish. Of the dish-first decisions (D032–D055 and D057–D061 in `DECISIONS.md`), the server has only the dish catalog's tables, loader and evaluation (Milestone 1), and provider menu items and dish offerings with their batch jobs (the first two pieces of Milestone 2); the API, the ranking and the app do not use them. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only. Never describe a planned feature as if it exists.
+**The server product today is still the earlier restaurant-shaped prototype.** It suggests one nearby restaurant, not a dish. Of the dish-first decisions (D032–D055 and D057–D064 in `DECISIONS.md`), the server has only the dish catalog's tables, loader and evaluation (Milestone 1), and provider menu items and dish offerings with their batch jobs (the first two pieces of Milestone 2); the API, the ranking and the app do not use them. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only. Never describe a planned feature as if it exists.
 
 ## Before you change anything
 
@@ -49,7 +49,7 @@ This section has three separate parts. Keep them separate when you write about t
 
 Still decided and unchanged: bundle identifier `com.winstontang.nosh` (D029); Fly.io with Supabase Postgres (D030, not deployed); private cohort (D009); no background location (D010; D017 as amended by D035).
 
-### 2. Accepted but not implemented (the dish-first pivot, 2026-11-10, with additions to 2026-12-22)
+### 2. Accepted but not implemented (the dish-first pivot, 2026-11-10, with additions to 2026-12-23)
 
 D040, D046 and D053 are built for the catalog itself (Milestone 1, above). D034 is partly built: provider menu items with source, retrieval time and expiry, a purge by source, and mapping, review and publishing of offerings (above). D054 is built in the mapping job; its cuisine step never applies yet, because no loaded restaurant has a cuisine (cuisines are to come from the gathered restaurant lists, but building that loader is deferred; D057, row 8, says why and what must be fixed first). The San Mateo index, adapters for other sources, and everything a user would see are not built.
 
@@ -75,7 +75,7 @@ Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, 
 - **D050 — Dine in or takeout/delivery (2026-12-10):** after Go, the app asks "Dine in, or takeout/delivery?"; dine in opens a maps app, takeout/delivery opens a delivery app by link. Nosh never places the order. Built only in personal mode so far.
 - **D053 — Catalog evaluation and versions (2026-12-18):** generated dishes are measured against the existing answer key (updated to rules v1.1), 8 to 10 key dishes hidden per batch. Must-be-right facts need 90% exact match, judgement fields 95% within one step, automatic checks 100%; a failing batch is redone. Catalog versions are "edition.release"; the 5,495-dish catalog of 2 December 2026 is catalog 1.0.
 - **D054 — Generic menu lines (2026-12-18):** a line such as "fried rice" is mapped from its own name and description first, then from the restaurant's cuisine if exactly one dish fits (marked inferred), otherwise the owner decides once per restaurant. A choice of protein is the restaurant's version, not a different dish.
-- **D055 — No repeated picks (2026-12-21):** implemented, for the personal build only (above). The product's own rule on repeats stays open (question 21).
+- **D055 — No repeated picks (2026-12-21):** implemented, for the personal build only (above). The product's own rule is in D064.
 - **D062 — Open, and served at lunch (2026-12-23):** proposed by the agent and implemented, for the personal build only. The lunch time follows the clock once it has passed; the lunch-pick data build keeps only the hours a restaurant's pages agree on, and leaves out trays, children's menus, starters and dinner-only dishes.
 
 - **D057 — Offering rules (2026-12-22):** implemented (above), except the cuisine source and the automatic approval of whole-name matches. Every offering is reviewed until a menu-mapping pass mark exists; after that, whole-name matches may be approved automatically, which is not built. Pilot testers may see MealMe-based dishes before MealMe confirms in writing, but no source is publishable by default: the owner turns it on with a deployment setting.
@@ -83,6 +83,8 @@ Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, 
 - **D059 — Catalog review by agents (2026-12-22):** agents recheck only dishes seen on real menus and may settle routine facts, which stay marked generated. Home countries, merges, renames, removals and broad rules go to the owner, on one sheet of up to 40 rows, at most weekly.
 - **D060 — Delivery links (2026-12-22):** an app with a direct link comes first and the others as searches; without one, searches only. Personal mode first, after the owner checks the links.
 - **D061 — Privacy before outside testers (2026-12-22):** account deletion that includes the sign-in identity, no exact Home/Work points on the server, and a privacy policy link in the app. The code for all three is built (2026-12-23, migration `0009`). The policy, its address and the server key are still missing, and no deletion has run against a real sign-in project. The agent settled four of D061's five choices on the owner's delegation (2026-12-23), as built. The fifth is open: the exact distance stored with each suggestion **must be settled before the app sends a real location**.
+- **D063 — Onboarding (2026-12-23):** "Anything you don't eat?" with seven food limits, which the policy never overrides; no allergy setting and no allergy promise. The user pins about three loved dishes, which count as already tried.
+- **D064 — Ranking rules for the pilot (2026-12-23):** hours from restaurants' own sites, with no live check; a starting familiar/adjacent/broader mix of 2:2:1 for first picks (question 6 stays open); the owner's yes or no per restaurant instead of ratings; a firm price limit in dollars; Another and Not today are not dislikes; rests for repeated dishes and restaurants; when nothing fits, only Nosh's own rules loosen, never food limits, price or opening hours. Its schema choices answer the rest of question 24.
 
 Awaiting the owner: the evaluation set and pass mark for menu mapping (question 17; a draft is being prepared). D053's two pass-mark readings were confirmed on 2026-12-22: the 95% is one pooled score, and the 90% marks stay per fact and per batch, as built.
 
@@ -133,7 +135,7 @@ Rules about unbuilt behaviour are rules for future work. They do not describe th
 - Legacy restaurant visits and place states are read-only history: no dish backfill and no retrospective rewards (D036).
 - The meal area is a coarse cell, never a point. No background location (D035, D010).
 - A notification names a dish only when a meal area exists (D035).
-- Another and Not today are not strong taste rejections in the existing restaurant code (D011). What they mean for dishes is an open question.
+- Another and Not today are not strong taste rejections in the existing restaurant code (D011). For dishes they are not dislikes either: only the after-meal answer changes taste (D064).
 - No ordering inside Nosh, calendar access, RAG, agents, or public-launch work. Handing off to a delivery app by link after Go is allowed (D050).
 - Nosh Meals and social features are future extension points only: no tables, services, or infrastructure for them.
 - Mobile writes must be idempotent.
