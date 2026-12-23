@@ -46,7 +46,6 @@ export interface VisitConfirmation {
   phase: ConfirmationPhase;
   /** The rating the user chose (pending or failed) or the server stored (saved). */
   rating: VisitRating | null;
-  visit: Visit | undefined;
   submit: (rating: VisitRating) => void;
   retry: () => void;
 }
@@ -108,5 +107,5 @@ export function useVisitConfirmation({
   const storedRating = mutation.data?.rating ?? null;
   const rating = storedRating ?? mutation.variables?.rating ?? null;
 
-  return { phase, rating, visit: mutation.data, submit, retry };
+  return { phase, rating, submit, retry };
 }

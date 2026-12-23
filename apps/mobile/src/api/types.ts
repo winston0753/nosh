@@ -115,9 +115,3 @@ export interface PlaceState {
   source: 'onboarding' | 'been_here' | 'confirmation' | 'manual' | 'import';
   was_visited_before_nosh: boolean;
 }
-
-export interface NoshApiError {
-  code: string;
-  message: string;
-  field?: string | null;
-}

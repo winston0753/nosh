@@ -1,5 +1,5 @@
 /**
- * Loads and checks the bundled pilot data.  The file is Winston's private,
+ * Loads and checks the bundled pilot data.  The file is the owner's private,
  * git-ignored data (assets/pilot/data.json); when it is missing at dev time the
  * bundler substitutes an empty stub and the app shows a clear message instead
  * of crashing.

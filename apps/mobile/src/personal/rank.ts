@@ -56,7 +56,6 @@ export interface Candidate {
 export interface RankResult {
   candidates: Candidate[];
   openCount: number;
-  restaurantCount: number;
   dishCount: number;
 }
 
@@ -147,7 +146,6 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
   return {
     candidates: cands,
     openCount: open.length,
-    restaurantCount: data.restaurants.length,
     dishCount: new Set(cands.map((c) => c.dishId)).size,
   };
 }

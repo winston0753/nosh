@@ -31,7 +31,7 @@ jobs:
         run: uv run --frozen pytest tests/ -q
 
       - name: Check trailing whitespace
-        run: git diff --check
+        run: git diff --check "$(git hash-object -t tree /dev/null)" HEAD
 
   # ── API service ──────────────────────────────────────────────────────────
   api:

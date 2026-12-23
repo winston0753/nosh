@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.users.models import Profile
@@ -18,13 +17,6 @@ async def get_or_create_profile(db: AsyncSession, user_id: uuid.UUID) -> Profile
         await db.commit()
         await db.refresh(profile)
     return profile
-
-
-async def get_profile(db: AsyncSession, user_id: uuid.UUID) -> Profile | None:
-    result = await db.execute(
-        select(Profile).where(Profile.user_id == user_id, Profile.deleted_at.is_(None))
-    )
-    return result.scalar_one_or_none()
 
 
 async def delete_account(db: AsyncSession, user_id: uuid.UUID) -> None:
@@ -76,12 +68,4 @@ async def delete_account(db: AsyncSession, user_id: uuid.UUID) -> None:
     # 6. Profile last.
     await db.execute(delete(Profile).where(Profile.user_id == user_id))
 
-    await db.commit()
-
-
-async def soft_delete_profile(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Kept for backward compatibility; full deletion uses delete_account()."""
-    await db.execute(
-        update(Profile).where(Profile.user_id == user_id).values(deleted_at=datetime.now(UTC))
-    )
     await db.commit()

@@ -49,8 +49,7 @@ export function shiftReminder(r: ReminderSettings, delta: number): ReminderSetti
 }
 
 export function formatReminderTime(r: Pick<ReminderSettings, 'hour' | 'minute'>): string {
-  const h = r.hour % 12 || 12;
-  return `${h}:${String(r.minute).padStart(2, '0')} ${r.hour < 12 ? 'AM' : 'PM'}`;
+  return formatMinutes(r.hour * 60 + r.minute);
 }
 
 /** How many upcoming weekday lunches get a reminder. */

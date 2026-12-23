@@ -33,8 +33,7 @@ from app.suggestions.schemas import ProposalResponse_Schema
 _CLIENT_EVENT_ID_CONSTRAINT = "proposal_responses_client_event_id_key"
 _PROPOSAL_RESPONSE_CONSTRAINT = "uq_proposal_responses_proposal_id"
 
-# Candidates must be within walking range of the anchor.  policy_v1 (D024)
-# replaces this fixed radius with walking time.
+# Candidates must be within walking range of the anchor.
 WALKING_RADIUS_METERS = 1600.0
 
 # Responses that close the session, and those that advance to the next candidate.
