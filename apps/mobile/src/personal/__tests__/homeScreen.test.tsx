@@ -129,10 +129,16 @@ async function tapTab(r: ReactTestRenderer, label: string) {
   await act(async () => tab.props.onPress?.());
   await wait(700);
 }
-/** A drag on the picture, in steps, the way a finger sends it. */
-async function drag(r: ReactTestRenderer, x: number, y: number, velocity = 0) {
-  const gesture = () => (r.root.findAll((n) => n.props.gesture !== undefined)[0].props.gesture as FakePan).handlers;
-  await act(async () => gesture().onStart({}));
+/** The gesture that a touch on `id` reaches first: the nearest one around it. */
+function gestureAt(r: ReactTestRenderer, id: string): FakePan | undefined {
+  const around = r.root.findAll((n) => n.props.gesture !== undefined && n.findAll((m) => m.props.testID === id).length > 0);
+  return around[around.length - 1]?.props.gesture as FakePan | undefined; // found from the outside in
+}
+/** A drag, in steps, the way a finger sends it: on the picture, or on `id`. */
+async function drag(r: ReactTestRenderer, x: number, y: number, velocity = 0, id?: string) {
+  const picture = () => r.root.findAll((n) => n.props.gesture !== undefined)[0].props.gesture as FakePan;
+  const gesture = () => ((id ? gestureAt(r, id) : picture()) as FakePan).handlers;
+  await act(async () => gesture().onStart?.({}));
   for (const part of [0.1, 0.4, 0.7, 1])
     await act(async () => gesture().onUpdate({ translationX: x * part, translationY: y * part }));
   await act(async () => gesture().onEnd({ velocityX: x && Math.sign(x) * velocity, velocityY: y && Math.sign(y) * velocity }, true));
@@ -361,6 +367,115 @@ describe('Map, Today and You', () => {
   });
 });
 
+describe('a sideways swipe on Today’s card changes tabs', () => {
+  const afternoon = () => new Date(2026, 11, 14, 15, 5);
+  const goNow = async (r: ReactTestRenderer) => {
+    await press(r, 'go');
+    await wait(5100);
+  };
+  const shut = () => {
+    const data = pilot(PAINTED);
+    data.restaurants.forEach((x) => (x.hours = { mon: [[660, 700]] }));
+    return data;
+  };
+  const went = {
+    id: `${WK}:go`, at: '2026-12-14T16:00:00.000Z', windowKey: WK, type: 'response', action: 'go', dishId: 900_010, restaurant: 'Place 1',
+    pick: {
+      dishId: 900_010, dishName: 'Test curry', restaurant: 'Place 1', address: '1 Example St', website: null, price: '9',
+      why: 'x', isNew: true, minute: 735,
+    },
+  };
+  const ate = {
+    id: `${WK}:confirm`, at: '2026-12-14T17:00:00.000Z', windowKey: WK, type: 'confirm', outcome: 'ate_pick',
+    dishId: 900_010, dishName: 'Test curry', restaurant: 'Place 1', isNew: true, firstPick: true,
+  };
+  const states: [string, () => Options, (r: ReactTestRenderer) => Promise<void>, string[]][] = [
+    ['a pick', () => ({}), calm, ['title', 'caption', 'pick-info', 'lunch-time', 'another', 'not-today']],
+    ['a pick for tomorrow', () => ({ clock: afternoon }), calm, ['title', 'lunch-time']],
+    ['the seconds after Go', () => ({}), (r) => press(r, 'go'), ['title', 'undo-go']],
+    ['after Go', () => ({}), goNow, ['title', 'dine-in', 'takeout', 'delivery', 'did-you-eat']],
+    ['after Go for tomorrow', () => ({ clock: afternoon }), goNow, ['title', 'dine-in', 'did-you-eat']],
+    ['face down', () => ({ storage: memoryStorage(settings({ revealPick: true })) }), calm, ['title', 'turn-over']],
+    ['skipped', () => ({}), (r) => press(r, 'not-today'), ['title', 'undo-not-today']],
+    ['nothing open', () => ({ data: shut() }), calm, ['title', 'lunch-time']],
+    [
+      'after the third pick',
+      () => ({}),
+      async (r) => {
+        for (let i = 0; i < 3; i += 1) {
+          await press(r, 'another');
+          await wait(700);
+        }
+      },
+      ['title', 'see-again', 'deck-not-today'],
+    ],
+    ['a logged lunch', () => ({ storage: memoryStorage({ ...settings(), [EVENTS_KEY]: JSON.stringify([went, ate]) }) }), calm, ['title', 'did-you-enjoy']],
+  ];
+
+  it.each(states)('%s', async (_name, options, reach, ids) => {
+    const o = options();
+    const stored = o.storage ?? memoryStorage(settings());
+    const r = await open({ ...o, storage: stored });
+    await reach(r);
+    // `today-words` is the whole card with its margins, not only what is written on it.
+    const card = gestureAt(r, 'today-words');
+    expect(card).toBeDefined();
+    for (const id of ids) expect([id, gestureAt(r, id) === card]).toEqual([id, true]);
+    const before = saved(stored);
+
+    await drag(r, 300, 0, 0, 'today-words');
+    await wait(400);
+    expect(activeTab(r)).toEqual(['map']);
+    await tapTab(r, 'Today');
+    await drag(r, -300, 0, 0, 'today-words');
+    await wait(400);
+    expect(activeTab(r)).toEqual(['you']);
+    expect(saved(stored)).toEqual(before);
+  });
+
+  it('but the slide bar keeps its own drag, and the card waits for it', async () => {
+    const storage = memoryStorage(settings());
+    const r = await open({ storage });
+    const bar = gestureAt(r, 'go') as FakePan;
+    expect(bar).not.toBe(gestureAt(r, 'today-words'));
+    expect(bar.blocks).toEqual([gestureAt(r, 'today-words')]);
+    await drag(r, 700, 0, 0, 'go'); // the test window is 750 wide
+    await wait(400);
+    expect(activeTab(r)).toEqual(['today']);
+    expect(byId(r, 'undo-go')).toBeDefined();
+  });
+
+  it('a swipe up on the card passes on the pick and stays on Today', async () => {
+    const storage = memoryStorage(settings());
+    const r = await open({ storage });
+    await drag(r, 20, -260, 0, 'today-words');
+    await wait(700);
+    expect(saved(storage).map((e) => e.type === 'response' && e.action)).toEqual(['another']);
+    expect(activeTab(r)).toEqual(['today']);
+  });
+
+  it('a swipe up on the card after Go does nothing', async () => {
+    const storage = memoryStorage(settings());
+    const r = await open({ storage });
+    await goNow(r);
+    const before = saved(storage);
+    await drag(r, 20, -260, 0, 'today-words');
+    await wait(700);
+    expect(saved(storage)).toEqual(before);
+    expect(activeTab(r)).toEqual(['today']);
+  });
+
+  it('works on You too, on its title and on its settings', async () => {
+    const r = await open();
+    for (const id of ['you-title', 'reminder', 'erase']) {
+      await tapTab(r, 'You');
+      await drag(r, 300, 0, 0, id);
+      await wait(400);
+      expect(activeTab(r)).toEqual(['today']);
+    }
+  });
+});
+
 describe('data from the app before this one', () => {
   it('opens with the old settings and history, adds only the map, and leaves the rest as it was', async () => {
     const at = '2026-12-11T20:00:00.000Z';
@@ -378,6 +493,7 @@ describe('data from the app before this one', () => {
     const before = { ...storage.data };
     const r = await open({ storage });
     expect(byId(r, 'pending-banner')).toBeDefined(); // Friday's lunch still has no answer
+    expect(gestureAt(r, 'pending-banner')).toBeDefined(); // and a swipe can start on it
     expect(storage.data[EVENTS_KEY]).toBe(before[EVENTS_KEY]);
     expect(storage.data[SETTINGS_KEY]).toBe(before[SETTINGS_KEY]);
     expect(Object.keys(storage.data).sort()).toEqual([EVENTS_KEY, MAP_KEY, SETTINGS_KEY, SHOWN_KEY].sort());

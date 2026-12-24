@@ -1,5 +1,12 @@
 # Project Notes
 
+## 2026-12-24 — Taste map: swipes between tabs work on Today's card
+
+Branch `tastemap/today`. Found by the owner on the TestFlight build of `c581bee`. **Not yet run on an iPhone.**
+
+- Only the words of an unanswered pick could be swiped; after Go, face down, skipped, "today's three" and "nothing open" could not. One swipe area now covers Today's whole card in every state, and the "did you eat it?" pill. The slide bar keeps its own drag: the tab swipe waits for it.
+- `homeScreen.test.tsx` checks each state, with stand-ins for the gesture library.
+
 ## 2026-12-23 — Taste map: Map, Today and You are the personal home (D065)
 
 Branch `tastemap/today`, from `tastemap/m0-map-risk-test`. Personal mode only; no API, migration or ranking change. **Not built or uploaded, and not yet run on an iPhone.**

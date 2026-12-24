@@ -19,6 +19,8 @@ const EDGE = 5;
 const BOWL = require('../../../assets/taste/bowl.png');
 
 interface Props {
+  /** The swipe of the layer around the bar.  It waits for the bar, so a drag that starts here never changes tabs. */
+  swipe: ReturnType<typeof Gesture.Pan>;
   width: number;
   look: RegionKey;
   dishId: number;
@@ -27,7 +29,7 @@ interface Props {
   onGo: () => void;
 }
 
-export default function SlideToGo({ width, look, dishId, restaurant, disabled, onGo }: Props) {
+export default function SlideToGo({ swipe, width, look, dishId, restaurant, disabled, onGo }: Props) {
   const travel = width - THUMB - 2 * EDGE;
   const x = useSharedValue(0);
   const [tries, setTries] = useState(0);
@@ -46,10 +48,13 @@ export default function SlideToGo({ width, look, dishId, restaurant, disabled, o
     .enabled(!disabled)
     .maxPointers(1)
     .activeOffsetX([-8, 8])
+    .blocksExternalGesture(swipe)
     .onUpdate((e) => {
+      'worklet';
       x.set(Math.min(travel, Math.max(0, e.translationX)));
     })
     .onEnd((e) => {
+      'worklet';
       const far = x.get() + e.velocityX * 0.12;
       if (x.get() > travel * 0.5 && far > travel * 0.75) {
         x.set(withTiming(travel, { duration: 120 }));

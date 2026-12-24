@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { GestureDetector, type Gesture } from 'react-native-gesture-handler';
+import type { Gesture } from 'react-native-gesture-handler';
 import { countryAdjective, flagEmoji } from '../countries';
 import { formatMinutes, formatPrice } from '../data';
 import { journal, type NoshEvent } from '../events';
@@ -27,7 +27,7 @@ interface Props {
   events: readonly NoshEvent[];
   look: RegionKey;
   width: number;
-  /** Swipes that start on the words; the slide bar has its own. */
+  /** The swipe of the layer this sheet is in; the slide bar goes before it. */
   swipe: ReturnType<typeof Gesture.Pan>;
   onGo: () => void;
   onInfo: (pick: Candidate) => void;
@@ -89,34 +89,32 @@ function Pick(p: Props & { pick: Candidate }) {
   const facts = [formatPrice(pick.offer.price), closes === null ? null : `till ${short(closes)}`].filter(Boolean).join(' · ');
   return (
     <>
-      <GestureDetector gesture={swipe}>
-        <View collapsable={false} style={styles.words}>
-          <Title name={pick.dish.name} country={pick.dish.country} look={look} width={room} />
-          <Txt numberOfLines={3} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.caption, { color: look.soft }]} testID="caption">
-            {pickCaption(data, pick, today.taste.liked, lunches)}
-          </Txt>
-          <View style={styles.facts}>
-            <Pressable
-              onPress={() => onInfo(pick)}
-              style={styles.place}
-              accessibilityRole="button"
-              accessibilityLabel={`${pick.restaurant.name}. ${facts}`}
-              accessibilityHint="Shows the address, hours and menu wording"
-              testID="pick-info"
-            >
-              <Txt w="bold" numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.fact, { color: look.ink }]}>
-                {pick.restaurant.name}
+      <View style={styles.words}>
+        <Title name={pick.dish.name} country={pick.dish.country} look={look} width={room} />
+        <Txt numberOfLines={3} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.caption, { color: look.soft }]} testID="caption">
+          {pickCaption(data, pick, today.taste.liked, lunches)}
+        </Txt>
+        <View style={styles.facts}>
+          <Pressable
+            onPress={() => onInfo(pick)}
+            style={styles.place}
+            accessibilityRole="button"
+            accessibilityLabel={`${pick.restaurant.name}. ${facts}`}
+            accessibilityHint="Shows the address, hours and menu wording"
+            testID="pick-info"
+          >
+            <Txt w="bold" numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.fact, { color: look.ink }]}>
+              {pick.restaurant.name}
+            </Txt>
+            {facts !== '' && (
+              <Txt numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.fact, { color: look.ink }]}>
+                {facts}
               </Txt>
-              {facts !== '' && (
-                <Txt numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.fact, { color: look.ink }]}>
-                  {facts}
-                </Txt>
-              )}
-            </Pressable>
-            {today.canChangeTime && <TimeChip today={today} lunch={lunch} look={look} onPress={onTime} />}
-          </View>
+            )}
+          </Pressable>
+          {today.canChangeTime && <TimeChip today={today} lunch={lunch} look={look} onPress={onTime} />}
         </View>
-      </GestureDetector>
+      </View>
       {view.kind === 'leaving' ? (
         <View style={styles.leaving}>
           <View style={[styles.onWay, { backgroundColor: look.bar }]}>
@@ -129,7 +127,7 @@ function Pick(p: Props & { pick: Candidate }) {
           )}
         </View>
       ) : (
-        <SlideToGo width={room} look={look} dishId={pick.dishId} restaurant={pick.restaurant.name} disabled={today.busy} onGo={onGo} />
+        <SlideToGo swipe={swipe} width={room} look={look} dishId={pick.dishId} restaurant={pick.restaurant.name} disabled={today.busy} onGo={onGo} />
       )}
     </>
   );

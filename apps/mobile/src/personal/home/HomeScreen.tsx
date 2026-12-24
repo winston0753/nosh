@@ -176,6 +176,7 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
   const makeSwipe = useSwipes({
     screen, motion, index, canPass: view.kind === 'pick' && !today.busy, onTab: arriveAtTab, onNext: next,
   });
+  const todaySwipe = makeSwipe(true);
 
   // --- What each layer does as the camera moves.
   const todayDrop = sheetHeight + ROW + 24;
@@ -294,49 +295,52 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
       </Animated.View>
 
       <Animated.View style={[styles.bottom, todayLayer]} {...onTab(TODAY)} testID="today-layer">
-        {hasRow && view.kind === 'pick' && (
-          <GestureDetector gesture={makeSwipe(true)}>
-            <Animated.View style={[styles.row, words]} collapsable={false}>
-              <NextPill look={look} name={view.next?.dish.name ?? null} disabled={today.busy} onPress={next} />
-              <Pressable
-                onPress={() => {
-                  if (!isGliding()) today.notToday();
-                }}
-                disabled={today.busy}
-                style={styles.skip}
-                accessibilityRole="button"
-                accessibilityHint="No lunch from Nosh this time"
-                testID="not-today"
-              >
-                <Txt w="semibold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.skipText, { color: look.on }]}>
-                  Not today
-                </Txt>
-              </Pressable>
-            </Animated.View>
-          </GestureDetector>
-        )}
-        <View
-          style={[styles.todaySheet, { backgroundColor: look.sheet }]}
-          onLayout={(e: LayoutChangeEvent) => setSheetHeight(Math.round(e.nativeEvent.layout.height))}
-        >
-          {looks.map((l, i) => (
-            <SheetColor key={i} color={l.sheet} index={i} motion={motion} />
-          ))}
-          <Animated.View style={[styles.todayWords, { paddingBottom: bottom }, words]} testID="today-words">
-            <TodaySheet
-              data={data}
-              today={today}
-              lunch={lunch}
-              events={events}
-              look={look}
-              width={w}
-              swipe={makeSwipe(true)}
-              onGo={go}
-              onInfo={setInfo}
-              onTime={() => setChoosingTime(true)}
-            />
-          </Animated.View>
-        </View>
+        {/* Round the whole layer, whatever Today is showing.  Only the slide bar comes before it. */}
+        <GestureDetector gesture={todaySwipe}>
+          <View collapsable={false}>
+            {hasRow && view.kind === 'pick' && (
+              <Animated.View style={[styles.row, words]}>
+                <NextPill look={look} name={view.next?.dish.name ?? null} disabled={today.busy} onPress={next} />
+                <Pressable
+                  onPress={() => {
+                    if (!isGliding()) today.notToday();
+                  }}
+                  disabled={today.busy}
+                  style={styles.skip}
+                  accessibilityRole="button"
+                  accessibilityHint="No lunch from Nosh this time"
+                  testID="not-today"
+                >
+                  <Txt w="semibold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.skipText, { color: look.on }]}>
+                    Not today
+                  </Txt>
+                </Pressable>
+              </Animated.View>
+            )}
+            <View
+              style={[styles.todaySheet, { backgroundColor: look.sheet }]}
+              onLayout={(e: LayoutChangeEvent) => setSheetHeight(Math.round(e.nativeEvent.layout.height))}
+            >
+              {looks.map((l, i) => (
+                <SheetColor key={i} color={l.sheet} index={i} motion={motion} />
+              ))}
+              <Animated.View style={[styles.todayWords, { paddingBottom: bottom }, words]} testID="today-words">
+                <TodaySheet
+                  data={data}
+                  today={today}
+                  lunch={lunch}
+                  events={events}
+                  look={look}
+                  width={w}
+                  swipe={todaySwipe}
+                  onGo={go}
+                  onInfo={setInfo}
+                  onTime={() => setChoosingTime(true)}
+                />
+              </Animated.View>
+            </View>
+          </View>
+        </GestureDetector>
       </Animated.View>
 
       <Animated.View style={[styles.sheet, styles.cream, styles.clip, { top: screen.youTop }, youLayer]} {...onTab(2)} testID="you-layer">
@@ -349,7 +353,13 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
 
       <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
         <TabSlider labels={TABS} tab={tab} selected={tabNow} onSelect={goTo} />
-        {today.pending && tabNow === TODAY && <PendingPill session={today.pending} />}
+        {today.pending && tabNow === TODAY && (
+          <GestureDetector gesture={makeSwipe(true)}>
+            <View style={styles.pending} collapsable={false}>
+              <PendingPill session={today.pending} />
+            </View>
+          </GestureDetector>
+        )}
       </View>
 
       <PickInfoSheet c={info} day={lunch.day} onClose={() => setInfo(null)} />
@@ -431,6 +441,7 @@ function TownButtons({ screen, towns, hidePicks, onSelect }: { screen: Screen; t
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: { position: 'absolute', left: 16, right: 16, alignItems: 'center', gap: 10 },
+  pending: { maxWidth: '100%' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26 },
   cream: { backgroundColor: SHEET },
   clip: { overflow: 'hidden' },

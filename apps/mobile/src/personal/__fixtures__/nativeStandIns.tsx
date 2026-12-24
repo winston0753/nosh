@@ -62,14 +62,20 @@ type Handler = (e: object, success?: boolean) => void;
 export interface FakePan {
   handlers: Record<string, Handler>;
   enabledNow: boolean;
+  /** The gestures that wait for this one. */
+  blocks: unknown[];
 }
 
 /** Each option returns the gesture, as in the real builder; the handlers can be called by a test. */
 function pan() {
-  const gesture: Record<string, unknown> & FakePan = { handlers: {}, enabledNow: true };
+  const gesture: Record<string, unknown> & FakePan = { handlers: {}, enabledNow: true, blocks: [] };
   for (const option of ['maxPointers', 'minDistance', 'activeOffsetX', 'failOffsetY']) gesture[option] = () => gesture;
   gesture.enabled = (on: boolean) => {
     gesture.enabledNow = on;
+    return gesture;
+  };
+  gesture.blocksExternalGesture = (...others: unknown[]) => {
+    gesture.blocks.push(...others);
     return gesture;
   };
   for (const name of ['onStart', 'onUpdate', 'onEnd'])

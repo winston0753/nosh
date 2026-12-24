@@ -112,6 +112,11 @@ it('sees the swipe callbacks', () => {
   expect(callbacks(file.code, file.file).found).toEqual(expect.arrayContaining(['onStart', 'onUpdate', 'onEnd']));
 });
 
+it('sees the slide bar callbacks', () => {
+  const file = files.find((f) => f.name.endsWith('home/SlideToGo.tsx'))!;
+  expect(callbacks(file.code, file.file).found).toEqual(expect.arrayContaining(['onUpdate', 'onEnd']));
+});
+
 it('catches a gesture that Babel does not recognise', () => {
   const code = `import { Gesture } from 'react-native-gesture-handler';
     const pan = Gesture.Pan();
