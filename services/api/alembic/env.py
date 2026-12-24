@@ -16,6 +16,7 @@ from app.catalog.models import (  # noqa: F401
 )
 from app.config import database_url_for
 from app.core.database import Base
+from app.meals.models import DishExperience, DishExperienceEvent  # noqa: F401
 from app.menus.models import MenuItem  # noqa: F401
 from app.notifications.models import DeviceToken, NotificationDelivery  # noqa: F401
 from app.offerings.models import DishOffering, MenuQuestion, OfferingEvidence  # noqa: F401

@@ -9,13 +9,31 @@ from __future__ import annotations
 import os
 import subprocess
 import uuid
+from collections.abc import AsyncIterator, Iterator
 
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+
+from app.config import get_settings
+from app.core.database import get_db
+from app.main import create_app
+from app.menus.service import MEALME, PULLED_AS
+from app.places.models import Place
+from app.schedules.models import MealSchedule
+from app.suggestions.models import SuggestionSession
+from app.users.models import Profile
+from tests.dish_samples import AREA, LUNCH, User, fill_area, load_dishes
 
 
 def is_test_database(url: str) -> bool:
@@ -59,11 +77,7 @@ def app():
         "DATABASE_URL", "postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_test"
     )
     # Clear the lru_cache so the test env vars are picked up.
-    from app.config import get_settings
-
     get_settings.cache_clear()
-    from app.main import create_app
-
     return create_app()
 
 
@@ -108,3 +122,56 @@ async def db(engine):
         async with factory() as session:
             yield session
         await conn.rollback()
+
+
+# ---------------------------------------------------------------------------
+# Dishes: an invented pilot area, and a signed-in user
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def publishable(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("AUTH_LOCAL_DEV", "true")
+    monkeypatch.setenv("APP_ENVIRONMENT", "test")
+    monkeypatch.setenv("OFFERING_PUBLISHABLE_SOURCES", MEALME)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest_asyncio.fixture
+async def http(db: AsyncSession) -> AsyncIterator[AsyncClient]:
+    await load_dishes(db)
+    application = create_app()
+    application.dependency_overrides[get_db] = lambda: db
+    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as ac:
+        yield ac
+
+
+@pytest_asyncio.fixture
+async def user(http: AsyncClient) -> User:
+    """Loves dish 1 and eats lunch for up to $25."""
+    user = User(http)
+    await user.onboard(1)
+    await user.schedule()
+    return user
+
+
+@pytest_asyncio.fixture
+async def committed(engine: AsyncEngine) -> AsyncIterator[uuid.UUID]:
+    """An area and one user that several connections can see.  Removed afterwards."""
+    user_id = uuid.uuid4()
+    async with AsyncSession(engine) as db:
+        await load_dishes(db)
+        await fill_area(db)
+        dinner = {"meal_type": "dinner", "local_window_start": "18:00", "local_window_end": "20:00"}
+        for meal in (LUNCH, {**LUNCH, **dinner}):
+            db.add(MealSchedule(user_id=user_id, time_zone="America/Los_Angeles", **meal))
+        await db.commit()
+    yield user_id
+    async with AsyncSession(engine) as db, db.begin():
+        await db.execute(delete(Profile).where(Profile.user_id == user_id))
+        await db.execute(delete(MealSchedule).where(MealSchedule.user_id == user_id))
+        await load_dishes(db)  # empties what refers to a dish, too
+        await db.execute(delete(SuggestionSession).where(SuggestionSession.user_id == user_id))
+        await db.execute(delete(Place).where(Place.metadata_[PULLED_AS].astext.like(f"{AREA}/%")))

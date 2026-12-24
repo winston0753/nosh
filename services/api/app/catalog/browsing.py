@@ -1,4 +1,4 @@
-"""Finding dishes to pin during onboarding (D063)."""
+"""Finding dishes: to pin during onboarding (D063), or by the name a user typed."""
 
 from __future__ import annotations
 
@@ -61,6 +61,19 @@ async def search_dishes(db: AsyncSession, query: str, limit: int) -> list[Dish]:
         .limit(limit)
     )
     return list(found)
+
+
+async def find_dish_named(db: AsyncSession, name: str) -> int | None:
+    """The one current dish with this name, or else with this alias, ignoring case."""
+    wanted = func.lower(name)
+    for query in (
+        select(Dish.id).where(func.lower(Dish.name) == wanted),
+        select(Dish.id).join(DishAlias).where(func.lower(DishAlias.alias) == wanted).distinct(),
+    ):
+        found = (await db.scalars(query.where(Dish.merged_into_id.is_(None)).limit(2))).all()
+        if found:
+            return found[0] if len(found) == 1 else None
+    return None
 
 
 def _fold(text: str) -> str:

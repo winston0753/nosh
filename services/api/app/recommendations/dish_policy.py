@@ -84,10 +84,11 @@ class Offer:
 class Meal:
     """A confirmed meal."""
 
-    dish: DishFacts
+    # None for a dish in the user's own words.  Only its restaurant counts.
+    dish: DishFacts | None
     place_id: uuid.UUID
     day: date
-    enjoyed: bool
+    enjoyed: bool | None  # None: skipped or not answered, so neither liked nor disliked
 
 
 @dataclass(frozen=True)
@@ -217,11 +218,11 @@ def _is_resting(offer: Offer, situation: Situation) -> bool:
     if any(p.dish_id == dish_id and p.day == today for p in situation.picks):
         return True  # This meal, or the day's other one.
     for meal in situation.meals:
-        if meal.dish.dish_id != dish_id:
+        if meal.dish is None or meal.dish.dish_id != dish_id:
             continue
         if today - meal.day < EATEN_REST:
             return True
-        if not meal.enjoyed and (
+        if meal.enjoyed is False and (
             meal.place_id == offer.place_id or today - meal.day < DISLIKED_REST
         ):
             return True
@@ -248,9 +249,9 @@ class _Taste:
 
 class _Tastes:
     def __init__(self, situation: Situation) -> None:
-        seeds = [*situation.pins, *(m.dish for m in situation.meals if m.enjoyed)]
+        seeds = [*situation.pins, *(m.dish for m in situation.meals if m.dish and m.enjoyed)]
         self.seeds = {dish.dish_id: dish for dish in seeds}
-        tried = [*situation.pins, *(m.dish for m in situation.meals)]
+        tried = [*situation.pins, *(m.dish for m in situation.meals if m.dish)]
         self.tried = {dish.dish_id for dish in tried}
         self._regions = {dish.region for dish in tried}
         self._cuisines = {tag for dish in tried for tag in dish.cuisine_tags}

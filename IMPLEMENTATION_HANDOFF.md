@@ -1,7 +1,7 @@
 # Nosh Implementation Handoff
 
 - **Last updated:** 2026-12-24
-- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064 and D067). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), and dish onboarding and suggestions (Milestones 3 and 4). No real offering is published and no app screen uses the dish routes.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
+- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064, D067 and D068). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4), and after-meal answers (part of Milestone 5). No real offering is published and no app screen uses the dish routes.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
 
 This file tells the next person (or Claude session) what exists, what has been agreed but not built, and what is only history. It keeps those three apart on purpose:
 
@@ -37,6 +37,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 
 ### Where the last session left off
 
+- **After-meal answers are built on the server** (2026-12-24, D068): what was eaten, enjoyment, corrections, the journal, what they teach the suggestions, and the two-people pause. This is part of Milestone 5: rewards, the change of the older services to one commit per request, and the app's part are not built. D068's choices await the owner.
 - **Milestones 3 and 4 are built on the server** (2026-12-24, D067): onboarding, the dollar price limit, and dish suggestions for a pilot area. D067's choices await the owner. Next: load the pilot restaurants' facts and try it on real data, then the app screens.
 - **Milestone 1 is on `main`** (PR #22). **Milestone 2 is started:** its first two pieces are on `main`: the `menu_items` table with a loader and a purge (PR #25), and the offering tables with mapping, review and publishing (PR #27). No real offering has been reviewed or published.
 - For what each pull request changed, see `git log`, the merged pull request list on GitHub, and `notes.md`.
@@ -75,7 +76,7 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **The app's loop is about places, not dishes.** Sessions opened with a pilot `area` suggest dishes instead (`ARCHITECTURE.md` §6 and §11); the app does not open any. In the restaurant loop, proposals, the candidate queue, the API responses (`place_id`, `place_name`, `cuisine_name`, `distance_meters`, `address`), the mobile card, and visits all refer to a restaurant.
 
-**Data.** 13 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`. Migrations `0001`–`0005`; `0009` removed a fourteenth, `saved_anchors` (D061). Migration `0006` adds five catalog tables (Milestone 1), `0007` adds `menu_items` and `0008` adds `dish_offerings`, `offering_evidence` and `menu_questions` (Milestone 2). `0010` adds onboarding answers, pilot restaurant facts and dish proposals (Milestones 3 and 4); see `ARCHITECTURE.md` §7.1.
+**Data.** 13 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`. Migrations `0001`–`0005`; `0009` removed a fourteenth, `saved_anchors` (D061). Migration `0006` adds five catalog tables (Milestone 1), `0007` adds `menu_items` and `0008` adds `dish_offerings`, `offering_evidence` and `menu_questions` (Milestone 2). `0010` adds onboarding answers, pilot restaurant facts and dish proposals (Milestones 3 and 4), and `0011` adds `dish_experiences` and `dish_experience_events` (Milestone 5); see `ARCHITECTURE.md` §7.1.
 
 **Supply.** Restaurant suggestions read only the `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. Since 2026-12-22 (PR #25) `jobs/load_menus` can also register `mealme` branches with their menus; they are `unpublished` and never suggested. Since PR #27 `jobs/map_menus` maps those menus to catalog dishes and `jobs/review_offerings` handles review and publishing; only dish suggestions read the result. No Google provider exists.
 
@@ -83,7 +84,9 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Sessions.** One session per user and meal window. Go (and Not today) closes the session and empties its candidate queue. Asking again for the same meal window returns the existing session, whatever location it carries; a dish session may first replace a dish that can no longer be eaten. Opening a session empties the queues of the user's other sessions.
 
-**Visits.** A visit linked to a proposal needs a prior Go on that exact proposal. A manual visit with no proposal is accepted. A rating is required. Editing a visit overwrites the rating or date and keeps no history.
+**Visits.** A visit linked to a proposal needs a prior Go on that exact proposal. A dish proposal is refused; it is confirmed as a meal (D068). A manual visit with no proposal is accepted. A rating is required. Editing a visit overwrites the rating or date and keeps no history.
+
+**Meals.** After a Go on a dish, `/v1/meals` records what was eaten and whether it was enjoyed. Corrections are appended. No app screen uses it (D068).
 
 **How saving works.** Every service function that writes saves (commits) inside the service, not once at the end of the request. D038 moves the save to the end of the request, so a confirmation and its rewards are always saved together.
 
@@ -103,7 +106,7 @@ The full route and table detail lives in `ARCHITECTURE.md`. Do not recreate any 
 
 ## Part B — Accepted but not implemented
 
-The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D055, D057–D064 and D067 (except D049, D051, D052 and D055, which are about the mobile versions and the personal build). Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **Only Milestone 1, the first two pieces of Milestone 2, and Milestones 3 and 4 exist in the server product's code** (D050 is built only in personal mode). Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
+The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D055, D057–D064, D067 and D068 (except D049, D051, D052 and D055, which are about the mobile versions and the personal build). Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **Only Milestone 1, the first two pieces of Milestone 2, Milestones 3 and 4, and part of Milestone 5 exist in the server product's code** (D050 is built only in personal mode). Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
 
 Where a milestone touches something still undecided, it names the open question by its number in the `DECISIONS.md` Open questions list. Do not build on an assumed answer.
 
@@ -117,7 +120,7 @@ The milestones are an ordered queue. Work goes in this order; Milestone 2 is und
 | 2 | Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel | Started: the `menu_items` table, loader and purge (PR #25) and the offering tables, mapping, review and publishing (PR #27) are merged; the San Mateo index and the source experiment are not built |
 | 3 | Dish onboarding and profile | Server built (2026-12-24, D067); no app screens |
 | 4 | Dish ranking with an additive proposals migration | Server built (2026-12-24, D067); no app screens, and not yet tried on real data through the API |
-| 5 | Single-commit refactor, dish experience, rewards | Not started |
+| 5 | Single-commit refactor, dish experience, rewards | Started: after-meal answers are built on the server (2026-12-24, D068). Rewards, the refactor and the app's part are not |
 | 6 | Notification worker and meal area | Not started |
 | 7 | Minimal journal and avatar | Not started |
 
@@ -200,7 +203,7 @@ Nothing real has been reviewed or published, and by default no source may be pub
 - A visited restaurant no longer excludes its dishes; "Been here" becomes a familiarity signal only (D036).
 - Proposals can reference an offering, added without changing or backfilling existing rows.
 - The system can mark an unanswered proposal as superseded, with a reason, recorded separately from user responses (D037).
-- It follows D064: the starting mix, quality checks, price limit, response meanings, repetition, what happens when nothing is eligible, and the proposal columns. `jobs/load_place_facts` also loads the owner's yes or no per restaurant. Not built: the pause after two people did not enjoy a dish, which needs Milestone 5.
+- It follows D064: the starting mix, quality checks, price limit, response meanings, repetition, what happens when nothing is eligible, and the proposal columns. `jobs/load_place_facts` also loads the owner's yes or no per restaurant. The pause after two people did not enjoy a dish is built too (D068).
 - Open: the weights behind those rules, set and versioned with the policy, and the lasting familiar/new balance (question 6).
 
 #### 5 — Single-commit refactor, dish experience, rewards
@@ -209,11 +212,13 @@ Nothing real has been reviewed or published, and by default no source may be pub
 
 **Implements:** D038, D033, D036, D037, D039.
 
+**Status: started (2026-12-24, D068).** Migration `0011` and `app/meals/` have the dish experience on the server: first answer, enjoyment, appended corrections, novelty, first pick, the journal, and deletion. Not built: rewards and the discovery moment (question 16, and whether a pinned dish makes its country tried, D063), the refactor of the older services, the notice about an accepted dish, and everything in the app, including the stored and retried confirmation.
+
 **Done looks like:**
 
 - Application services no longer commit on their own; each request commits once.
 - Confirming a meal is one operation: it writes the dish experience, checks whether the dish is new to the user while holding a per-user lock, and inserts any rewards so that a retry cannot create a second one.
-- The user can say they ate something else. How they pick the actual dish, and what happens if it is not in the catalog, is open (question 13).
+- The user can say they ate something else. How they pick the actual dish, and what happens if it is not in the catalog, has a choice for now that awaits the owner (question 13, D068).
 - The record shows whether the dish eaten was the first one suggested for that meal, so confirmed first-pick meals can be counted (D044). The counting rule is open (question 28).
 - Tried and enjoyed are recorded separately. Changing "enjoyed" never changes a reward. Changing which dish was eaten re-evaluates both dishes. Retracting an experience invalidates its reward. Corrections are appended, not overwritten.
 - Go is final for the window; if an accepted offering goes stale, the user sees a notice (D037).

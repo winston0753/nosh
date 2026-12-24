@@ -10,7 +10,7 @@ This document says what Nosh should do. It does not say what the code does today
 Three kinds of statement appear below, and each is labelled:
 
 - **Built** — the code does this today.
-- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D064, dated 2026-11-10 to 2026-12-23), but not in the server product's code. Some parts are on the server, but no user sees them: the dish catalog (§9.3), provider menu items and dish offerings (§9.4), and dish onboarding and suggestions (D067). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
+- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D064, dated 2026-11-10 to 2026-12-23), but not in the server product's code. Some parts are on the server, but no user sees them: the dish catalog (§9.3), provider menu items and dish offerings (§9.4), dish onboarding and suggestions (D067), and after-meal answers (D068). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
 - **Superseded / historical** — part of the old restaurant-first direction (version 0.1), kept only so readers can see what changed.
 
 Anything not yet decided is listed in §17, "Open questions", which points to the list at the end of `DECISIONS.md`.
@@ -42,7 +42,8 @@ The server product on `main` is a **restaurant-shaped prototype** from the old d
 - **Dish catalog.** The tables and a loader exist (Milestone 1). Nothing a user sees reads them, and no fact has been reviewed.
 - **Provider menu items.** A table, a loader for one source's menus (MealMe) and a purge exist (the first piece of Milestone 2). Nothing a user sees reads them. No source is selected.
 - **Dish offerings.** Tables and batch jobs map menu items to catalog dishes, take the owner's review and publish what is approved (the second piece of Milestone 2). No real offering has been reviewed or published, and nothing a user sees reads them.
-- **Not built at all in the product:** dish ranking, the meal area, rewards, the avatar and the journal. (Personal mode has its own phone-only dish ranking and journal; see above.)
+- **Server only.** Dish onboarding, dish suggestions and after-meal answers with their journal (D067, D068). No screen uses them.
+- **Not built at all in the product:** the meal area, rewards and the avatar. (Personal mode has its own phone-only dish ranking and journal; see above.)
 
 The restaurant prototype is useful as a working base (accounts, schedule, sessions, idempotent writes), but every user-facing feature in §8 must be rebuilt around dishes. For the code's exact shape, see `ARCHITECTURE.md`; for how to check that it works, run the checks in `README.md`.
 
@@ -216,7 +217,7 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 
 ### 9.8 Actual-meal confirmation and corrections
 
-> **Status:** Not started in dish form. Today the user confirms a restaurant visit with a rating; corrections overwrite it; "No" and "Remind me later" are not sent to the server.
+> **Status:** Built on the server for dishes (D068); no app screen yet. In the app today the user confirms a restaurant visit with a rating; corrections overwrite it; "No" and "Remind me later" are not sent to the server.
 
 A **dish experience** is the record that the user ate a particular dish at a particular branch (D038).
 
@@ -270,7 +271,7 @@ The server must record these as distinct events:
 
 Go, a maps or delivery-app handoff, and a confirmed meal are different things and must never be merged.
 
-**Status:** today's code records restaurant proposals, responses, and visits only.
+**Status:** the server records proposals, responses, restaurant visits, and confirmed and corrected dish experiences (D068). The rest is not recorded.
 
 ## 11. Success metrics
 

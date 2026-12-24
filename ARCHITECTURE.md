@@ -4,7 +4,7 @@
 - **Version:** 0.2
 - **Last updated:** 2026-12-24
 
-> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055, D057–D064 and D067). **Everything this document labels "Planned" does not exist yet.** Of the dish-first product, the server has the shared dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), and dish onboarding and suggestions (Milestones 3 and 4; D067). No real offering is published and the app calls none of the dish routes. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The app still gets restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
+> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055, D057–D064, D067 and D068). **Everything this document labels "Planned" does not exist yet.** Of the dish-first product, the server has the shared dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4; D067), and after-meal answers (part of Milestone 5; D068). No real offering is published and the app calls none of the dish routes. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The app still gets restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
 >
 > This document keeps three things apart:
 >
@@ -130,7 +130,7 @@ These are implemented unless marked.
 
 - One API container (planned host: Fly.io, D030; not deployed)
 - Planned: one lightweight scheduler/worker process built from the same codebase (none exists today)
-- Offline batch jobs in `services/api/jobs/`: catalog loading and batch scoring, menu loading and purge, menu mapping, offering review and mapping scoring today; acquisition from further sources is planned
+- Offline batch jobs in `services/api/jobs/`: catalog loading and batch scoring, menu loading and purge, menu mapping, offering review (also of paused dishes) and mapping scoring today; acquisition from further sources is planned
 - Structured logs
 - GitHub Actions for linting, typing, tests, migration checks, and the simulator regression
 
@@ -159,9 +159,10 @@ nosh/
 │       │   ├── offerings/       # dish offerings: mapping, review, publishing, scoring (no routes)
 │       │   ├── recommendations/ # policy_v0 (restaurants); dish_v1, similarity and food limits
 │       │   ├── suggestions/
+│       │   ├── meals/           # after-meal answers, the journal, and the two-people pause
 │       │   ├── visits/
 │       │   └── notifications/   # table models only
-│       ├── alembic/versions/    # migrations 0001–0010
+│       ├── alembic/versions/    # migrations 0001–0011
 │       ├── tests/
 │       └── jobs/                # same uv project and `app` package as the API
 │           ├── ingest_places/
@@ -169,7 +170,7 @@ nosh/
 │           ├── load_menus/       # loads a MealMe pull; purges a source
 │           ├── load_place_facts/ # pilot restaurants: area, hours, the owner's yes or no
 │           ├── map_menus/        # maps stored menus to catalog dishes
-│           ├── review_offerings/ # review sheets; publish and unpublish
+│           ├── review_offerings/ # review sheets; publish, unpublish; paused dishes
 │           ├── evaluate_menu_mapping/ # scores the menu mapping
 │           └── evaluate_catalog/ # scores a generated batch
 ├── catalog/                 # catalog rules, run report, 500-dish sample, answer-key corrections
@@ -197,7 +198,7 @@ nosh/
 
 Jobs live inside `services/api/jobs/` and import the application as the top-level `app` package, exactly like the API and its tests. Run them from `services/api` as `uv run --frozen python -m jobs.<job>.<module>`; never import through `services.api.app`. The directories describe ownership boundaries, not separately deployed services.
 
-**Planned (not implemented):** new modules inside the same `app` package for acquisition from further sources, dish experiences, and rewards; new jobs for acquisition and notification scheduling. Module names are not decided.
+**Planned (not implemented):** new modules inside the same `app` package for acquisition from further sources, and rewards; new jobs for acquisition and notification scheduling. Module names are not decided.
 
 ## 6. Component responsibilities
 
@@ -220,7 +221,7 @@ Planned (not implemented):
 - Confirming a coarse meal area per meal, revalidated with foreground location when the app opens (D035)
 - Dish suggestion card; map and handoff target undecided (open question 5)
 - Notification registration and deep links
-- Actual-dish confirmation, including "I ate something else" (D037; open question 13)
+- Actual-dish confirmation, including "I ate something else" (D037; open question 13); the server side is built (D068)
 - Discovery moment, journal, and avatar (D039)
 - Local persistence of session and proposal identifiers. No general offline write queue (D048): an after-meal confirmation that has not reached the server is saved on the phone and retried with the same idempotency key until accepted (Milestone 5); other writes fail visibly and the user can retry
 
@@ -228,9 +229,9 @@ The mobile client contains presentation logic, not recommendation logic.
 
 ### FastAPI application
 
-Implemented today: validate Supabase access tokens, enforce user ownership, run product workflows and state transitions, generate and version restaurant recommendations, manage visit records, and publish an OpenAPI contract.
+Implemented today: validate Supabase access tokens, enforce user ownership, run product workflows and state transitions, generate and version restaurant recommendations, manage visit records, rank published dish offerings, record after-meal answers, serve the journal, and publish an OpenAPI contract.
 
-Planned: rank published dish offerings, record dish experiences and rewards in one transaction per confirmation (D038), compute the avatar, and serve the journal.
+Planned: insert rewards in the transaction that confirms a meal (D038), and compute the avatar.
 
 ### Scheduler/worker (planned, not implemented)
 
@@ -250,7 +251,7 @@ Restaurants (`policy_v0`): load eligible fixture places within a fixed 1,600 m r
 Dishes (`dish_v1`; D063, D064, D067): used when a session is opened with a pilot `area`. RECOMMENDATIONS.md describes the rules.
 
 - `dish_policy.py` decides, from facts it is given: what is eligible, which pick comes next, or what got in the way. `dish_similarity.py` compares two dishes and `food_limits.py` finds limited foods in catalog facts and menu text. All three are pure: no database, no clock, no LLM.
-- `app/suggestions/dishes.py` loads the facts and stores the pick. It reads only `published_offerings()`, from restaurants in the area that the owner has not said no to. Dish frequencies for the similarity are counted once per catalog release and kept in the process.
+- `app/suggestions/dishes.py` loads the facts and stores the pick. It reads only `published_offerings()`, from restaurants in the area that the owner has not said no to, and leaves out paused dishes. What the user ate comes from `current_answers()` (below). Dish frequencies for the similarity are counted once per catalog release and kept in the process.
 - The lasting familiar/new balance is open (open question 6).
 
 ### Dish catalog (implemented)
@@ -285,6 +286,14 @@ Dishes (`dish_v1`; D063, D064, D067): used when a session is opened with a pilot
 - **Scoring** (`evaluation.py`, `jobs/evaluate_menu_mapping`; no database). Precision and recall against hand-labelled lines. The real set and its pass mark are open question 17.
 - Loads, purges, mappings and reviews take the same advisory lock, so they run one at a time. A mapping then also takes the catalog lock, so no merge or catalog load commits halfway through it.
 
+### After-meal answers (implemented on the server)
+
+`app/meals/` records what the user ate after a Go (D038, D068).
+
+- **`answers.py`** has the one query that says what is true of a meal now (`current_answers`): the latest event, or else the first answer, with the dish after any merge. Suggestions, the journal and the pause all read it.
+- **`service.py`** confirms, records enjoyment, corrects and lists. Each write takes the user lock first and commits once. Whether a dish was new, and whether it was the first pick, are worked out each time and never stored.
+- **The two-people pause** (D064) is worked out from the answers too. `paused_offerings` finds the offerings that two different users did not enjoy since the owner last looked. `jobs/review_offerings` lists them (`paused`), and `resume` records that the owner looked.
+
 ### Acquisition (planned, not implemented)
 
 Adapters for further sources (flow 1 in section 8); today there is only the MealMe loader. LLMs may help with menu mapping, with its own evaluation set (D041). The first supply is a hand-verified index for downtown San Mateo (D042).
@@ -297,9 +306,9 @@ Adapters for further sources (flow 1 in section 8); today there is only the Meal
 
 All user-owned tables include `user_id`, and `created_at`/`updated_at` where applicable. Timestamps are stored in UTC. Meal schedules also store an IANA time-zone name.
 
-### 7.1 Implemented today (migrations 0001–0010)
+### 7.1 Implemented today (migrations 0001–0011)
 
-Twenty-seven tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers and three for facts about pilot restaurants. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067).
+Twenty-nine tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers, three for facts about pilot restaurants and two for after-meal answers. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067); 0011 adds after-meal answers (D068).
 
 Under the pivot, the restaurant tables below (`user_place_states`, `visits`, and the place-shaped columns of `proposals`) become frozen, read-only history (D036). That is planned; today they are live.
 
@@ -452,7 +461,7 @@ Response writes lock the owning suggestion-session row before reading the stored
 - `rating`: positive or negative (required by the API at creation)
 - `created_at`, `corrected_at`
 
-A proposal-backed visit requires a prior `go` response on that exact proposal and a matching place. A visit without `proposal_id` (manual, D015) is accepted. `PATCH /v1/visits/{visit_id}` overwrites `rating` and/or `visited_at` and sets `corrected_at`; it keeps no history. `GET /v1/visits` pages in `(visited_at DESC, id DESC)` order. The cursor is the last visit ID of the previous page and must belong to the caller. A visit for an unknown `place_id` returns `404 not_found`.
+A proposal-backed visit requires a prior `go` response on that exact proposal and a matching place. A dish proposal is refused (`422 dish_proposal`): it is confirmed as a meal. A visit without `proposal_id` (manual, D015) is accepted. `PATCH /v1/visits/{visit_id}` overwrites `rating` and/or `visited_at` and sets `corrected_at`; it keeps no history. `GET /v1/visits` pages in `(visited_at DESC, id DESC)` order. The cursor is the last visit ID of the previous page and must belong to the caller. A visit for an unknown `place_id` returns `404 not_found`.
 
 #### `device_tokens`
 
@@ -505,7 +514,7 @@ Provider content (D034): one line of a source's menu for one branch. Filled only
 
 Filled only by `jobs/map_menus` and `jobs/review_offerings`. They count as derived from provider content and are purged with their source (D057).
 
-- **`dish_offerings`** — one dish at one branch (`place_id` and `dish_id`, unique together). `status` is `pending`, `approved` or `rejected`; `reviewed_at`, and `reviewed_lines` with a hash of each menu line the reviewer saw; `published_at`, only on an approved one. It has no source or expiry of its own: they are those of its menu lines.
+- **`dish_offerings`** — one dish at one branch (`place_id` and `dish_id`, unique together). `status` is `pending`, `approved` or `rejected`; `reviewed_at`, and `reviewed_lines` with a hash of each menu line the reviewer saw; `published_at`, only on an approved one; `pause_reviewed_at`, when the owner last looked at it after two people did not enjoy it (migration 0011). It has no source or expiry of its own: they are those of its menu lines.
 - **`offering_evidence`** — the menu lines behind an offering: `menu_item_id` (primary key; the row goes when the line goes), `offering_id`, `method` (`name`, `alias`, `description`, `inferred_from_cuisine` or `owner`), `line_key` (the line's hash) and `protein`, the restaurant's choice of protein (D040).
 - **`menu_questions`** — what a kind of dish means at one restaurant (D054, step 3): `place_id` and `kind` (unique together), `candidate_dish_ids`, `answered_at` and `dish_id`. An answer without a dish means that none fits.
 
@@ -524,15 +533,22 @@ Filled only by `jobs/load_place_facts`. Gathered from restaurants' own sites, or
 - **`place_hours`** — `place_id`, `weekday` (0 = Monday), `open_minute`, `close_minute` (over 1440 when it is past midnight; read in the user's schedule time zone, which the pilot assumes is the restaurant's too), `source_url`, `checked_on`. A place without rows is never suggested.
 - **`place_dish_exclusions`** — `place_id`, `dish_id`, `meal_type`: a dish that is only a starter there, or only on another meal's menu.
 
+#### After-meal answers (migration 0011)
+
+Personal data. Rows go with their proposal, so both product-data and account deletion remove them. They hold no menu wording or price. The meal's day, restaurant and picked dish are read from the proposal and session.
+
+- **`dish_experiences`**: the first answer, never changed. `id`, `user_id`, `proposal_id` (unique), `outcome` (`ate_pick`, `ate_other` or `didnt_go`), `dish_id`, `dish_name` (the user's own words, only when there is no `dish_id`), `was_pinned` (whether the dish was pinned at that moment) and `created_at`.
+- **`dish_experience_events`**: later answers, append-only. `experience_id` and `sequence` (unique together), `kind` (`enjoyment` or `correction`), the whole answer after the event (`outcome`, `dish_id`, `dish_name`, `was_pinned`, `enjoyment_answered`, `enjoyed`), `client_key` (for a correction, unique per meal) and `created_at`. `enjoyed` is NULL in an answered question if the user skipped it.
+
 ### 7.2 Planned (not implemented)
 
-> None of the tables in this section exist, except `menu_items`, `dish_offerings`, the onboarding answers and the reuse of `places` and `place_sources`. They are the minimum set implied by D032–D040. The shared catalog is built (§7.1). Column-level design is not done; only purposes are described. All are created by additive migrations with tested downgrades, so existing data stays readable (D036).
+> None of the tables in this section exist, except `menu_items`, `dish_offerings`, the onboarding answers, the after-meal answers and the reuse of `places` and `place_sources`. They are the minimum set implied by D032–D040. The shared catalog is built (§7.1). Column-level design is not done; only purposes are described. All are created by additive migrations with tested downgrades, so existing data stays readable (D036).
 
 **Three data classes (D034).** Every table belongs to exactly one class, except the offering tables, which are derived from provider content (see below):
 
 1. **Shared catalog** (owned by Nosh): built; see §7.1.
 2. **Provider content** (from outside sources): `menu_items` (built; see §7.1), and the source-backed parts of `places`/`place_sources`. Every provider-content row is tagged with its source, retrieval date, and expiry, and all content from one source can be purged on its own.
-3. **Personal data** (what a user tells Nosh or does in it): the onboarding answers (built; see §7.1), `dish_experience`, `reward`, and the meal area.
+3. **Personal data** (what a user tells Nosh or does in it): the onboarding answers and after-meal answers (built; see §7.1), `reward`, and the meal area.
 
 `dish_offerings` (built; see §7.1) links catalog to branch. It is Nosh's reviewed, published claim that a branch serves a dish, built from provider evidence. It counts as derived from that content: an expiry withdraws it at once, and a purge deletes it with its review unless another source supports it (D057).
 
@@ -548,7 +564,7 @@ Filled only by `jobs/load_place_facts`. Gathered from restaurants' own sites, or
 #### Personal data
 
 - **Onboarding answers** — built as `user_food_limits` and `user_loved_dishes`; see §7.1.
-- **`dish_experience`** — the record that the user actually ate a dish at a branch, with "tried" and "enjoyed" as separate signals (D033, D038). Together with the dishes pinned in onboarding (D063), it is the source of truth for novelty ("is this new to me?") and for taste evidence, which is derived from it rather than stored separately. Corrections are appended as new events; earlier records are not overwritten. Changing which dish was eaten re-evaluates both dishes; retracting an experience invalidates its reward.
+- **After-meal answers** — built as `dish_experiences` and `dish_experience_events`; see §7.1. Together with the dishes pinned in onboarding (D063) they are the source of truth for novelty and taste. Retracting an experience will invalidate its reward (D038).
 - **`reward`** — a discovery reward earned from a dish experience (D038, D039). Inserted idempotently, so a retry cannot create a second reward. Each reward is individually valid or invalid; changing whether the dish was enjoyed never changes a reward. A dish new to the user (including a newly named version of a familiar dish, D046) earns a journal entry and a discovery moment; a cosmetic unlocks only when the dish's home country is also new to the user.
 - **Avatar — computed, not stored (D039).** The avatar is always computed from the currently valid rewards, so a retraction removes a cosmetic. There is no avatar table.
 
@@ -561,12 +577,11 @@ Filled only by `jobs/load_place_facts`. Gathered from restaurants' own sites, or
 These structures are needed but not decided. No table is added for them here.
 
 - **Where the meal area is stored (D035).** It is a coarse cell, never a point. Cell size, confirmation, and retention are open question 11.
-- **The table for appended correction events (D038)** — a separate event table, not `dish_experience` itself (D064). Its columns are not designed.
 - **Source registry (D034)** — whether sources need a table of their own. Today a source is the `provider` / `source` text, which is enough for a purge. Nothing removes expired rows yet.
 
 ## 8. Planned data flows
 
-> **Planned — none of these flows exists end to end.** Of flow 1, the steps from a MealMe pull to publishing are built as batch jobs (§6), with no real offering published. Of flow 2, the ranking and the proposal are built, for a named pilot area instead of the coarse cell; the delivery is not. Today the app requests a session, `policy_v0` ranks fixture places, and the user confirms a restaurant visit.
+> **Planned — none of these flows exists end to end.** Of flow 1, the steps from a MealMe pull to publishing are built as batch jobs (§6), with no real offering published. Of flow 2, the ranking and the proposal are built, for a named pilot area instead of the coarse cell; the delivery is not. Flow 3 is built except the rewards and the avatar (D068). Today the app requests a session, `policy_v0` ranks fixture places, and the user confirms a restaurant visit.
 
 ```text
 (1) OFFLINE ACQUISITION  (batch jobs; LLM allowed with evaluation sets, D041)
@@ -593,7 +608,7 @@ These structures are needed but not decided. No table is added for them here.
 (3) OUTCOME  (one request, one transaction, D038)
 
   confirmation ─► ┌─────────────────────────────────────────────┐
-  (actual dish,   │ write dish_experience                       │
+  (actual dish,   │ write dish_experiences                      │
    or "I ate      │ novelty check under a per-user lock         │
    something      │ insert rewards idempotently                 │
    else")         └──────────────────────┬──────────────────────┘
@@ -609,13 +624,12 @@ These structures are needed but not decided. No table is added for them here.
 - Recording a proposal response uses a savepoint around the insert so a uniqueness race can be interpreted without losing the session lock.
 - `confirm_visit` does a full session rollback (not a savepoint) when it loses a uniqueness race, then re-reads the existing visit.
 - `update_visit` overwrites `rating` and/or `visited_at` and sets `corrected_at`. It keeps no history and writes no event.
+- Confirming a dish meal, answering about enjoyment and correcting (`app/meals/`) each take the user lock first and commit once, at the end. Corrections are appended (D038).
 
 ### Planned (D038, not implemented)
 
-- Application services stop committing on their own. Each request commits exactly once.
-- Confirming a meal is one transaction: write the dish experience, check novelty while holding a per-user lock, and insert rewards idempotently.
-- Corrections are appended, never overwritten.
-- This refactor happens before the dish experience is built.
+- The older application services stop committing on their own. Each request commits exactly once.
+- Rewards are inserted idempotently, in the transaction that confirms the meal.
 
 ## 10. API conventions
 
@@ -652,6 +666,13 @@ GET    /v1/suggestion-sessions/{session_id}
 POST   /v1/suggestion-sessions/{session_id}/price-raise   # dishes; this meal only
 POST   /v1/proposals/{proposal_id}/responses
 
+POST   /v1/meals                       # what was eaten after a Go on a dish
+GET    /v1/meals                       # the journal, newest meal first
+GET    /v1/meals/pending               # dish picks with a Go and no answer yet
+GET    /v1/meals/options               # the restaurant's other published dishes
+POST   /v1/meals/{meal_id}/enjoyment
+POST   /v1/meals/{meal_id}/corrections
+
 POST   /v1/visits
 PATCH  /v1/visits/{visit_id}
 GET    /v1/visits
@@ -667,7 +688,16 @@ There are no device routes. Visit responses are place-shaped. A proposal has `ki
 
 `POST /v1/proposals/{proposal_id}/responses` accepts `go`, `another`, `not_today`, and `been_here`. Been here already (D025) marks the place visited before Nosh and advances to the next proposal like Another; it is stored as its own response. A dish refuses `been_here` (D064).
 
-**Planned (not implemented):** device registration routes; routes for dish confirmation and corrections, rewards, the journal, and the avatar; and retirement of the visit and place-state write endpoints (timing is open question 15). Route shapes are not designed.
+The meal routes (D068):
+
+- `POST /v1/meals` takes `proposal_id`, `outcome`, and for `ate_other` either `dish_id` or `dish_name`. The first answer gets `201`. Any repeat gets `200` and the stored meal, unchanged. Errors: `404 not_found`, `403 forbidden`, `422 restaurant_proposal`, `422 proposal_not_accepted` without a Go, and `422 validation_error`.
+- `POST .../enjoyment` takes `enjoyed`: true, false, or null for skipped. The first answer stays. A meal that was not eaten gets `422 invalid_state_transition`.
+- `POST .../corrections` takes `key` (a UUID the app makes) and the whole answer again, with `enjoyed`. A repeated key changes nothing. `didnt_go` takes the meal back.
+- `GET /v1/meals` pages with `limit` and `cursor`, the last meal ID of the previous page, which must belong to the caller.
+- `GET /v1/meals/options` takes `proposal_id`. It has the same ownership and Go errors as `POST /v1/meals`.
+- A meal has `is_new`, `is_first_pick` and `corrected`, all worked out from the stored answers, and `dish_name`, always the words to show.
+
+**Planned (not implemented):** device registration routes; routes for rewards and the avatar; and retirement of the visit and place-state write endpoints (timing is open question 15). Route shapes are not designed.
 
 ## 11. Suggestion sessions and state machine
 
@@ -697,10 +727,11 @@ A session that suggests dishes uses the same states, with these differences (D03
 
 State transitions are validated by the server, and duplicate requests return the already-recorded result. "No, I didn't go" and "Remind me later" exist only in the app. The "No" screen says the place will be suggested again, but nothing makes that happen.
 
+After Go on a dish, `POST /v1/meals` records what was eaten, including something else (D037, D068). The session itself does not change.
+
 ### Planned (D037, not implemented)
 
 - If an accepted offering goes stale, the user sees a notice.
-- If the user ate something else, they say so at confirmation (open question 13).
 
 ## 12. Authentication and authorization
 
@@ -724,7 +755,7 @@ Implemented today:
 
 ### Implemented today
 
-`DELETE /v1/me/product-data` removes product data: visits, notification deliveries, suggestion sessions with their proposals and responses, meal schedules, food limits, loved dishes, place states, device tokens, and the profile. It does **not** delete the Supabase sign-in identity.
+`DELETE /v1/me/product-data` removes product data: visits, notification deliveries, suggestion sessions with their proposals, responses and after-meal answers, meal schedules, food limits, loved dishes, place states, device tokens, and the profile. It does **not** delete the Supabase sign-in identity.
 
 `DELETE /v1/me/account` (D061) first looks the user up through the Supabase Auth admin API (`app/auth/admin.py`), read-only, to confirm that the service-role key works. It then deletes the same product data and commits, and last deletes the identity through the same API. A user that Supabase no longer knows passes the check. Both deletions succeed when there is nothing left to delete, so a repeat is safe.
 
@@ -740,7 +771,7 @@ Product data goes first because a user without an identity could never sign in t
 
 Deletion must also remove:
 
-- the new personal tables: `dish_experience` and `reward`;
+- `reward`, the personal table that is still to come;
 - the meal area, wherever it is stored (D035);
 - pending and scheduled notifications for the user.
 
@@ -804,6 +835,7 @@ Run the checks in `README.md` for current results; this document does not record
 - menu loading, replacement, per-source purge, registered branches staying out of suggestions, and the 0007 downgrade with rows present;
 - offerings: mapping repeats, review of changed menus, publishing, expiry, merges, purge, old review sheets, two mappings at once, a merge during a mapping, and the 0008 downgrade with rows present;
 - dish onboarding and suggestions: the whole loop, ownership, retries, requests at the same time, superseding, a stale Go, the price increase, purge and deletion, restaurant sessions left as they were, and the 0010 downgrade with rows present;
+- after-meal answers: first answers, retries, ownership, simultaneous requests, corrections and what they make new again, merges, purge and deletion, what they teach the suggestions, and the two-people pause.
 - catalog loading, protected facts, reviews made during a load or merge, merges and redirects, and the 0006 downgrade with rows present.
 
 Planned additions: notification deduplication; single-commit confirmation with idempotent rewards under concurrency; correction and retraction re-evaluating rewards; deletion of the new personal tables.
