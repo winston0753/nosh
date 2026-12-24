@@ -4,11 +4,17 @@
  * saved, and when, is as it was on the old confirm screen.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { confirmInput, enjoyDraft, lunchStep, otherDishes, typedDish, type LunchStep } from '../afterLunch/logic';
 import { sessionFor, type MealOutcome, type MealSession } from '../events';
 import { usePersonal } from '../PersonalProvider';
 import type { PilotData } from '../types';
+
+/**
+ * The next question appears where the last button was, and answers are final.  For
+ * this long a tap on it is taken for the second half of a double tap.
+ */
+export const DOUBLE_TAP_MS = 400;
 
 export interface AfterLunch {
   /** Null while no lunch is being asked about. */
@@ -54,21 +60,31 @@ export function useAfterLunch({ data, busy, run, toToday, toMap }: Input): After
   const mine = draft.key === windowKey ? draft : { key: windowKey ?? '', choosing: false, typed: '' };
   const others = useMemo(() => (session ? otherDishes(data, session) : []), [data, session]);
 
+  const step = session && lunchStep(session, mine.choosing);
+  const appeared = useRef(0);
+  useEffect(() => {
+    appeared.current = Date.now();
+  }, [windowKey, step]);
+  /** Runs an answer, unless its question has only just appeared. */
+  const answer = (fn: () => void) => {
+    if (Math.abs(Date.now() - appeared.current) >= DOUBLE_TAP_MS) fn();
+  };
+
   const confirm = (outcome: MealOutcome, dishId: number | null, dishName: string | null) => {
     const input = session && confirmInput(session, outcome, dishId, dishName);
-    if (input) run(() => confirmMeal(input));
+    if (input) answer(() => run(() => confirmMeal(input)));
   };
 
   return {
     session,
-    step: session && lunchStep(session, mine.choosing),
+    step,
     busy,
     others,
     typed: mine.typed,
     open: setWindowKey,
     close: () => setWindowKey(null),
     ate: () => confirm('ate_pick', session?.go?.dishId ?? null, session?.go?.dishName ?? null),
-    chooseOther: () => setDraft({ ...mine, choosing: true }),
+    chooseOther: () => answer(() => setDraft({ ...mine, choosing: true })),
     backToAsk: () => setDraft({ ...mine, choosing: false }),
     type: (typed) => setDraft({ ...mine, typed }),
     saveTyped: () => {
@@ -78,7 +94,7 @@ export function useAfterLunch({ data, busy, run, toToday, toMap }: Input): After
     ateOther: (id) => confirm('ate_other', id, data.dishes[id].name),
     didntGo: () => confirm('didnt_go', null, null),
     enjoy: (enjoyed) => {
-      if (session) run(() => append(enjoyDraft(session.windowKey, enjoyed)));
+      if (session) answer(() => run(() => append(enjoyDraft(session.windowKey, enjoyed))));
     },
     toToday,
     toMap,

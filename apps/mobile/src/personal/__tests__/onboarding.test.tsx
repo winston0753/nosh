@@ -227,6 +227,14 @@ describe('Change dishes', () => {
     expect(phone.requestPermissionsAsync).not.toHaveBeenCalled();
   });
 
+  it.each(['pins-done', 'onboarding-back'])('a double tap on %s goes back once', async (id) => {
+    mockParams = { mode: 'edit' };
+    const r = await open(watched({ [SETTINGS_KEY]: JSON.stringify(kept) }));
+    await press(r, id);
+    await press(r, id);
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
   it('the back arrow changes nothing', async () => {
     mockParams = { mode: 'edit' };
     const storage = watched({ [SETTINGS_KEY]: JSON.stringify(kept) });
@@ -252,6 +260,8 @@ describe('Replay onboarding', () => {
     await press(r, 'nudge-yes');
     await wait(2000);
     expect(byId(r, 'title')).toBeDefined(); // the first pick, face up on the real Today
+    // VoiceOver gets past a touch shield, so it must not see the home underneath at all.
+    expect(byId(r, 'preview-home').props.accessibilityElementsHidden).toBe(true);
     await wait(60_000);
     await press(r, 'preview-finish');
     expect(router.dismissTo).toHaveBeenCalledWith({ pathname: '/personal', params: { previewed: expect.any(String) } });

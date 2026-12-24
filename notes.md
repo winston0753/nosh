@@ -8,6 +8,7 @@ Branch `tastemap/onboarding-afterlunch`, from `personal/san-mateo-approved` (`55
 - The old onboarding, "On your way" and after-lunch screens are kept as test fixtures (`src/personal/__fixtures__/`). `afterLunch.test.tsx` and `onboarding.test.tsx` drive old and new against the same storage and compare what is recorded.
 - You → Developer → Replay onboarding shows the flow without saving anything (builds with `EXPO_PUBLIC_NOSH_MAP_TEST=1`).
 - Checked as web screenshots at two phone sizes. The keyboard, gestures, map memory and animation speed can only be judged on a phone. `npx expo install --check` and `expo-doctor` did not run, because the network refused Expo's server; no dependency changed.
+- An independent review then fixed: a double tap that answered the next question; a double tap on Done or Back while changing dishes, which went back twice; tomorrow's pick counting as shown while a question covered it at 3 PM; the replay's home screen being open to VoiceOver, whose switches would have reached the real reminders; and a flight to Today that ignored a tab chosen just before it.
 
 ## 2026-12-24 — Lunch-pick data takes the approved San Mateo dishes (D066)
 

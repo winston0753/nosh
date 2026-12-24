@@ -8,7 +8,7 @@
  */
 
 import { StatusBar } from 'expo-status-bar';
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -110,16 +110,24 @@ export default function OnboardingFlow({ data, editing, remind, onDone, onCancel
   const toggle = (id: number) => setPins((was) => togglePin(was, id));
 
   // --- Saving: the same settings, in the same order, as the screens before these.
+  // Once saved or left, it stays locked while the screen closes: a second tap would go back twice.
+  const locked = useRef(false);
   const guarded = async (save: () => Promise<void>) => {
-    if (busy) return;
+    if (locked.current) return;
+    locked.current = true;
     setBusy(true);
     try {
       await save();
     } catch {
-      Alert.alert('Could not save', 'Please try again.');
-    } finally {
+      locked.current = false;
       setBusy(false);
+      Alert.alert('Could not save', 'Please try again.');
     }
+  };
+  const cancel = () => {
+    if (locked.current) return;
+    locked.current = true;
+    onCancel?.();
   };
   const finish = (on: boolean) =>
     guarded(async () => {
@@ -140,7 +148,7 @@ export default function OnboardingFlow({ data, editing, remind, onDone, onCancel
       onDone();
     });
 
-  const back = step === 'nudge' ? () => setStep('pins') : editing ? onCancel : () => setStep('welcome');
+  const back = step === 'nudge' ? () => setStep('pins') : editing ? cancel : () => setStep('welcome');
   const welcome = step === 'welcome';
 
   return (

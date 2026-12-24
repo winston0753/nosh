@@ -1750,6 +1750,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 
 - An address that opened the old after-lunch screen (`/personal/confirm`) now opens the questions on the home screen.
 - If the map cannot load, the questions and onboarding still work, without it.
+- An after-lunch answer is ignored for the first 0.4 seconds after its question appears. Answers are final and each question's buttons take the place of the last one's, so the second half of a double tap could otherwise record an answer nobody gave.
 
 ## Open questions
 

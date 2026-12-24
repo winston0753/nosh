@@ -47,7 +47,7 @@ import MapSheet, { MAP_SHEET } from './MapSheet';
 import PendingPill, { PENDING_HEIGHT } from './PendingPill';
 import TodaySheet, { SIDE } from './TodaySheet';
 import TownButtons from './TownButtons';
-import { useAfterLunch } from './useAfterLunch';
+import { DOUBLE_TAP_MS, useAfterLunch } from './useAfterLunch';
 import { useDayMap, type DayMap } from './useDayMap';
 import { GLIDE, RELEASE, TODAY, YOU, useGlides, useSwipes } from './useMotion';
 import YouSheet from './YouSheet';
@@ -145,7 +145,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const map = useDayMap(deck, eaten?.dishId ?? null);
   // The map as it was before the answers, so that the town turns to color in front of the user.
   const [held, setHeld] = useState<DayMap | null>(null);
-  const drawn = held ?? map;
+  const drawn = (step !== null && held) || map;
   const faceDown = view.kind === 'facedown';
   const showFront = front !== null && !(paid && leaving);
   const covered = faceDown && !showFront;
@@ -214,10 +214,14 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     [tab],
   );
 
+  /** When the questions last closed: the slide bar comes back where their buttons were. */
+  const closedAt = useRef(0);
+  const flying = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { open: openQuestions, close: closeQuestions } = after;
   const endQuestions = useCallback(() => {
     clearTimeout(closing.current);
+    closedAt.current = Date.now();
     closeQuestions();
     setLeaving(false);
     setHeld(null);
@@ -231,6 +235,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   };
   /** Off to tab `n`: whatever question is open closes, once it is out of sight. */
   const leave = (n: number) => {
+    clearTimeout(flying.current); // the user chose a tab before the flight from onboarding began
     if (step === null) return;
     if (n === (paid ? 0 : TODAY)) {
       endQuestions();
@@ -283,8 +288,8 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   useEffect(() => {
     if (!arrive) return;
     turnOver.current?.();
-    const fly = setTimeout(() => goTo(TODAY), 900);
-    return () => clearTimeout(fly);
+    flying.current = setTimeout(() => goTo(TODAY), 900);
+    return () => clearTimeout(flying.current);
   }, [arrive, goTo]);
 
   const makeSwipe = useSwipes({
@@ -331,7 +336,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   });
 
   const go = () => {
-    if (!isGliding()) today.go();
+    if (!isGliding() && Math.abs(Date.now() - closedAt.current) >= DOUBLE_TAP_MS) today.go();
   };
   const today0 = localDate(now);
   const nextLine = nextPickLine({ windowKey: step === null ? lunch.key : (asked?.windowKey ?? lunch.key), lunch, now, reminder: settings.reminder, events });
@@ -345,7 +350,8 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   return (
     <GestureHandlerRootView style={[styles.fill, { backgroundColor: look.flood }]} testID="home">
       <StatusBar style={lightBar ? 'light' : 'dark'} />
-      {pickInFront && tabNow === TODAY && <ShownMarker windowKey={lunch.key} pick={shownKey(pickInFront)} />}
+      {/* Not while a question covers the pick: after 3 PM it is one the user has not seen yet. */}
+      {pickInFront && tabNow === TODAY && step === null && <ShownMarker windowKey={lunch.key} pick={shownKey(pickInFront)} />}
 
       <GestureDetector gesture={makeSwipe(true)}>
         <View style={styles.fill} collapsable={false}>

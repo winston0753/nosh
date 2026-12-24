@@ -36,10 +36,10 @@ function Steps({ onClose }: { onClose: () => void }) {
   if (!landed) return <OnboardingFlow data={data.data} editing={false} remind={pretend} onDone={() => setLanded(true)} />;
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} pointerEvents="none">
+      <View style={styles.fill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="preview-home">
         <HomeScreen arrive />
       </View>
-      {/* Only a look: the buttons of the real home would open real settings and apps. */}
+      {/* Only a look: the buttons of the real home would open real settings and apps, by touch or by VoiceOver. */}
       <Pressable style={StyleSheet.absoluteFill} accessible={false} testID="preview-shield" />
       <View style={[styles.bar, { top: insets.top + TAB_BAR + 16 }]} pointerEvents="box-none">
         <PillButton label="Finish preview" fill={INK} ink={CREAM} height={48} size={19} onPress={onClose} testID="preview-finish" />
