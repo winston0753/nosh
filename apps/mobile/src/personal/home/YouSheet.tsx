@@ -14,7 +14,7 @@ const LOOK = REGION_KEY.Broth;
 /** Journal rows before "See all". */
 const RECENT = 3;
 
-export default function YouSheet({ bottom }: { bottom: number }) {
+export default function YouSheet({ bottom, previewed }: { bottom: number; previewed: boolean }) {
   const { data, events } = usePersonal();
   const entries = useMemo(() => journal(events), [events]);
   const places = useMemo(() => restaurantVisits(events), [events]);
@@ -37,7 +37,7 @@ export default function YouSheet({ bottom }: { bottom: number }) {
       <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: bottom + 24 }]}>
         <JournalRows entries={entries.slice(0, RECENT)} />
         {entries.length > 0 && <Button label="See the whole journal" onPress={() => router.push('/personal/history')} testID="see-journal" />}
-        <SettingsContent />
+        <SettingsContent previewed={previewed} />
       </ScrollView>
     </View>
   );

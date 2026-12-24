@@ -213,8 +213,7 @@ describe('every state of Today mounts', () => {
     for (const id of ['dine-in', 'takeout', 'delivery', 'did-you-eat', 'pin']) expect(byId(r, id)).toBeDefined();
     for (const id of ['go', 'another', 'not-today', 'lunch-time']) expect(byId(r, id)).toBeUndefined();
     await press(r, 'did-you-eat');
-    const { router } = jest.requireMock('expo-router');
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/personal/confirm', params: { windowKey: WK } });
+    for (const id of ['question', 'ate-pick', 'ate-other', 'didnt-go']) expect(byId(r, id)).toBeDefined();
   });
 
   it('after the third pick: see them again or sit it out', async () => {
@@ -248,7 +247,7 @@ describe('every state of Today mounts', () => {
     expect(texts(r.root)).toContain('Tomorrow, 12:15 PM');
     await press(r, 'go');
     await wait(5100);
-    expect(texts(r.root)).toContain('Set for tomorrow, 12:15 PM');
+    expect(texts(r.root)).toContain('Set for tomorrow | Test noodle soup at Place 0 · 12:15 PM');
   });
 });
 

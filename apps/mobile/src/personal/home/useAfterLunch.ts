@@ -1,0 +1,86 @@
+/**
+ * The after-lunch questions as a layer of the home screen, not a screen of their
+ * own: closing them, or a tapped reminder, keeps a half-typed dish name.  What is
+ * saved, and when, is as it was on the old confirm screen.
+ */
+
+import { useMemo, useState } from 'react';
+import { confirmInput, enjoyDraft, lunchStep, otherDishes, typedDish, type LunchStep } from '../afterLunch/logic';
+import { sessionFor, type MealOutcome, type MealSession } from '../events';
+import { usePersonal } from '../PersonalProvider';
+import type { PilotData } from '../types';
+
+export interface AfterLunch {
+  /** Null while no lunch is being asked about. */
+  session: MealSession | null;
+  step: LunchStep | null;
+  busy: boolean;
+  /** The restaurant's other dishes. */
+  others: number[];
+  typed: string;
+  open: (windowKey: string) => void;
+  close: () => void;
+  ate: () => void;
+  chooseOther: () => void;
+  backToAsk: () => void;
+  type: (text: string) => void;
+  saveTyped: () => void;
+  ateOther: (dishId: number) => void;
+  didntGo: () => void;
+  enjoy: (enjoyed: boolean | null) => void;
+  toToday: () => void;
+  toMap: () => void;
+}
+
+interface Input {
+  data: PilotData;
+  busy: boolean;
+  /** Runs one save at a time, and says so when one fails. */
+  run: (fn: () => Promise<unknown>) => Promise<boolean>;
+  toToday: () => void;
+  toMap: () => void;
+}
+
+export function useAfterLunch({ data, busy, run, toToday, toMap }: Input): AfterLunch {
+  const { events, append, confirmMeal } = usePersonal();
+  const [windowKey, setWindowKey] = useState<string | null>(null);
+  // Kept when the questions close, for the same lunch.
+  const [draft, setDraft] = useState({ key: '', choosing: false, typed: '' });
+
+  const session = useMemo(() => {
+    const s = windowKey === null ? null : sessionFor(events, windowKey);
+    return s?.go ? s : null;
+  }, [events, windowKey]);
+  const mine = draft.key === windowKey ? draft : { key: windowKey ?? '', choosing: false, typed: '' };
+  const others = useMemo(() => (session ? otherDishes(data, session) : []), [data, session]);
+
+  const confirm = (outcome: MealOutcome, dishId: number | null, dishName: string | null) => {
+    const input = session && confirmInput(session, outcome, dishId, dishName);
+    if (input) run(() => confirmMeal(input));
+  };
+
+  return {
+    session,
+    step: session && lunchStep(session, mine.choosing),
+    busy,
+    others,
+    typed: mine.typed,
+    open: setWindowKey,
+    close: () => setWindowKey(null),
+    ate: () => confirm('ate_pick', session?.go?.dishId ?? null, session?.go?.dishName ?? null),
+    chooseOther: () => setDraft({ ...mine, choosing: true }),
+    backToAsk: () => setDraft({ ...mine, choosing: false }),
+    type: (typed) => setDraft({ ...mine, typed }),
+    saveTyped: () => {
+      const dish = typedDish(data, mine.typed);
+      if (dish) confirm('ate_other', dish.dishId, dish.dishName);
+    },
+    ateOther: (id) => confirm('ate_other', id, data.dishes[id].name),
+    didntGo: () => confirm('didnt_go', null, null),
+    enjoy: (enjoyed) => {
+      if (session) run(() => append(enjoyDraft(session.windowKey, enjoyed)));
+    },
+    toToday,
+    toMap,
+  };
+}

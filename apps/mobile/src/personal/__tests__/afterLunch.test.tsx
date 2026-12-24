@@ -1,0 +1,397 @@
+/** After lunch: the new questions save exactly what the old screens saved, and every step can be read, tapped and swiped. */
+
+import React from 'react';
+import { StyleSheet, Text, type ViewStyle } from 'react-native';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import PersonalHome from '../../../app/personal/index';
+import { mapFault, type FakePan } from '../__fixtures__/nativeStandIns';
+import OldConfirm from '../__fixtures__/oldConfirm';
+import OldGoingPanel from '../__fixtures__/oldGoingPanel';
+import { lunchDay, nextPickLine, payoff } from '../afterLunch/logic';
+import { EVENTS_KEY, memoryStorage, sessionFor, type NoshEvent } from '../events';
+import { buildAtlas } from '../map/atlas';
+import type { Town } from '../map/roads';
+import { currentLunchWindow } from '../mealWindow';
+import { PersonalProvider, usePersonal } from '../PersonalProvider';
+import { SETTINGS_KEY } from '../settings';
+import { CALM_KEY } from '../taste/theme';
+import type { DayKey, OpenSpan, PilotData } from '../types';
+
+let mockParams: Record<string, string> = {};
+jest.mock('expo-router', () => ({
+  Redirect: () => null,
+  router: { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
+  useLocalSearchParams: () => mockParams,
+}));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }) }));
+jest.mock('expo-linking', () => ({ openURL: jest.fn(async () => true) }));
+jest.mock('react-native-reanimated', () => jest.requireActual('../__fixtures__/nativeStandIns').reanimated);
+jest.mock('react-native-gesture-handler', () => jest.requireActual('../__fixtures__/nativeStandIns').gestureHandler);
+jest.mock('react-native-worklets', () => jest.requireActual('../__fixtures__/nativeStandIns').worklets);
+jest.mock('../map/loadMapCanvas', () => jest.requireActual('../__fixtures__/nativeStandIns').mapCanvas);
+
+const DAYS: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const hours = Object.fromEntries(DAYS.map((d) => [d, [[660, 900]]])) as Record<DayKey, OpenSpan[]>;
+const dish = (name: string, country: string, desc: string) => ({ name, country, role: 'main', meal: 'either', desc, fam: 2 });
+const SOUP = 900_001;
+const CURRY = 900_002;
+const RICE = 900_003;
+const TACOS = 900_004;
+const data: PilotData = {
+  area: 'Testville',
+  built: '2026-01-01',
+  restaurants: [
+    { name: 'Place A', address: '1 Example St', cuisine: 'x', website: 'https://a.example', hours, offers: [SOUP, CURRY, RICE].map((d) => ({ d, names: ['x'], price: '12' })) },
+    { name: 'Place B', address: '2 Example St', cuisine: 'x', website: null, hours, offers: [{ d: TACOS, names: ['x'], price: '9' }] },
+  ],
+  dishes: {
+    [SOUP]: { ...dish('Test noodle soup', 'Vietnam', 'Clear broth.'), fam: 1 },
+    [CURRY]: dish('Test curry', 'India', 'Curry over rice.'),
+    [RICE]: dish('Test fried rice', 'China', 'Wok rice.'),
+    [TACOS]: dish('Test tacos', 'Mexico', 'Tacos with salsa.'),
+  } as PilotData['dishes'],
+  nb: { [SOUP]: [[TACOS, 0.4, 'x']], [CURRY]: [[RICE, 0.5, 'x']] },
+};
+
+const TODAY = '2026-12-15#lunch';
+const YESTERDAY = '2026-12-14#lunch';
+const clock = () => new Date(2026, 11, 15, 12, 30);
+const went = (windowKey: string, dishId: number): NoshEvent => ({
+  id: `${windowKey}:go`, at: `${windowKey.slice(0, 10)}T19:00:00.000Z`, windowKey, type: 'response', action: 'go', dishId, restaurant: 'Place A',
+  pick: {
+    dishId, dishName: data.dishes[dishId].name, restaurant: 'Place A', address: '1 Example St', website: 'https://a.example', price: '12',
+    why: 'x', isNew: true, minute: 735,
+  },
+});
+const stored = (events: NoshEvent[], more: object = {}) =>
+  memoryStorage({
+    [SETTINGS_KEY]: JSON.stringify({ onboarded: true, seeds: [], reminder: { enabled: false, hour: 11, minute: 45 }, revealPick: false, ...more }),
+    [EVENTS_KEY]: JSON.stringify(events),
+  });
+type Storage = ReturnType<typeof memoryStorage>;
+const saved = (s: Storage): NoshEvent[] => JSON.parse(s.data[EVENTS_KEY]);
+
+let screens: ReactTestRenderer[] = [];
+const calm = async () => {
+  for (let i = 0; i < 5; i += 1) await act(async () => undefined);
+};
+async function wait(ms: number) {
+  await act(async () => {
+    jest.advanceTimersByTime(ms);
+  });
+  await calm();
+}
+const inApp = (storage: Storage, screen: React.ReactNode) => (
+  <PersonalProvider data={{ ok: true, data }} storage={storage} clock={clock}>
+    {screen}
+  </PersonalProvider>
+);
+async function show(storage: Storage, screen: React.ReactNode): Promise<ReactTestRenderer> {
+  let r: ReactTestRenderer | undefined;
+  await act(async () => {
+    r = create(inApp(storage, screen));
+  });
+  await calm();
+  await wait(100);
+  screens.push(r as ReactTestRenderer);
+  return r as ReactTestRenderer;
+}
+const byId = (r: ReactTestRenderer, id: string) => r.root.findAll((n) => n.props.testID === id && typeof n.type !== 'string')[0];
+function plain(node: unknown): string {
+  if (Array.isArray(node)) return node.map(plain).join('');
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) return plain(node.props.children);
+  return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
+}
+const text = (r: ReactTestRenderer, id: string) => plain(byId(r, id)?.props.children);
+const words = (r: ReactTestRenderer) => r.root.findAllByType(Text).map((t) => plain(t.props.children)).join(' | ');
+async function press(r: ReactTestRenderer, id: string, times = 1) {
+  const node = byId(r, id);
+  if (!node) throw new Error(`no ${id}`);
+  // The same button twice in one go: a double tap, before React has drawn anything.
+  await act(async () => {
+    for (let i = 0; i < times; i += 1) if (!node.props.disabled) node.props.onPress?.();
+  });
+  await calm();
+}
+async function pressOld(r: ReactTestRenderer, label: string, times = 1) {
+  const node = r.root.findAll((n) => n.props.label === label && n.props.onPress !== undefined)[0];
+  if (!node) throw new Error(`no old ${label}`);
+  await act(async () => {
+    for (let i = 0; i < times; i += 1) node.props.onPress?.();
+  });
+  await calm();
+}
+const write = async (r: ReactTestRenderer, value: string, id?: string) => {
+  const field = r.root.findAll((n) => n.props.onChangeText !== undefined && (!id || n.props.testID === id))[0];
+  await act(async () => (field.props.onChangeText as (v: string) => void)(value));
+  await calm();
+};
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockParams = {};
+  screens = [];
+});
+afterEach(async () => {
+  for (const r of screens) await act(async () => r.unmount());
+  jest.useRealTimers();
+});
+
+describe('what is saved is what the old screens saved', () => {
+  type Act = (r: ReactTestRenderer) => Promise<void>;
+  const paths: [string, Act, Act, number][] = [
+    ['yes, and enjoyed', async (r) => { await pressOld(r, 'Yes, I ate it'); await pressOld(r, 'Yes'); },
+      async (r) => { await press(r, 'ate-pick'); await press(r, 'enjoy-yes'); }, 2],
+    ['yes, not for me', async (r) => { await pressOld(r, 'Yes, I ate it'); await pressOld(r, 'No'); },
+      async (r) => { await press(r, 'ate-pick'); await press(r, 'enjoy-no'); }, 2],
+    ['yes, skip', async (r) => { await pressOld(r, 'Yes, I ate it'); await pressOld(r, 'Skip'); },
+      async (r) => { await press(r, 'ate-pick'); await press(r, 'enjoy-skip'); }, 2],
+    ['something else, from the list', async (r) => { await pressOld(r, 'I ate something else'); await pressOld(r, 'Test curry'); await pressOld(r, 'Yes'); },
+      async (r) => { await press(r, 'ate-other'); await press(r, `other-${CURRY}`); await press(r, 'enjoy-yes'); }, 2],
+    ['something else, typed, not known', async (r) => { await pressOld(r, 'I ate something else'); await write(r, '  Grandma’s stew '); await pressOld(r, 'Save'); await pressOld(r, 'Skip'); },
+      async (r) => { await press(r, 'ate-other'); await write(r, '  Grandma’s stew ', 'other-type'); await press(r, 'other-save'); await press(r, 'enjoy-skip'); }, 2],
+    ['something else, typed, a known dish', async (r) => { await pressOld(r, 'I ate something else'); await write(r, 'test  TACOS'); await pressOld(r, 'Save'); await pressOld(r, 'No'); },
+      async (r) => { await press(r, 'ate-other'); await write(r, 'test  TACOS', 'other-type'); await press(r, 'other-save'); await press(r, 'enjoy-no'); }, 2],
+    ['didn’t go', (r) => pressOld(r, 'I didn\'t go'), (r) => press(r, 'didnt-go'), 1],
+    ['every tap twice', async (r) => { await pressOld(r, 'Yes, I ate it', 2); await pressOld(r, 'Yes', 2); },
+      async (r) => { await press(r, 'ate-pick', 2); await press(r, 'enjoy-yes', 2); }, 2],
+  ];
+
+  async function both(key: string, enter: string, oldPath: Act, newPath: Act) {
+    // An earlier lunch in the history, so that "new" and the first-pick flag are worked out for real.
+    const before = [went(key, SOUP)];
+    const a = stored(before);
+    const b = stored(before);
+    mockParams = { windowKey: key };
+    await oldPath(await show(a, <OldConfirm />));
+    mockParams = {};
+    const r = await show(b, <PersonalHome />);
+    await press(r, enter);
+    await newPath(r);
+    await wait(2000);
+    return { old: saved(a), now: saved(b), r };
+  }
+
+  it.each(paths)('today: %s', async (_name, oldPath, newPath, count) => {
+    const { old, now } = await both(TODAY, 'did-you-eat', oldPath, newPath);
+    expect(now).toEqual(old);
+    expect(now).toHaveLength(1 + count);
+  });
+
+  it.each(paths)('from the reminder pill: %s', async (_name, oldPath, newPath, count) => {
+    const { old, now, r } = await both(YESTERDAY, 'pending-banner', oldPath, newPath);
+    expect(now).toEqual(old);
+    expect(now).toHaveLength(1 + count);
+    expect(byId(r, 'pending-banner')).toBeUndefined();
+  });
+
+  it('the ways to get the dish: same events and links', async () => {
+    const { openURL } = jest.requireMock('expo-linking') as { openURL: jest.Mock };
+    function OldPanel() {
+      const { events } = usePersonal();
+      const session = sessionFor(events, TODAY);
+      return session.go ? (
+        <OldGoingPanel data={data} go={session.go} session={session} isToday look={CALM_KEY} width={350} busy={false}
+          run={async (fn) => { await fn(); return true; }} />
+      ) : null;
+    }
+    const results = [];
+    for (const screen of [<OldPanel key="a" />, <PersonalHome key="b" />]) {
+      openURL.mockClear();
+      const storage = stored([went(TODAY, SOUP)]);
+      const r = await show(storage, screen);
+      for (const id of ['dine-in', 'takeout', 'delivery', 'delivery-doordash', 'dine-in']) await press(r, id);
+      results.push({ events: saved(storage), links: openURL.mock.calls.map((c) => c[0]) });
+    }
+    expect(results[1]).toEqual(results[0]);
+    expect(results[1].events).toHaveLength(4); // Go, then each way once
+  });
+
+  it('undo within five seconds saves nothing, and nothing else can be tapped meanwhile', async () => {
+    const storage = stored([]);
+    const r = await show(storage, <PersonalHome />);
+    await press(r, 'go');
+    for (const id of ['dine-in', 'takeout', 'delivery', 'did-you-eat']) expect(byId(r, id).props.disabled).toBe(true);
+    await wait(4000);
+    await press(r, 'undo-go');
+    await wait(10_000);
+    expect(saved(storage)).toEqual([]);
+    expect(byId(r, 'go')).toBeDefined();
+  });
+});
+
+describe('the questions on the home screen', () => {
+  const layer = (r: ReactTestRenderer, id: string) => r.root.find((n) => n.props.testID === id && typeof n.type === 'string');
+  const activeTab = (r: ReactTestRenderer) => ['map', 'today', 'you'].filter((t) => layer(r, `${t}-layer`).props.accessibilityElementsHidden === false);
+  const gestureAt = (r: ReactTestRenderer, id: string) => {
+    const around = r.root.findAll((n) => n.props.gesture !== undefined && n.findAll((m) => m.props.testID === id).length > 0);
+    return around[around.length - 1]?.props.gesture as FakePan | undefined;
+  };
+  async function swipe(r: ReactTestRenderer, id: string, x: number) {
+    const g = () => gestureAt(r, id) as FakePan;
+    await act(async () => g().handlers.onStart({}));
+    for (const part of [0.1, 0.5, 1]) await act(async () => g().handlers.onUpdate({ translationX: x * part, translationY: 0 }));
+    await act(async () => g().handlers.onEnd({ velocityX: 0, velocityY: 0 }, true));
+    await wait(900);
+  }
+  const townOf = (r: ReactTestRenderer, id: number) =>
+    (byId(r, 'map-canvas').props.towns as Town[]).find((t) => t.dishId === id);
+
+  it('each step says what the design says', async () => {
+    const r = await show(stored([went(TODAY, SOUP)]), <PersonalHome />);
+    expect(text(r, 'title')).toContain('On your way');
+    await press(r, 'did-you-eat');
+    expect(text(r, 'question')).toBe('Did you\neat it?');
+    expect(text(r, 'ask-what')).toBe('Test noodle soup, today at Place A');
+    await press(r, 'ate-pick');
+    expect(text(r, 'question')).toBe('Did you\nenjoy it?');
+    await press(r, 'enjoy-yes');
+    await wait(1200);
+    expect(activeTab(r)).toEqual(['map']);
+    expect(text(r, 'payoff-title')).toBe('New to you!');
+    expect(text(r, 'payoff-sub')).toBe('Your first dish from Vietnam is on the map.');
+    expect(byId(r, 'payoff-dishes').props.accessibilityLabel ?? layer(r, 'payoff-dishes').props.accessibilityLabel).toBe('1 dish tried');
+    expect(text(r, 'payoff-road')).toBe('This opens a road to test tacos.');
+    expect(text(r, 'payoff-next')).toBe('Your next pick appears after 3 PM.');
+    expect(words(r)).toContain('Added to dishes you love');
+  });
+
+  it('didn’t go: no payoff, and nothing held against the dish', async () => {
+    const r = await show(stored([went(TODAY, SOUP)]), <PersonalHome />);
+    await press(r, 'did-you-eat');
+    await press(r, 'didnt-go');
+    expect(text(r, 'question')).toBe('No\nworries.');
+    expect(text(r, 'title')).toBe('Nothing counts against test noodle soup.');
+    await press(r, 'to-today');
+    expect(text(r, 'logged')).toBe('Logged: you didn’t go this time.');
+  });
+
+  it('the town is in pencil until the payoff, then in color with its pin, without a restart', async () => {
+    const r = await show(stored([went(TODAY, SOUP)]), <PersonalHome />);
+    await press(r, 'did-you-eat');
+    await press(r, 'ate-pick');
+    expect(townOf(r, SOUP)).toMatchObject({ tried: false });
+    await press(r, 'enjoy-yes');
+    expect(townOf(r, SOUP)).toMatchObject({ tried: false });
+    await wait(500);
+    expect(townOf(r, SOUP)).toMatchObject({ tried: true, loved: true });
+    await press(r, 'to-map');
+    expect(text(r, 'map-score')).toContain('1 of these');
+  });
+
+  it('a dish eaten instead joins today’s map at once', async () => {
+    const r = await show(stored([went(YESTERDAY, SOUP)]), <PersonalHome />);
+    await press(r, 'pending-banner');
+    await press(r, 'ate-other');
+    await press(r, `other-${RICE}`);
+    await press(r, 'enjoy-no');
+    await wait(500);
+    expect(townOf(r, RICE)).toMatchObject({ tried: true, loved: false });
+    expect(text(r, 'payoff-title')).toBe('Now you know');
+    expect(text(r, 'payoff-road')).toBe('Test noodle soup is still there to try.');
+    expect(text(r, 'payoff-next')).toBe('Today’s pick is waiting.');
+  });
+
+  it('every question can be swiped away, saves nothing by that, and can be opened again', async () => {
+    const storage = stored([went(TODAY, SOUP)]);
+    const r = await show(storage, <PersonalHome />);
+    for (const id of ['ask-what', 'ate-pick', 'didnt-go', 'question']) {
+      for (const [x, tab] of [[-300, 'you'], [300, 'map']] as const) {
+        await press(r, 'did-you-eat');
+        await swipe(r, id, x);
+        expect([id, activeTab(r)]).toEqual([id, [tab]]);
+        expect(byId(r, 'question')).toBeUndefined();
+        await act(async () => r.root.findAll((n) => n.props.accessibilityLabel === 'Today' && n.props.onPress !== undefined)[0].props.onPress?.());
+        await wait(800);
+      }
+    }
+    expect(saved(storage)).toHaveLength(1);
+    await press(r, 'did-you-eat');
+    await swipe(r, 'ask-what', -20); // too short: it springs back
+    expect(byId(r, 'question')).toBeDefined();
+    await press(r, 'ate-pick');
+    for (const id of ['enjoy-yes', 'enjoy-no', 'enjoy-skip']) expect(gestureAt(r, id)).toBe(gestureAt(r, 'ask-what'));
+    await press(r, 'enjoy-skip');
+    await wait(900);
+    await swipe(r, 'payoff-title', -300);
+    expect(activeTab(r)).toEqual(['today']);
+    expect(byId(r, 'payoff')).toBeUndefined();
+    expect(text(r, 'logged')).toContain('Test noodle soup');
+  });
+
+  it('a reminder tapped while a dish is half typed goes to Today and keeps the words', async () => {
+    const storage = stored([went(YESTERDAY, SOUP)]);
+    const r = await show(storage, <PersonalHome />);
+    await press(r, 'pending-banner');
+    await press(r, 'ate-other');
+    await write(r, 'Grandma’s st', 'other-type');
+    mockParams = { reminder: 'nosh-lunch-1' };
+    await act(async () => r.update(inApp(storage, <PersonalHome />)));
+    await wait(800);
+    expect(byId(r, 'other-panel')).toBeUndefined();
+    expect(byId(r, 'go')).toBeDefined();
+    await press(r, 'pending-banner');
+    expect(byId(r, 'other-type').props.value).toBe('Grandma’s st');
+    expect(saved(storage)).toHaveLength(1);
+  });
+
+  it('works when the map cannot be drawn', async () => {
+    const quiet = [jest.spyOn(console, 'error'), jest.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => undefined));
+    mapFault.on = true;
+    const r = await show(stored([went(TODAY, SOUP)]), <PersonalHome />);
+    await press(r, 'did-you-eat');
+    await press(r, 'ate-pick');
+    await press(r, 'enjoy-yes');
+    await wait(900);
+    mapFault.on = false;
+    expect(text(r, 'payoff-title')).toBe('New to you!');
+    await press(r, 'to-today');
+    await wait(900);
+    expect(byId(r, 'logged')).toBeDefined();
+    quiet.forEach((s) => s.mockRestore());
+  });
+
+  it('the words of a question are on a layer that is fully visible on Today', async () => {
+    const r = await show(stored([went(TODAY, SOUP)]), <PersonalHome />);
+    await press(r, 'did-you-eat');
+    expect((StyleSheet.flatten(layer(r, 'today-words').props.style as ViewStyle) as ViewStyle).opacity).toBe(1);
+  });
+});
+
+describe('what the payoff says', () => {
+  const atlas = buildAtlas(data);
+  const ate = (dishId: number | null, name: string, isNew: boolean, enjoyed: boolean | null, outcome: 'ate_pick' | 'ate_other' = 'ate_pick'): NoshEvent[] => [
+    went(TODAY, SOUP),
+    { id: `${TODAY}:confirm`, at: '2026-12-15T21:00:00.000Z', windowKey: TODAY, type: 'confirm', outcome, dishId, dishName: name, restaurant: 'Place A', isNew, firstPick: true },
+    { id: `${TODAY}:enjoy`, at: '2026-12-15T21:01:00.000Z', windowKey: TODAY, type: 'enjoy', enjoyed },
+  ];
+  const of = (events: NoshEvent[], seeds: number[]) => payoff(data, atlas, events, seeds, sessionFor(events, TODAY));
+
+  it('claims no road that was there before, and no first dish from a known country', () => {
+    const p = of(ate(SOUP, 'Test noodle soup', true, true), [TACOS]);
+    expect(p).toMatchObject({ dishes: 2, countries: 2, newCountry: 'Vietnam', town: '2nd', road: null });
+    expect(of(ate(CURRY, 'Test curry', true, true), [CURRY])?.love).toBe('Already in dishes you love');
+  });
+
+  it('counts a typed dish once, without a town, a country or a claim about the map', () => {
+    expect(of(ate(null, 'Grandma’s stew', true, true, 'ate_other'), [])).toMatchObject({
+      sub: 'Grandma’s stew is in your journal.', dishes: 1, countries: 0, town: null, love: null, newCountry: null,
+    });
+  });
+
+  it('a dish eaten before is not new', () => {
+    expect(of(ate(SOUP, 'Test noodle soup', false, null), [SOUP])).toMatchObject({ title: 'Good lunch', town: null, road: null, love: null });
+  });
+
+  it('says when the next pick and nudge come, by the real schedule', () => {
+    const friday = new Date(2026, 11, 18, 13, 0);
+    const lunch = currentLunchWindow(friday);
+    const line = (enabled: boolean) => nextPickLine({ windowKey: lunch.key, lunch, now: friday, reminder: { enabled, hour: 11, minute: 45 }, events: [] });
+    expect(line(false)).toBe('Your next pick appears after 3 PM.');
+    expect(line(true)).toBe('Your next pick appears after 3 PM. Your nudge comes Monday at 11:45 AM.');
+  });
+
+  it('names the day of an earlier lunch', () => {
+    expect(['2026-12-15', '2026-12-14', '2026-12-11', '2026-12-01'].map((d) => lunchDay(`${d}#lunch`, '2026-12-15'))).toEqual(['Today', 'Yesterday', 'Friday', 'Dec 1']);
+  });
+});

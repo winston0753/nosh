@@ -32,6 +32,12 @@ interface Props {
   onGo: () => void;
   onInfo: (pick: Candidate) => void;
   onTime: () => void;
+  /** Straight from onboarding: the caption already says which pinned dish the pick eats like. */
+  firstPick: boolean;
+  /** When the next pick comes, once this lunch is logged. */
+  nextLine: string;
+  /** Opens the after-lunch questions. */
+  onBack: () => void;
 }
 
 /** When the restaurant's current opening ends, or null if the hours do not say. */
@@ -82,7 +88,6 @@ function TimeChip({ today, lunch, look, onPress }: { today: Today; lunch: LunchW
 
 function Pick(p: Props & { pick: Candidate }) {
   const { data, today, lunch, events, look, width, swipe, pick, onGo, onInfo, onTime } = p;
-  const { view } = today;
   const room = width - 2 * SIDE;
   const lunches = journal(events).length;
   const closes = closesAt(pick, lunch, today.minute);
@@ -92,7 +97,7 @@ function Pick(p: Props & { pick: Candidate }) {
       <View style={styles.words}>
         <Title name={pick.dish.name} country={pick.dish.country} look={look} width={room} />
         <Txt numberOfLines={3} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.caption, { color: look.soft }]} testID="caption">
-          {pickCaption(data, pick, today.taste.liked, lunches)}
+          {pickCaption(data, pick, today.taste.liked, p.firstPick ? 1 : lunches)}
         </Txt>
         <View style={styles.facts}>
           <Pressable
@@ -115,20 +120,7 @@ function Pick(p: Props & { pick: Candidate }) {
           {today.canChangeTime && <TimeChip today={today} lunch={lunch} look={look} onPress={onTime} />}
         </View>
       </View>
-      {view.kind === 'leaving' ? (
-        <View style={styles.leaving}>
-          <View style={[styles.onWay, { backgroundColor: look.bar }]}>
-            <Txt w="display" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.onWayText, { color: look.onBar }]}>
-              {view.committing ? 'Saving…' : lunch.isToday ? 'Lunch is on' : 'Tomorrow it is'}
-            </Txt>
-          </View>
-          {!view.committing && (
-            <PillButton label={`Undo · ${view.undoLeft}s`} ink={look.ink} height={70} size={16} onPress={today.undoGo} testID="undo-go" />
-          )}
-        </View>
-      ) : (
-        <SlideToGo swipe={swipe} width={room} look={look} dishId={pick.dishId} restaurant={pick.restaurant.name} disabled={today.busy} onGo={onGo} />
-      )}
+      <SlideToGo swipe={swipe} width={room} look={look} dishId={pick.dishId} restaurant={pick.restaurant.name} disabled={today.busy} onGo={onGo} />
     </>
   );
 }
@@ -146,14 +138,27 @@ function Message({ title, body, look, width, children }: { title: string; body: 
 }
 
 export default function TodaySheet(props: Props) {
-  const { data, today, lunch, look, width, onTime } = props;
+  const { data, today, lunch, look, width, onTime, nextLine, onBack } = props;
   const { view, busy, session } = today;
+  const going = { session, isToday: lunch.isToday, look, width: width - 2 * SIDE, busy, nextLine, run: today.run, onBack };
   switch (view.kind) {
     case 'pick':
-    case 'leaving':
       return <Pick {...props} pick={view.pick} />;
+    case 'leaving': {
+      const { dish, restaurant, offer } = view.pick;
+      return (
+        <GoingPanel
+          {...going}
+          plan={{
+            dishName: dish.name, restaurant: restaurant.name, address: restaurant.address, website: restaurant.website,
+            price: offer.price, minute: today.minute,
+          }}
+          undo={{ left: view.undoLeft, saving: view.committing, onUndo: today.undoGo }}
+        />
+      );
+    }
     case 'going':
-      return <GoingPanel data={data} go={view.go} session={session} isToday={lunch.isToday} look={look} width={width - 2 * SIDE} busy={busy} run={today.run} />;
+      return <GoingPanel {...going} plan={view.go} />;
     case 'facedown':
       return (
         <Message title="Your pick is ready" body={pickClue(data, view.pick, today.taste.liked)} look={look} width={width}>
@@ -211,8 +216,5 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 40, borderRadius: 20, borderWidth: 1.5, paddingHorizontal: 12 },
   chipText: { fontSize: 13.5 },
   start: { alignItems: 'flex-start' },
-  leaving: { flexDirection: 'row', gap: 8 },
-  onWay: { flex: 1, height: 70, borderRadius: 35, justifyContent: 'center', paddingHorizontal: 22 },
-  onWayText: { fontSize: 23, letterSpacing: -0.5 },
   message: { gap: 10 },
 });

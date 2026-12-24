@@ -1,39 +1,49 @@
 /**
- * Today after Go (final for this lunch, D037): how to get the dish (D050), then
- * the after-meal check.  Event IDs and links are the ones the old ticket used.
+ * On your way: Today from the slide on.  For five seconds it can be undone; then
+ * Go is saved and final for this lunch (D037), and the ways to get the dish open
+ * (D050).  Event IDs and links are the ones the old ticket used.
  */
 
 import * as Linking from 'expo-linking';
-import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import DeliverySheet from '../components/DeliverySheet';
 import { formatMinutes, formatPrice } from '../data';
 import { eventIds, type DeliveryApp, type HandoffMode, type MealSession, type PickSnapshot } from '../events';
 import { appleMapsDirectionsUrl, deliverySearchUrl, takeoutUrl } from '../links';
 import { usePersonal } from '../PersonalProvider';
-import { MAX_TEXT_SCALE, type RegionKey } from '../taste/theme';
+import { INK, MAX_TEXT_SCALE, ORANGE, SHEET, type RegionKey } from '../taste/theme';
 import Txt from '../taste/Txt';
-import type { PilotData } from '../types';
 import PillButton from './PillButton';
 import { Title } from './TodaySheet';
 
+type Plan = Pick<PickSnapshot, 'dishName' | 'restaurant' | 'address' | 'website' | 'price' | 'minute'>;
+
 interface Props {
-  data: PilotData;
-  go: PickSnapshot;
+  plan: Plan;
   session: MealSession;
   isToday: boolean;
   look: RegionKey;
   width: number;
   busy: boolean;
+  /** While the slide can be taken back.  Nothing is saved yet, so nothing else can be tapped. */
+  undo?: { left: number; saving: boolean; onUndo: () => void };
+  /** When the next pick comes. */
+  nextLine: string;
   run: (fn: () => Promise<unknown>) => Promise<boolean>;
+  /** Opens the after-lunch questions. */
+  onBack: () => void;
 }
 
-export default function GoingPanel({ data, go, session, isToday, look, width, busy, run }: Props) {
+const UNDO_WIDTH = 104;
+
+export default function GoingPanel({ plan, session, isToday, look, width, busy, undo, nextLine, run, onBack }: Props) {
   const { append } = usePersonal();
   const [showDelivery, setShowDelivery] = useState(false);
-  const takeout = takeoutUrl(go.website);
+  const takeout = takeoutUrl(plan.website);
   const { confirm } = session;
+  const chosen = session.handoffs[session.handoffs.length - 1]?.mode;
+  const off = busy || undo !== undefined;
 
   const handoff = (mode: HandoffMode, url: string | null, app?: DeliveryApp) =>
     run(async () => {
@@ -46,76 +56,135 @@ export default function GoingPanel({ data, go, session, isToday, look, width, bu
       });
       if (url) await Linking.openURL(url);
     });
-  const openConfirm = () => router.push({ pathname: '/personal/confirm', params: { windowKey: session.windowKey } });
   const small = [styles.line, { color: look.soft }];
-  const when = `${isToday ? 'Lunch is on' : 'Set for tomorrow'}, ${formatMinutes(go.minute)}`;
+  const strong = { color: look.ink };
+  const title = confirm ? 'Lunch logged' : isToday ? 'On your way' : 'Set for tomorrow';
 
   return (
     <View style={styles.box}>
-      <Txt w="bold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.when, { color: look.ink }]}>
-        {when}
-      </Txt>
-      <Title name={go.dishName} country={data.dishes[go.dishId]?.country} look={look} width={width} />
-      <Txt numberOfLines={2} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={small}>
-        <Txt w="bold" style={{ color: look.ink }}>
-          {go.restaurant}
-        </Txt>
-        {[go.address, formatPrice(go.price)].filter(Boolean).map((x) => ` · ${x}`).join('')}
-      </Txt>
-
+      <View style={styles.head}>
+        <View style={styles.title}>
+          <Title name={title} look={look} width={undo ? width - UNDO_WIDTH - 10 : width} />
+        </View>
+        {undo?.saving && (
+          <Txt w="bold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.undo, styles.saving, strong]}>
+            Saving…
+          </Txt>
+        )}
+        {undo && !undo.saving && (
+          <PillButton label={`Undo · ${undo.left}s`} ink={look.ink} height={46} size={15.5} style={styles.undo} onPress={undo.onUndo} testID="undo-go" />
+        )}
+      </View>
       {confirm ? (
         <>
-          <Txt w="semibold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.line, { color: look.ink }]} testID="logged">
+          <Txt w="semibold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.line, strong]} testID="logged">
             {confirm.outcome === 'didnt_go'
               ? 'Logged: you didn’t go this time.'
               : `Logged: ${confirm.dishName} at ${confirm.restaurant}.${confirm.isNew ? ' New to you!' : ''}`}
           </Txt>
           {confirm.outcome !== 'didnt_go' && !session.enjoy && (
-            <PillButton label="Did you enjoy it?" fill={look.bar} ink={look.onBar} onPress={openConfirm} testID="did-you-enjoy" />
+            <PillButton label="Did you enjoy it?" fill={look.bar} ink={look.onBar} onPress={onBack} testID="did-you-enjoy" />
           )}
           <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={small}>
-            Your next pick appears after 3 PM.
+            {nextLine}
           </Txt>
         </>
       ) : (
         <>
-          <View style={styles.row}>
-            <PillButton label="Dine in" fill={look.bar} ink={look.onBar} size={19} height={54} style={styles.tile} disabled={busy}
-              hint="Opens directions in Apple Maps" testID="dine-in"
-              onPress={() => handoff('dine_in', appleMapsDirectionsUrl(go.address))} />
-            {takeout && (
-              <PillButton label="Takeout" ink={look.ink} size={15.5} height={54} style={styles.tile} disabled={busy}
-                hint="Opens the restaurant website" testID="takeout" onPress={() => handoff('takeout', takeout)} />
-            )}
-            <PillButton label="Delivery" ink={look.ink} size={15.5} height={54} style={styles.tile} disabled={busy}
-              hint="Choose a delivery app" testID="delivery" onPress={() => setShowDelivery(true)} />
-          </View>
-          <PillButton label="Did you eat it?" ink={look.ink} size={16} height={48} onPress={openConfirm} testID="did-you-eat" />
-          <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.note, { color: look.soft }]}>
-            {takeout ? 'Go is final for this lunch.' : 'Go is final for this lunch. No website on file for takeout.'}
+          <Txt numberOfLines={3} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={small}>
+            <Txt w="bold" style={strong}>{plan.dishName}</Txt>
+            {' at '}
+            <Txt w="bold" style={strong}>{plan.restaurant}</Txt>
+            {[formatMinutes(plan.minute), plan.address, formatPrice(plan.price)].filter(Boolean).map((x) => ` · ${x}`).join('')}
           </Txt>
+          <View style={styles.row}>
+            <Way name="Dine in" how="Apple Maps" on={chosen === 'dine_in'} look={look} disabled={off} testID="dine-in"
+              onPress={() => handoff('dine_in', appleMapsDirectionsUrl(plan.address))} />
+            {takeout && (
+              <Way name="Takeout" how="Their website" on={chosen === 'takeout'} look={look} disabled={off} testID="takeout"
+                onPress={() => handoff('takeout', takeout)} />
+            )}
+            <Way name="Delivery" how="Pick an app" on={chosen === 'delivery'} look={look} disabled={off} testID="delivery"
+              onPress={() => setShowDelivery(true)} />
+          </View>
+          <View style={styles.after}>
+            <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.note, { color: look.soft }]}>
+              {undo
+                ? 'These open once Undo runs out.'
+                : `After lunch, tell Nosh how it went.${takeout ? '' : ' No website on file for takeout.'}`}
+            </Txt>
+            <PillButton label="I’m back" fill={look.bar} ink={look.onBar} height={48} size={18} disabled={off} onPress={onBack}
+              hint="Asks what you ate" testID="did-you-eat" />
+          </View>
         </>
       )}
 
       <DeliverySheet
         visible={showDelivery}
-        restaurant={go.restaurant}
+        restaurant={plan.restaurant}
         busy={busy}
         onClose={() => setShowDelivery(false)}
         onPick={(app) => {
           setShowDelivery(false);
-          handoff('delivery', deliverySearchUrl(app, go.restaurant), app);
+          handoff('delivery', deliverySearchUrl(app, plan.restaurant), app);
         }}
       />
     </View>
   );
 }
 
+interface WayProps {
+  name: string;
+  how: string;
+  on: boolean;
+  look: RegionKey;
+  disabled: boolean;
+  onPress: () => void;
+  testID: string;
+}
+
+/** One way to get the dish.  The chosen one is orange, with its small words on cream. */
+function Way({ name, how, on, look, disabled, onPress, testID }: WayProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${how}`}
+      accessibilityState={{ disabled, selected: on }}
+      testID={testID}
+      style={({ pressed }) => [
+        styles.way,
+        { backgroundColor: on ? ORANGE : look.bar, borderColor: on ? ORANGE : look.bar },
+        (pressed || disabled) && styles.dim,
+      ]}
+    >
+      <Txt w="display" numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false} style={[styles.wayName, { color: on ? '#ffffff' : look.onBar }]}>
+        {name}
+      </Txt>
+      <View style={[styles.wayFoot, on && styles.wayFootOn]}>
+        <Txt w="semibold" numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false} style={[styles.how, { color: on ? INK : look.onBar }]}>
+          {how}
+        </Txt>
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   box: { gap: 8 },
-  when: { fontSize: 15 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { flex: 1 },
+  undo: { width: UNDO_WIDTH, paddingHorizontal: 6 },
+  saving: { fontSize: 15.5, textAlign: 'center' },
   line: { fontSize: 15, lineHeight: 20 },
-  row: { flexDirection: 'row', gap: 8, marginTop: 2 },
-  tile: { flex: 1, paddingHorizontal: 6 },
-  note: { fontSize: 13, lineHeight: 17, textAlign: 'center' },
+  row: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  way: { flex: 1, height: 68, borderRadius: 20, borderWidth: 3, overflow: 'hidden', justifyContent: 'space-between' },
+  dim: { opacity: 0.55 },
+  wayName: { fontSize: 20, lineHeight: 24, letterSpacing: -0.3, paddingHorizontal: 9, paddingTop: 6 },
+  wayFoot: { height: 27, justifyContent: 'center', paddingHorizontal: 9 },
+  wayFootOn: { backgroundColor: SHEET },
+  how: { fontSize: 13 },
+  after: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 },
+  note: { flex: 1, fontSize: 14.5, lineHeight: 19 },
 });

@@ -7,7 +7,12 @@ import { usePersonal } from '../../src/personal/PersonalProvider';
 
 export default function PersonalHome() {
   const { settings } = usePersonal();
-  const { reminder } = useLocalSearchParams<{ reminder?: string }>();
+  const { reminder, ask, arrive, previewed } = useLocalSearchParams<{
+    reminder?: string;
+    ask?: string;
+    arrive?: string;
+    previewed?: string;
+  }>();
   if (!settings.onboarded) return <Redirect href="/personal/onboarding" />;
-  return <HomeScreen openToday={reminder} />;
+  return <HomeScreen openToday={reminder} askAbout={ask} arrive={arrive === '1'} previewed={previewed} />;
 }

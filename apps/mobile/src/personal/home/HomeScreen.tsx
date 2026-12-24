@@ -9,7 +9,7 @@
  */
 
 import { StatusBar } from 'expo-status-bar';
-import React, { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -20,14 +20,16 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { lunchDay, nextPickLine, payoff } from '../afterLunch/logic';
 import PickInfoSheet from '../components/PickInfoSheet';
 import { TabSlider } from '../components/TabSlider';
 import { DECK_SIZE } from '../deck';
+import { localDate } from '../mealWindow';
 import { placeOf } from '../map/atlas';
 import { cameraAt, mapCamera, mapToScreen, share, tabAmount, type Screen } from '../map/camera';
 import { loadMapCanvas } from '../map/loadMapCanvas';
 import type { DeckStop } from '../map/MapCanvas';
-import { regionOf } from '../map/regions';
+import { regionOf, type RegionName } from '../map/regions';
 import type { Town } from '../map/roads';
 import { usePersonal } from '../PersonalProvider';
 import type { Candidate } from '../rank';
@@ -38,12 +40,16 @@ import type { PilotData } from '../types';
 import { shownKey, useToday, type Today } from '../useToday';
 import Hero from './Hero';
 import { Chevron } from './icons';
+import { AskSheet, OtherPanel, PayoffSheet, QUESTIONS } from './LunchSheets';
 import LunchTimeSheet from './LunchTimeSheet';
+import MapGuard from './MapGuard';
 import MapSheet, { MAP_SHEET } from './MapSheet';
 import PendingPill, { PENDING_HEIGHT } from './PendingPill';
 import TodaySheet, { SIDE } from './TodaySheet';
-import { useDayMap } from './useDayMap';
-import { GLIDE, RELEASE, TODAY, useGlides, useSwipes } from './useMotion';
+import TownButtons from './TownButtons';
+import { useAfterLunch } from './useAfterLunch';
+import { useDayMap, type DayMap } from './useDayMap';
+import { GLIDE, RELEASE, TODAY, YOU, useGlides, useSwipes } from './useMotion';
 import YouSheet from './YouSheet';
 
 const MapCanvas = lazy(loadMapCanvas);
@@ -51,20 +57,12 @@ const MapCanvas = lazy(loadMapCanvas);
 const TABS = ['Map', 'Today', 'You'] as const;
 /** Today's sheet before its first layout: a one-line title and a three-line caption. */
 const SHEET_GUESS = 262;
-
-/** If the map cannot load or draw, the rest of the screen carries on without it. */
-class MapGuard extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch() {
-    console.warn('Nosh: the map could not be drawn.');
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
+/** The payoff's sheet before its first layout. */
+const PAYOFF_GUESS = 372;
+/** The camera has started to pull back; now the town may turn to color. */
+const REVEAL_AFTER = 450;
+/** Stands for a dish that is not in the data: a pencil bowl. */
+const UNKNOWN_DISH = -1;
 
 /** Records that a pick is on screen: it stays put for this lunch and rests at later ones.  Draws nothing. */
 function ShownMarker({ windowKey, pick }: { windowKey: string; pick: string }) {
@@ -82,21 +80,31 @@ function ShownMarker({ windowKey, pick }: { windowKey: string; pick: string }) {
   return null;
 }
 
-/** `openToday` changes when a lunch reminder was tapped: the app then shows Today, whatever tab it was on. */
-export default function HomeScreen({ openToday }: { openToday?: string }) {
-  const { data } = usePersonal();
-  const today = useToday();
-  return data.ok && today ? <Home data={data.data} today={today} openToday={openToday} /> : null;
+export interface HomeProps {
+  /** Changes when a lunch reminder was tapped: the app then shows Today, whatever tab it was on. */
+  openToday?: string;
+  /** A lunch window to ask about. */
+  askAbout?: string;
+  /** Straight from onboarding: start on the map and fly to the first pick. */
+  arrive?: boolean;
+  /** Changes when the onboarding preview ended: You then says so. */
+  previewed?: string;
 }
 
-function Home({ data, today, openToday }: { data: PilotData; today: Today; openToday?: string }) {
-  const { events, lunch } = usePersonal();
+export default function HomeScreen(props: HomeProps) {
+  const { data } = usePersonal();
+  const today = useToday();
+  return data.ok && today ? <Home data={data.data} today={today} {...props} /> : null;
+}
+
+function Home({ data, today, openToday, askAbout, arrive = false, previewed }: HomeProps & { data: PilotData; today: Today }) {
+  const { events, lunch, now, settings } = usePersonal();
   const { width: w, height: h } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 12);
   const { view, deck, index } = today;
 
-  const [tabNow, setTabNow] = useState(TODAY);
+  const [tabNow, setTabNow] = useState(arrive ? 0 : TODAY);
   const [selected, setSelected] = useState<number | null>(null);
   const [info, setInfo] = useState<Candidate | null>(null);
   const [choosingTime, setChoosingTime] = useState(false);
@@ -108,33 +116,66 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
     [w, h, top, bottom],
   );
 
+  // --- After lunch: the questions take Today's place, and the payoff the Map tab's sheet.
+  // `leaving` keeps their words on the sheet while it slides away.
+  const [leaving, setLeaving] = useState(false);
+  const [payoffHeight, setPayoffHeight] = useState(PAYOFF_GUESS + bottom);
+  const leaveRef = useRef<(n: number) => void>(() => undefined);
+  const after = useAfterLunch({
+    data, busy: today.busy, run: today.run, toToday: () => leaveRef.current(TODAY), toMap: () => leaveRef.current(0),
+  });
+  const { step, session: asked } = after;
+  const paid = step === 'payoff';
+  const asking = step !== null && !paid;
+  const go0 = asked?.go ?? null;
+  const eaten = asked?.confirm?.outcome === 'didnt_go' ? null : (asked?.confirm ?? null);
+  /** The dish the questions are about, in the middle of Today in place of the pick. */
+  const front = useMemo(() => {
+    if (!go0) return null;
+    const known = eaten ? eaten.dishId : go0.dishId;
+    const id = known !== null && data.dishes[known] ? known : UNKNOWN_DISH;
+    const placed = id !== UNKNOWN_DISH ? id : go0.dishId;
+    const dish = data.dishes[placed];
+    const region = dish ? regionOf(placed, dish) : null;
+    return region && { dishId: id, region, ...pointOf(placed, region), road: null, name: eaten?.dishName ?? go0.dishName };
+  }, [data, go0, eaten]);
+  const askLook = front ? REGION_KEY[front.region] : CALM_KEY;
+
   // --- The day's map, and where today's picks are on it.
-  const map = useDayMap(deck);
-  const covered = view.kind === 'facedown';
+  const map = useDayMap(deck, eaten?.dishId ?? null);
+  // The map as it was before the answers, so that the town turns to color in front of the user.
+  const [held, setHeld] = useState<DayMap | null>(null);
+  const drawn = held ?? map;
+  const faceDown = view.kind === 'facedown';
+  const showFront = front !== null && !(paid && leaving);
+  const covered = faceDown && !showFront;
   const deckKey = deck.join(',');
   const stops = useMemo<(DeckStop | null)[]>(() => {
     const ids = deckKey ? deckKey.split(',').map(Number) : [];
     return Array.from({ length: DECK_SIZE + 1 }, (_, i) => {
+      if (showFront && i === index) return front;
       const dish = data.dishes[ids[i]];
       if (!dish) return null;
       const region = regionOf(ids[i], dish);
       const { x, y } = placeOf(ids[i], region);
       const road = map?.roads.find((r) => r.a === ids[i] || r.b === ids[i])?.path ?? null;
       // Face down, the camera must not lead to the dish's town.
-      return covered ? { dishId: ids[i], region, x: 560, y: 800, road: null } : { dishId: ids[i], region, x, y, road };
+      return faceDown ? { dishId: ids[i], region, x: 560, y: 800, road: null } : { dishId: ids[i], region, x, y, road };
     });
-  }, [data, deckKey, map, covered]);
+  }, [data, deckKey, map, faceDown, showFront, front, index]);
   const looks = stops.map((s) => (s ? REGION_KEY[s.region] : CALM_KEY));
   const look = looks[index] ?? CALM_KEY;
 
   // --- The camera.
-  const tab = useSharedValue<number>(TODAY);
+  const tab = useSharedValue<number>(arrive ? 0 : TODAY);
   const hop = useSharedValue(0);
   const from = useSharedValue(index);
   const to = useSharedValue(index);
-  const hasRow = view.kind === 'pick';
-  const pendingRoom = today.pending ? PENDING_HEIGHT + 10 : 0;
-  const stage = todayStage({ width: w, height: h, top: top + pendingRoom, sheet: sheetHeight, row: hasRow || view.kind === 'leaving' ? ROW : 0 });
+  const hasRow = view.kind === 'pick' && !asking;
+  const question = step === 'enjoy' || step === 'didnt' ? QUESTIONS[step] : QUESTIONS.ate;
+  const questionSize = Math.round(Math.min(86, w * 0.215, h * 0.1));
+  const pendingRoom = asking ? questionSize * 2 + 8 : today.pending ? PENDING_HEIGHT + 10 : 0;
+  const stage = todayStage({ width: w, height: h, top: top + pendingRoom, sheet: sheetHeight, row: hasRow ? ROW : 0 });
   const stageY = useSharedValue(stage.y);
   const stageSize = useSharedValue(stage.size);
   useEffect(() => {
@@ -143,16 +184,24 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
   }, [stage.y, stage.size, stageY, stageSize]);
 
   const points = useMemo(() => stops.map((s) => (s ? { x: s.x, y: s.y } : null)), [stops]);
-  const camera = useDerivedValue(() =>
-    cameraAt(
+  // The payoff's sheet is taller than the Map tab's: move the map so that the new town shows above it.
+  const lift = useSharedValue(0);
+  const townY = front ? mapToScreen(screen, mapCamera(screen), front).y : 0;
+  const liftTo = paid && !leaving ? Math.min(Math.max(townY, top + 70), h - payoffHeight - 90) - townY : 0;
+  useEffect(() => {
+    lift.set(withTiming(liftTo, GLIDE));
+  }, [lift, liftTo]);
+  const camera = useDerivedValue(() => {
+    const c = cameraAt(
       screen,
       { y: stageY.get(), size: stageSize.get() },
       tab.get(),
       hop.get(),
       points[from.get()] ?? null,
       points[to.get()] ?? null,
-    ),
-  );
+    );
+    return { x: c.x, y: c.y - (lift.get() * tabAmount(tab.get(), 0)) / c.s, s: c.s };
+  });
   const motion = useMemo(() => ({ camera, tab, hop, from, to }), [camera, tab, hop, from, to]);
 
   const { next, isGliding } = useGlides(today, motion);
@@ -164,17 +213,82 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
     },
     [tab],
   );
-  const arriveAtTab = useCallback((n: number) => setTabNow(n), []);
+
+  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const { open: openQuestions, close: closeQuestions } = after;
+  const endQuestions = useCallback(() => {
+    clearTimeout(closing.current);
+    closeQuestions();
+    setLeaving(false);
+    setHeld(null);
+  }, [closeQuestions]);
+  const ask = (windowKey: string) => {
+    clearTimeout(closing.current);
+    setLeaving(false);
+    setHeld(map);
+    openQuestions(windowKey);
+    if (tabNow !== TODAY) goTo(TODAY);
+  };
+  /** Off to tab `n`: whatever question is open closes, once it is out of sight. */
+  const leave = (n: number) => {
+    if (step === null) return;
+    if (n === (paid ? 0 : TODAY)) {
+      endQuestions();
+      return;
+    }
+    setLeaving(true);
+    clearTimeout(closing.current);
+    closing.current = setTimeout(endQuestions, GLIDE.duration);
+  };
+  const select = (n: number) => {
+    leave(n);
+    goTo(n);
+  };
+  const askRef = useRef(ask);
+  useEffect(() => {
+    leaveRef.current = select;
+    askRef.current = ask;
+  });
+  useEffect(() => () => clearTimeout(closing.current), []);
+  const arriveAtTab = (n: number) => {
+    if (n !== tabNow) leave(n);
+    setTabNow(n);
+  };
+
+  useEffect(() => {
+    if (!paid) return;
+    const pullBack = setTimeout(() => goTo(0), 0);
+    const reveal = setTimeout(() => setHeld(null), REVEAL_AFTER);
+    return () => {
+      clearTimeout(pullBack);
+      clearTimeout(reveal);
+    };
+  }, [paid, goTo]);
 
   const opened = useRef(openToday);
   useEffect(() => {
     if (opened.current === openToday) return;
     opened.current = openToday;
-    goTo(TODAY);
-  }, [openToday, goTo]);
+    if (openToday !== undefined) leaveRef.current(TODAY);
+  }, [openToday]);
+  useEffect(() => {
+    if (askAbout !== undefined) askRef.current(askAbout);
+  }, [askAbout]);
+  useEffect(() => {
+    if (previewed !== undefined) leaveRef.current(YOU);
+  }, [previewed]);
+
+  // From onboarding: the map with the pinned dishes first, then down to the pick, face up.
+  const turnOver = useRef(faceDown ? today.turnOver : null);
+  useEffect(() => {
+    if (!arrive) return;
+    turnOver.current?.();
+    const fly = setTimeout(() => goTo(TODAY), 900);
+    return () => clearTimeout(fly);
+  }, [arrive, goTo]);
 
   const makeSwipe = useSwipes({
-    screen, motion, index, canPass: view.kind === 'pick' && !today.busy, onTab: arriveAtTab, onNext: next,
+    screen, motion, index, canPass: view.kind === 'pick' && !today.busy && step === null, onTab: arriveAtTab, onNext: next,
   });
   const todaySwipe = makeSwipe(true);
 
@@ -183,12 +297,14 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
   const todayLayer = useAnimatedStyle(() => ({
     transform: [{ translateY: (1 - tabAmount(tab.get(), TODAY)) * todayDrop }],
   }));
+  const mapDrop = paid ? screen.h * 0.8 : screen.h - screen.mapBottom + 24;
   const mapLayer = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - tabAmount(tab.get(), 0)) * (screen.h - screen.mapBottom + 24) }],
+    transform: [{ translateY: (1 - tabAmount(tab.get(), 0)) * mapDrop }],
   }));
   const youLayer = useAnimatedStyle(() => ({
     transform: [{ translateY: (1 - tabAmount(tab.get(), 2)) * (screen.h - screen.youTop + 24) }],
   }));
+  const askLayer = useAnimatedStyle(() => ({ opacity: Math.max(0, tabAmount(tab.get(), TODAY) * 2 - 1) }));
   // The words belong to the pick in `index`.  They step aside during a glide, and
   // stay away until React has caught up with where the glide ended.
   const words = useAnimatedStyle(() => {
@@ -204,6 +320,9 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
   const towns = map?.towns ?? null;
   const selectedTown = towns?.find((t) => t.dishId === selected) ?? null;
   const pickInFront = view.kind === 'pick' || view.kind === 'leaving' ? view.pick : null;
+  const isPick = (t: Town) => !faceDown && t.pick >= 0;
+  const order = (t: Town) => (isPick(t) ? t.pick : t.tried ? 10 : 20);
+  const say = (t: Town) => (isPick(t) ? 'today’s pick' : t.tried ? 'yours' : 'still in pencil');
   const todayDish = pickInFront?.dishId ?? (view.kind === 'going' ? view.go.dishId : null);
   const onTab = (n: number) => ({
     pointerEvents: tabNow === n ? ('box-none' as const) : ('none' as const),
@@ -214,6 +333,13 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
   const go = () => {
     if (!isGliding()) today.go();
   };
+  const today0 = localDate(now);
+  const nextLine = nextPickLine({ windowKey: step === null ? lunch.key : (asked?.windowKey ?? lunch.key), lunch, now, reminder: settings.reminder, events });
+  const atlas = map?.atlas ?? null;
+  const result = useMemo(
+    () => (paid && asked ? payoff(data, atlas, events, settings.seeds, asked) : null),
+    [paid, asked, data, atlas, events, settings.seeds],
+  );
   const lightBar = tabNow === TODAY && look.on === '#ffffff';
 
   return (
@@ -223,20 +349,20 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
 
       <GestureDetector gesture={makeSwipe(true)}>
         <View style={styles.fill} collapsable={false}>
-          {map && (
+          {drawn && (
             <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <MapGuard>
                 <Suspense fallback={null}>
                   <MapCanvas
                     screen={screen}
                     motion={motion}
-                    towns={map.towns}
-                    roads={map.roads}
+                    towns={drawn.towns}
+                    roads={drawn.roads}
                     deck={stops}
-                    tasted={map.tasted}
-                    toTry={map.toTry}
-                    selected={tabNow === 0 ? selected : null}
-                    hidePicks={covered}
+                    tasted={drawn.tasted}
+                    toTry={drawn.toTry}
+                    selected={tabNow === 0 && !paid ? selected : null}
+                    hidePicks={faceDown}
                   />
                 </Suspense>
               </MapGuard>
@@ -247,7 +373,8 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
               // Passed picks stay mounted, so going back to them needs no loading.
               if (!stop) return null;
               const mine = i === index;
-              const fresh = view.kind === 'going' && mine ? view.go.isNew : isNew(today, stop.dishId);
+              const own = showFront && mine;
+              const fresh = own ? false : view.kind === 'going' && mine ? view.go.isNew : isNew(today, stop.dishId);
               return (
                 <Hero
                   key={i}
@@ -255,41 +382,67 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
                   motion={motion}
                   index={i}
                   stop={stop}
-                  name={data.dishes[stop.dishId].name}
+                  name={own ? front.name : data.dishes[stop.dishId].name}
                   look={REGION_KEY[stop.region]}
                   sticker={fresh ? 'New to you' : null}
-                  pinned={mine && view.kind === 'going'}
-                  faded={mine && view.kind === 'skipped'}
+                  pinned={mine && !own && (view.kind === 'going' || view.kind === 'leaving')}
+                  faded={mine && !own && view.kind === 'skipped'}
                   covered={covered}
                 />
               );
             })}
           </View>
-          {tabNow === 0 && towns && (
+          {asking && (
+            <Animated.View style={[styles.question, { top: top + 8 }, askLayer]} pointerEvents="none">
+              <Txt w="display" allowFontScaling={false} accessibilityRole="header" testID="question"
+                style={{ fontSize: questionSize, lineHeight: Math.round(questionSize * 1.02), paddingBottom: questionSize * 0.12, letterSpacing: questionSize * -0.04, color: look.on }}>
+                {question}
+              </Txt>
+            </Animated.View>
+          )}
+          {tabNow === 0 && towns && !paid && (
             <TownButtons
               screen={screen}
-              towns={towns}
-              hidePicks={covered}
+              towns={[...towns].sort((a, b) => order(a) - order(b))}
+              say={say}
               onSelect={(id) => setSelected((was) => (was === id ? null : id))}
             />
           )}
         </View>
       </GestureDetector>
 
-      <Animated.View style={[styles.sheet, styles.cream, { paddingBottom: bottom }, mapLayer]} {...onTab(0)} testID="map-layer">
+      <Animated.View style={[styles.sheet, styles.cream, { paddingBottom: result ? 0 : bottom }, mapLayer]} {...onTab(0)} testID="map-layer">
         <GestureDetector gesture={makeSwipe(true)}>
-          <View collapsable={false}>
+          <View collapsable={false} testID="map-card">
+            {result ? (
+              <View
+                style={[styles.payoff, { backgroundColor: askLook.sheet, paddingBottom: bottom }]}
+                onLayout={(e: LayoutChangeEvent) => setPayoffHeight(Math.round(e.nativeEvent.layout.height))}
+                testID="payoff"
+              >
+                <PayoffSheet
+                  result={result}
+                  look={askLook}
+                  width={w - 2 * SIDE}
+                  nextLine={nextLine}
+                  stickerLeft={(front?.x ?? 0) > 560}
+                  mainLabel={asked?.windowKey === lunch.key ? 'Back to Today' : lunch.isToday ? 'Today’s pick' : 'Tomorrow’s pick'}
+                  lunch={after}
+                />
+              </View>
+            ) : (
             <MapSheet
               data={data}
               towns={towns}
               picks={deck.length}
-              hidePicks={covered}
+              hidePicks={faceDown}
               selected={selectedTown}
               isOnToday={selected !== null && selected === todayDish}
               width={w}
               onClose={() => setSelected(null)}
               onToday={() => goTo(TODAY)}
             />
+            )}
           </View>
         </GestureDetector>
       </Animated.View>
@@ -298,15 +451,15 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
         {/* Round the whole layer, whatever Today is showing.  Only the slide bar comes before it. */}
         <GestureDetector gesture={todaySwipe}>
           <View collapsable={false}>
-            {hasRow && view.kind === 'pick' && (
+            {hasRow && (
               <Animated.View style={[styles.row, words]}>
-                <NextPill look={look} name={view.next?.dish.name ?? null} disabled={today.busy} onPress={next} />
+                <NextPill look={look} name={view.kind === 'pick' ? (view.next?.dish.name ?? null) : null} disabled={today.busy} onPress={next} />
                 <Pressable
                   onPress={() => {
                     if (!isGliding()) today.notToday();
                   }}
                   disabled={today.busy}
-                  style={styles.skip}
+                  style={[styles.skip, { backgroundColor: look.flood }]}
                   accessibilityRole="button"
                   accessibilityHint="No lunch from Nosh this time"
                   testID="not-today"
@@ -325,6 +478,9 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
                 <SheetColor key={i} color={l.sheet} index={i} motion={motion} />
               ))}
               <Animated.View style={[styles.todayWords, { paddingBottom: bottom }, words]} testID="today-words">
+                {asking && asked ? (
+                  <AskSheet lunch={after} session={asked} look={look} width={w - 2 * SIDE} day={lunchDay(asked.windowKey, today0)} nextLine={nextLine} />
+                ) : (
                 <TodaySheet
                   data={data}
                   today={today}
@@ -336,7 +492,11 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
                   onGo={go}
                   onInfo={setInfo}
                   onTime={() => setChoosingTime(true)}
+                  firstPick={arrive}
+                  nextLine={nextLine}
+                  onBack={() => ask(lunch.key)}
                 />
+                )}
               </Animated.View>
             </View>
           </View>
@@ -346,22 +506,25 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
       <Animated.View style={[styles.sheet, styles.cream, styles.clip, { top: screen.youTop }, youLayer]} {...onTab(2)} testID="you-layer">
         <GestureDetector gesture={makeSwipe(false)}>
           <View style={styles.fill} collapsable={false}>
-            <YouSheet bottom={bottom} />
+            <YouSheet bottom={bottom} previewed={previewed !== undefined} />
           </View>
         </GestureDetector>
       </Animated.View>
 
       <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
-        <TabSlider labels={TABS} tab={tab} selected={tabNow} onSelect={goTo} />
-        {today.pending && tabNow === TODAY && (
+        <TabSlider labels={TABS} tab={tab} selected={tabNow} onSelect={select} />
+        {today.pending && tabNow === TODAY && step === null && (
           <GestureDetector gesture={makeSwipe(true)}>
             <View style={styles.pending} collapsable={false}>
-              <PendingPill session={today.pending} />
+              <PendingPill session={today.pending} today={today0} onPress={() => today.pending && ask(today.pending.windowKey)} />
             </View>
           </GestureDetector>
         )}
       </View>
 
+      {step === 'other' && !leaving && asked?.go && (
+        <OtherPanel data={data} lunch={after} restaurant={asked.go.restaurant} top={insets.top + 8} bottom={bottom} />
+      )}
       <PickInfoSheet c={info} day={lunch.day} onClose={() => setInfo(null)} />
       <LunchTimeSheet
         visible={choosingTime}
@@ -374,6 +537,11 @@ function Home({ data, today, openToday }: { data: PilotData; today: Today; openT
     </GestureHandlerRootView>
   );
 }
+
+const pointOf = (id: number, region: RegionName) => {
+  const { x, y } = placeOf(id, region);
+  return { x, y };
+};
 
 const isNew = ({ taste }: Today, id: number) => !taste.liked.includes(id) && !taste.tried.includes(id);
 
@@ -409,35 +577,6 @@ function SheetColor({ color, index, motion }: { color: string; index: number; mo
   return <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: color }, style]} pointerEvents="none" />;
 }
 
-/** The towns as buttons over the drawn map: what a finger and VoiceOver use, since the drawing has neither. */
-function TownButtons({ screen, towns, hidePicks, onSelect }: { screen: Screen; towns: readonly Town[]; hidePicks: boolean; onSelect: (id: number | null) => void }) {
-  const camera = mapCamera(screen);
-  const reach = 100 * camera.s;
-  const isPick = (t: Town) => !hidePicks && t.pick >= 0;
-  const order = (t: Town) => (isPick(t) ? t.pick : t.tried ? 10 : 20);
-  const say = (t: Town) => (isPick(t) ? 'today’s pick' : t.tried ? 'yours' : 'still in pencil');
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => onSelect(null)} accessible={false} testID="map-blank" />
-      {[...towns]
-        .sort((a, b) => order(a) - order(b))
-        .map((t) => {
-          const p = mapToScreen(screen, camera, t);
-          return (
-            <Pressable
-              key={t.dishId}
-              onPress={() => onSelect(t.dishId)}
-              style={[styles.town, { left: p.x - reach, top: p.y - reach, width: reach * 2, height: reach * 2 + 20 }]}
-              accessibilityRole="button"
-              accessibilityLabel={`${t.name}, ${say(t)}`}
-              testID={`town-${t.dishId}`}
-            />
-          );
-        })}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: { position: 'absolute', left: 16, right: 16, alignItems: 'center', gap: 10 },
@@ -453,9 +592,10 @@ const styles = StyleSheet.create({
   pill: { height: 44, borderRadius: 22, paddingLeft: 6, paddingRight: 14, flexDirection: 'row', alignItems: 'center', gap: 9, flexShrink: 1 },
   pillIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   pillText: { fontSize: 14.5, flexShrink: 1 },
-  skip: { height: 44, paddingHorizontal: 8, justifyContent: 'center' },
+  skip: { height: 44, borderRadius: 22, paddingHorizontal: 8, justifyContent: 'center' },
   skipText: { fontSize: 14.5, textDecorationLine: 'underline' },
   todaySheet: { borderTopLeftRadius: 26, borderTopRightRadius: 26, overflow: 'hidden' },
   todayWords: { paddingTop: 14, paddingHorizontal: SIDE },
-  town: { position: 'absolute' },
+  question: { position: 'absolute', left: SIDE, right: 0 },
+  payoff: { borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 14, paddingHorizontal: SIDE },
 });

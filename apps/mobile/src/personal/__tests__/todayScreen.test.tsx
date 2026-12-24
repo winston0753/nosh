@@ -188,7 +188,7 @@ describe('an app left open since the morning', () => {
     await wait(5100);
     now = new Date(2026, 11, 14, 13, 45);
     await wait(30_000);
-    expect(texts(r)).toContain('Lunch is on, 12:00 PM');
+    expect(texts(r)).toContain('Alpha Kitchen · 12:00 PM');
     expect(texts(r)).not.toContain('1:45 PM');
     await act(async () => r.unmount());
   });

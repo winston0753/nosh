@@ -54,7 +54,8 @@ export function Heading({ children }: { children: string }) {
   );
 }
 
-export function SettingsContent() {
+/** `previewed`: the onboarding preview has just ended. */
+export function SettingsContent({ previewed = false }: { previewed?: boolean }) {
   const { data, settings, updateSettings, eraseAll } = usePersonal();
   const [busy, setBusy] = useState(false);
   const r = settings.reminder;
@@ -187,6 +188,14 @@ export function SettingsContent() {
           <Heading>Developer</Heading>
           <Button label="Map test" onPress={() => router.push('/personal/map-test')} />
           <Txt style={styles.hint}>A trial of the new map, only in your own builds. It saves nothing.</Txt>
+          <Button
+            label="Replay onboarding"
+            onPress={() => router.push({ pathname: '/personal/onboarding', params: { mode: 'preview' } })}
+            testID="replay-onboarding"
+          />
+          <Txt w={previewed ? 'bold' : 'medium'} style={[styles.hint, previewed && { color: INK }]} accessibilityLiveRegion="polite" testID="preview-note">
+            {previewed ? 'Preview only. Nothing was saved.' : 'The first-run screens, from the start. It changes nothing and asks for nothing.'}
+          </Txt>
         </>
       )}
     </>
