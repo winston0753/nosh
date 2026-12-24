@@ -1699,12 +1699,16 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 
 ### Decision
 
-- **The lunch-pick build can take decisions** on dishes at restaurants (`--decisions`), made on a pull of delivery menus. An approved dish becomes an offering, a rejected one is left out, and every match nobody decided on stays as it was, with one exception. Without the option the build is unchanged.
+- **The lunch-pick build can take decisions** on dishes at restaurants (`--decisions`), made on a pull of delivery menus. An approved dish becomes an offering, a rejected one is left out, and every match nobody decided on stays as it was, with one exception. Without the option, only the rules marked below for every build differ from before.
 - **A menu line is one dish.** Where the review gave a line to another dish, the earlier match of that line is dropped. The earlier dish goes too, unless the restaurant has another line for it. Names are compared by their words, without capitals, punctuation, item codes and, beside Latin words, any other script.
 - **The decisions came from agent reviews, not from the owner by hand.** The app says that agents have reviewed only some matches. This publishes nothing: no server offering is approved by it (D057).
 - **An approved dish shows the line that was reviewed:** the restaurant's own copy of it first, for wording and price, then the pull's, then the restaurant's other lines for the dish. So where the own menu words the line differently, the delivery price is shown. An own price from a side section counts too, but a side is not a lunch. Delivery prices can be higher than the restaurant's. A price of zero is shown as unknown. A line in the pull that costs over three times another line of the same name is taken for a tray, and shows the price of the cheapest one. A line that says it serves two or more gives no price, unless there is a smaller line.
 - **D062's section rules apply only to the restaurant's own menu.** The pull's "section" lists option groups ("Choose a size / Extra sauce"), so those rules would drop real mains. In the pull, trays, half pans and children's portions are recognized by the line's name. An approved dish that the restaurant's own menu has only as a starter, a side or a dinner dish stays in the data but is not suggested for lunch; one found only in the pull is treated as lunch when the catalog says it is a main for lunch.
-- **What no rule can find is corrected by hand** in a small private file (`--line-fixes`): another line to show for an approved dish, or that it is not a lunch there. The decisions themselves are not changed.
+- **What no rule can find is corrected by hand** in a small private file (`--line-fixes`): another line to show for an approved dish, from the pull or the restaurant's own menu, or that a dish, or a whole restaurant, is not a lunch. A line named there is shown without the restaurant's other lines for the dish.
+- **A wrong decision is corrected in a second decisions file.** `--decisions` may be given twice, and the later file wins dish by dish, so the reviewed workbook stays as it was. A dish approved first and rejected later keeps its record.
+- **A combo or package comes after the dish by itself,** and a line at market price after one with a price, when a restaurant has both. A section of spring rolls counts as starters (D062). These two rules apply to every build, with or without decisions.
+- **A plural s does not make another line:** two menus may write a dish in the singular and the plural.
+- **`area` in the data is a name to show** ("Downtown Example Town"), not the folder's name, in every build.
 - **A restaurant keeps the name the phone already knows,** matched by address and name.
 
 ### Consequences

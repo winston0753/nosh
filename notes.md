@@ -1,5 +1,16 @@
 # Project Notes
 
+## 2026-12-24 — Lunch-pick data: wrong lines, prices and dishes that are not lunches (D066)
+
+Branch `personal/san-mateo-data-fixes`, from `personal/san-mateo-approved`. The lunch-pick data build only; no app, API or migration change. **The new data is not in a TestFlight build yet.**
+
+- **How they were found:** an audit read the source menu lines behind every dish that can be suggested, and replayed 1,710 picks with the real ranking. 82 of those picks showed a mistake that is now corrected. A replay on the new data, run without one restaurant that was later put back, showed none of them.
+- **Rules, for every build:** combos and packages come after the dish by itself; a market-price line comes after a priced one; spring-roll sections are starters; `area` is a name to show, because the You tab prints it.
+- **Rules, with decisions:** a plural s no longer hides the restaurant's own line and price. A line named in `--line-fixes` is shown without the restaurant's other lines for the dish, and may come from the restaurant's own menu.
+- **Corrections, all in private files:** a second `--decisions` file reverses one decision and adds two, without touching the reviewed workbook. `--line-fixes` takes sides, children's plates and starters off lunch, and picks better lines for five dishes.
+- One restaurant's menu comes from a site it shares with another branch. A news report says both branches serve the same menu, so it stays.
+- The data goes from 874 to 872 offerings and keeps 51 restaurants and 621 dish records. 334 dishes at restaurants with hours can be suggested for lunch (269 different ones). Every change was read.
+
 ## 2026-12-24 — Lunch-pick data takes the approved San Mateo dishes (D066)
 
 Branch `personal/san-mateo-approved`, from `tastemap/today`. Personal build only; no API, migration or ranking change. **Not built or uploaded, and not yet run on an iPhone.**

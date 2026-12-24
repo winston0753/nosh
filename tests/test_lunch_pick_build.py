@@ -29,13 +29,13 @@ def write_csv(path, rows):
 
 @pytest.fixture
 def build(tmp_path):
-    """Returns build(lines, hours): the built restaurant "Alpha" and the whole file.
+    """Returns build(lines, hours, name): the built restaurant "Alpha" and the whole file.
 
     A line is (dish number, menu, section, name, price, page); an hours row is (page, open, close, open, close, note).
     """
 
-    def run(lines, hours=(("hours", "11 AM", "9 PM", "", "", ""),)):
-        area = tmp_path / "area"
+    def run(lines, hours=(("hours", "11 AM", "9 PM", "", "", ""),), name="area"):
+        area = tmp_path / name
         (area / "menus").mkdir(parents=True)
         (tmp_path / "catalog.json").write_text(json.dumps(dict(dishes=[dish(n, name) for n, name in DISHES.items()])))
         write_csv(area / "restaurants.csv", [dict(slug="alpha", name="Alpha", street_address="1 Example St",
@@ -50,7 +50,7 @@ def build(tmp_path):
                                                    menu_name=name, dish_n=n, tier="strong")
                                               for i, (n, _, section, name, _, _) in enumerate(lines)])
         out = tmp_path / "out.json"
-        subprocess.run([sys.executable, str(SCRIPT), str(tmp_path), "area", str(out)], check=True, capture_output=True)
+        subprocess.run([sys.executable, str(SCRIPT), str(tmp_path), name, str(out)], check=True, capture_output=True)
         data = json.loads(out.read_text())
         return data["restaurants"][0], data
 
@@ -105,6 +105,50 @@ def test_a_dish_listed_only_as_a_starter_is_not_for_lunch(build):
     assert got[2] == dict(d=2, names=["Stew", "Small stew"], price="14")
 
 
+def test_spring_roll_sections_are_starters(build):
+    r, _ = build([(4, "all-day", "Fresh and Fried Spring Rolls", "Roll", "8", "menu"), (1, "all-day", "Spring Specials", "Curry", "9", "menu")])
+    got = offers(r)
+    assert got[4]["lunch"] is False
+    assert "lunch" not in got[1]
+
+
+@pytest.mark.parametrize(
+    ("section", "name"),
+    [("Combo Dinners", "Curry and soup"), ("Package Offers", "Curry and soup"), ("Mains", "combo b curry and soup"),
+     ("Mains", "#4 Soup, Rice, and Curry"), ("Mains", "Curry Meal Deal")],
+)
+def test_a_combo_comes_after_the_dish_by_itself(build, section, name):
+    r, _ = build([(1, "all-day", section, name, "20", "menu"), (1, "takeout", "Mains", "Curry", "9", "order"),
+                  (2, "all-day", section, name, "20", "menu")])
+    got = offers(r)
+    assert names_and_price(got[1]) == (["Curry", name], "9")
+    assert names_and_price(got[2]) == ([name], "20")  # nothing else to show
+
+
+def test_a_name_that_only_looks_like_a_combo_keeps_its_place(build):
+    names = ["Combination curry", "# F - Curry", "#4 Curry"]
+    r, _ = build([line for n, name in enumerate(names, 1) for line in
+                  ((n, "all-day", "Mains", name, "20", "menu"), (n, "all-day", "Mains", "Other", "9", "menu"))])
+    assert [o["names"][0] for o in offers(r).values()] == names
+
+
+def test_a_priced_line_comes_before_one_at_market_price(build):
+    r, _ = build([(1, "all-day", "Mains", "Big curry", "(MP)", "menu"), (1, "all-day", "Mains", "Curry", "9", "menu"),
+                  (2, "all-day", "Mains", "Stew", "Market Price", "menu")])
+    got = offers(r)
+    assert names_and_price(got[1]) == (["Curry", "Big curry"], "9")
+    assert got[2]["price"] == "Market Price"
+
+
+@pytest.mark.parametrize(
+    ("folder", "name"),
+    [("example-town-downtown", "Downtown Example Town"), ("example-town", "Example Town"), ("downtown", "Downtown")],
+)
+def test_the_area_is_written_as_a_name(build, folder, name):
+    _, data = build([ONE], name=folder)
+    assert data["area"] == name
+
+
 def test_prices_stored_in_cents_become_dollars(build):
     r, _ = build([(1, "all-day", "Mains", "Curry", "1111", "menu"), (2, "all-day", "Mains", "Stew", "333", "menu"),
                   (3, "all-day", "Mains", "Rice", "2220", "menu")])
@@ -146,15 +190,16 @@ def names_and_price(offer):
 
 @pytest.fixture
 def decide(tmp_path):
-    """Returns decide(own, pull, decisions, extra_hours, fixes): builds from decisions and a pull; gives restaurants by name, all data, the log.
+    """Returns decide(own, pull, decisions, extra_hours, fixes, later): builds from decisions and a pull; gives restaurants by name, all data, the log.
 
     "Alpha" (slug "alpha") has the own menu lines (dish, menu, section, name, price, tier).  The pull has four stores:
     "alpha-77", the same place under another slug; "beta-1", at the same address with another name; "alpha-88", with
     the same name at another address; "gamma-2", new.  A pull line is (store, section, name, description, price); a
-    decision is (store, dish, decision, menu words); a line fix is (store, dish, menu words, lunch).
+    decision is (store, dish, decision, menu words); a line fix is (store, dish, menu words, lunch) and maybe an own
+    line's id ("a-0" is the first).  "later" holds the decisions of a second file.
     """
 
-    def run(own, pull, decisions, extra_hours=(), fixes=()):
+    def run(own, pull, decisions, extra_hours=(), fixes=(), later=()):
         area = tmp_path / "area"
         (area / "menus").mkdir(parents=True)
         (tmp_path / "catalog.json").write_text(json.dumps(dict(dishes=[dish(1, "Old name")])))
@@ -187,8 +232,13 @@ def decide(tmp_path):
             write_csv(tmp_path / "extra.csv", [{**hour, "slug": s, "open": o, "close": c} for s, o, c in extra_hours])
             more = ["--hours", str(tmp_path / "extra.csv")]
         if fixes:
-            write_csv(tmp_path / "fixes.csv", [dict(store=f"town/{s}", dish_id=n, menu_says=says, lunch=lunch) for s, n, says, lunch in fixes])
+            write_csv(tmp_path / "fixes.csv", [dict(store=f"town/{s}", dish_id=n, menu_says=says, lunch=lunch, own_line="".join(own_line))
+                                               for s, n, says, lunch, *own_line in fixes])
             more += ["--line-fixes", str(tmp_path / "fixes.csv")]
+        if later:
+            write_csv(tmp_path / "later.csv", [dict(store=f"town/{s}", dish_id=n, decision=choice, menu_says=says)
+                                               for s, n, choice, says in later])
+            more += ["--decisions", str(tmp_path / "later.csv")]
         out = tmp_path / "out.json"
         done = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path), "area", str(out), "--catalog", str(tmp_path / "new.json.gz"),
                                "--decisions", str(tmp_path / "decisions.csv"), "--pull", str(tmp_path / "pull"), *more],
@@ -350,6 +400,10 @@ def test_an_earlier_match_that_is_only_likely_is_not_an_offer(decide):
         ("2 pcs Moon Soup", "Moon Soup", False),
         ("1.5 Moon Soup", "5 Moon Soup", False),
         ("Moon Soup", "Moon Soup with Star", False),
+        ("Moon Noodles", "Moon Noodle", True),  # a plural
+        ("Moon Bass", "Moon Bas", False),  # not plurals
+        ("Moon Asparagus", "Moon Asparagu", False),
+        ("Moon Swiss", "Moon Swis", False),
         ("Moon Soup", "Moons Oup", False),
     ],
 )
@@ -396,11 +450,49 @@ def test_a_line_fix_names_another_line_or_takes_a_dish_off_lunch(decide):
     assert offers(shops["Gamma"]) == {2: dict(d=2, names=["Stew plate"], price="15"), 3: dict(d=3, names=["Rice"], price="6", lunch=False)}
 
 
+def test_a_line_fix_can_show_a_line_of_the_restaurants_own_menu_alone(decide):
+    shops, _, _ = decide(
+        [(1, "all-day", "Mains", "Hand curry", "6", "strong"), (2, "all-day", "Plates", "Red plate", "14", "strong"),
+         (2, "all-day", "Wraps", "Red plate", "9", "strong"), (5, "all-day", "Mains", "Poor eggs", "7", "strong")],
+        [("alpha-77", "", "Curry plate", "", "18"), ("alpha-77", "", "Eggs", "", "10")],
+        [("alpha-77", 1, "approve", "Curry plate"), ("alpha-77", 5, "approve", "Eggs")],
+        fixes=[("alpha-77", 1, "", "", "a-1"), ("alpha-77", 5, "Eggs", "")],
+    )
+    got = offers(shops["Alpha"])
+    assert names_and_price(got[1]) == (["Red plate", "Curry plate"], "14")
+    assert names_and_price(got[2]) == (["Red plate"], "9")  # the line given away is gone, the other stays
+    assert got[5] == dict(d=5, names=["Eggs"], price="10")  # the restaurant's other line is left out
+
+
+def test_lunch_can_be_switched_off_for_an_undecided_dish_or_a_whole_restaurant(decide):
+    pull = [("gamma-2", "", "Stew", "", "14"), ("gamma-2", "", "Rice", "", "9")]
+    shops, _, _ = decide([OWN, (2, "all-day", "Mains", "Stew", "13", "strong")], pull,
+                         [("gamma-2", 2, "approve", "Stew"), ("gamma-2", 3, "approve", "Rice")],
+                         fixes=[("alpha", 1, "", "no"), ("gamma-2", "", "", "no")])
+    assert {n: o.get("lunch") for n, o in offers(shops["Alpha"]).items()} == {1: False, 2: None}
+    assert {n: o.get("lunch") for n, o in offers(shops["Gamma"]).items()} == {2: False, 3: False}
+
+
+def test_a_later_decisions_file_corrects_an_earlier_one(decide):
+    shops, data, log = decide(
+        [OWN, (2, "all-day", "Mains", "Stew", "13", "strong")],
+        [("gamma-2", "", "Stew", "", "14"), ("gamma-2", "", "Rice", "", "9"), ("gamma-2", "", "Eggs", "", "8")],
+        [("gamma-2", 3, "approve", "Rice"), ("gamma-2", 5, "reject", "Eggs"), ("gamma-2", 2, "approve", "Stew")],
+        later=[("gamma-2", 3, "reject", "Rice"), ("gamma-2", 5, "approve", "Eggs")],
+    )
+    assert set(offers(shops["Gamma"])) == {2, 5}
+    assert "3" in data["dishes"]  # it was offered once, so a saved taste for it still works
+    assert "2 approved, 0 of them without an offering; 1 rejected" in log
+
+
 @pytest.mark.parametrize(
     ("fix", "message"),
     [
-        (("gamma-2", 3, "", "no"), "3: a line fix needs an approved dish"),
-        (("gamma-2", 4, "", "no"), "4: a line fix needs an approved dish"),
+        (("gamma-2", 3, "", "no"), "3: a line fix needs a dish offered there"),
+        (("gamma-2", 3, "Stew", ""), "3: a line fix needs an approved dish"),
+        (("gamma-2", "", "Stew", ""), "every dish.: a line fix needs an approved dish"),
+        (("gamma-2", 2, "", "", "a-9"), "2: the restaurant's own menu has no line a-9"),
+        (("gamma-2", 4, "", "no"), "4: a line fix needs a dish offered there"),
         (("gamma-2", 2, "Not there", ""), "2: no menu line has the wording"),
         (("gamma-2", 2, "", ""), "2: a line fix needs a menu line"),
         (("gamma-2", 2, "", "yes"), "2: a line fix needs a menu line, or lunch set to no"),

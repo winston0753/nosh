@@ -16,7 +16,7 @@ The page ranks at "meal time" with no model call, matching the rule that meal-ti
 3. Similarity is precomputed by `build_data.py`: weighted Jaccard over ingredients (centrality and rarity) and over tag attributes (rarity), plus spice and heaviness. It is the same measure the catalog explorer uses.
 4. Another passes on that dish and makes its restaurant less likely. Not today ends the meal. Go is final for the meal.
 
-The build leaves out party trays, catering, children's menus and happy hour, and marks a dish found only as a starter, or only on a dinner or breakfast menu, with `lunch: false`. Where a restaurant's own pages disagree on hours, only the hours they agree on are kept (D062).
+The build leaves out party trays, catering, children's menus and happy hour, and marks a dish found only as a starter (spring-roll sections count as starters), or only on a dinner or breakfast menu, with `lunch: false`. Where a restaurant's own pages disagree on hours, only the hours they agree on are kept (D062). A combo or package line comes after the dish by itself, and a market-price line after one with a price.
 
 The menu-to-dish matches it relies on are generated. By default none has been reviewed; with `--decisions` (below), the dishes approved or rejected in a review replace them, and an earlier match of a menu line that the review gave to another dish is dropped (D066). The San Mateo decisions of December 2026 were made by agents, not by the owner by hand.
 
@@ -43,12 +43,20 @@ uv run --no-project --with openpyxl python prototypes/lunch-pick/decisions_csv.p
 python3 prototypes/lunch-pick/build_data.py data/pilot san-mateo-downtown /tmp/lunch-pick.json \
     --catalog data/pilot/.work/catalog-1.4.json.gz \
     --decisions /tmp/decisions.csv \
+    --decisions /tmp/decisions-extra.csv \
     --pull data/pilot/.work/load-2026-12-22/menus/menus-load \
     --line-fixes /tmp/line-fixes.csv \
     --hours data/pilot/hours-extra.csv
 ```
 
-`--hours` (hours gathered later) and `--line-fixes` are optional. The second is a small CSV, also private, with the columns `store`, `dish_id`, `menu_says` and `lunch`: for an approved dish it names another line of the pull to show, written as in the decisions, or says with `no` that the dish is not a lunch there.
+The second `--decisions` file, `--hours` (hours gathered later) and `--line-fixes` are optional. A later decisions file corrects the earlier one dish by dish, so the reviewed workbook stays as it is.
+
+`--line-fixes` is a small CSV, also private, with these columns:
+
+- `store` and `dish_id`: the dish at that restaurant. An empty `dish_id` means every dish there, and works only with `lunch`.
+- `menu_says`: for an approved dish, another line of the pull to show, written as in the decisions.
+- `own_line` (the column may be missing): for an approved dish, the `line_id` of the line to show from the restaurant's own menu. A line named in either column is shown without the restaurant's other lines for the dish.
+- `lunch`: `no` when the dish is not a lunch there, whether or not it was decided on. To undo it, delete the row and build again.
 
 It prints any approved dish left without an offering, the earlier matches dropped because their menu line went to another dish, how many earlier matches were not decided on, and the restaurants with no opening hours, which the app never suggests.
 
