@@ -1,0 +1,45 @@
+# Fly.io settings for the API (D030). See "Deploy the API" in README.md.
+# Secrets are never written here: set them with `fly secrets import`.
+
+# Placeholder name, also the address: https://<app>.fly.dev. Easy to change before
+# the first deploy (here and in `fly apps create`). The name Nosh is under
+# trademark review.
+app = "nosh-api-winston"
+primary_region = "sjc"
+
+[env]
+  APP_ENVIRONMENT = "production"
+  # Never set AUTH_LOCAL_DEV here. The server refuses to start with it.
+
+[deploy]
+  # Runs once in a temporary machine. If it fails, the deploy stops and the
+  # running version stays.
+  release_command = "alembic upgrade head"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stops when idle and starts on the next request, which then waits a few
+  # seconds. Set min_machines_running = 1 when something must always run, such as
+  # the notification worker (Milestone 6).
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    hard_limit = 40
+
+  # /health/live does not touch the database, so a database outage does not take
+  # the machine out of service. /health/ready checks the database.
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health/live"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

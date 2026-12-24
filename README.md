@@ -306,6 +306,69 @@ npm run typecheck && npm run lint && npm test -- --runInBand
 npx expo install --check && npx expo-doctor
 ```
 
+## Deploy the API
+
+The API runs on one small Fly.io machine with the Supabase project's Postgres (D030), first deployed on 2026-12-24. For a later deploy, only step 3 is needed. Run everything from `services/api`, signed in to the [Fly command-line tool](https://fly.io/docs/flyctl/install/).
+
+**1. Prepare the database, before the first deploy.** In the Supabase SQL editor:
+
+```sql
+create extension if not exists postgis with schema extensions;
+create extension if not exists "uuid-ossp" with schema extensions;
+
+select e.extname, n.nspname from pg_extension e
+join pg_namespace n on n.oid = e.extnamespace
+where e.extname in ('postgis', 'uuid-ossp');   -- both must say: extensions
+```
+
+PostGIS must not be in `public`: anyone with the app's publishable key could then change its tables. The migrations refuse to run until it is in `extensions`. It can't be moved, so if it is elsewhere and nothing uses it yet, drop it and create it again.
+
+**2. Create the app and set its secrets.** The name is a placeholder; to change it, use the new name here and in `fly.toml`.
+
+```bash
+fly apps create nosh-api-winston
+fly secrets import --stage
+```
+
+The second command waits for input. Paste these lines with the real values, press Return, then Ctrl-D. This keeps the values out of your shell history.
+
+```
+DATABASE_URL=postgresql://postgres:<password>@db.<project>.supabase.co:5432/postgres?sslmode=require
+SUPABASE_URL=https://<project>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<service-role or secret key>
+```
+
+- Copy the connection string from Supabase's **Connect** dialog and add `?sslmode=require`. Use the **direct connection** (IPv6 only, without Supabase's IPv4 add-on) or the **session pooler** (IPv4, user `postgres.<project>`). Both use port 5432. Never use the transaction pooler on port 6543: it breaks the API's prepared statements.
+- Percent-encode special characters in the password: `@` is `%40`, `/` is `%2F`, `#` is `%23`, `%` is `%25`.
+- Add no other options to the address: the API's driver rejects ones such as `application_name`.
+- `sslmode=require` encrypts the connection but does not check the server's identity. `verify-full` would, but needs Supabase's certificate in the image; not set up.
+- A project still on the legacy shared JWT secret also needs `SUPABASE_JWT_SECRET`.
+- Never set `AUTH_LOCAL_DEV`. The server refuses to start with it in production.
+
+**3. Deploy and check.**
+
+```bash
+fly deploy --ha=false    # one machine; the default makes two
+curl https://nosh-api-winston.fly.dev/health/live     # the server is up
+curl https://nosh-api-winston.fly.dev/health/ready    # it reaches the database
+fly logs
+```
+
+Each deploy first runs `alembic upgrade head` in a temporary machine. If that fails, the deploy stops and the running version stays. The machine stops when idle, so the first request after a pause takes longer (not yet timed on Fly.io).
+
+A new database is empty, and both checks pass anyway: load the catalog, restaurants and menus next. On Supabase's Free plan a project pauses after about a week with little database activity; `/health/live` stays green, but requests fail until it is resumed in the dashboard.
+
+The image has no batch jobs. Run those from your own machine with `DATABASE_URL` set to the same database; use the session pooler if your network has no IPv6.
+
+**Roll back** to an earlier image:
+
+```bash
+fly releases --image
+fly deploy --ha=false --skip-release-command --image <image from the list>
+```
+
+`--skip-release-command` is needed when the newer version added a migration, because the older image doesn't know that migration and would fail. This rolls back the code only; the database keeps the newer schema, so check that the older code can run on it. Avoid `alembic downgrade` in production: it can delete data, and below `0002` it opens the tables to Supabase's Data API again.
+
 ## Project structure
 
 ```
@@ -351,7 +414,7 @@ docs/                 Historical research and early design notes (not canonical)
 - **Price ceiling not applied.** You can set one in the app, but ranking doesn't use it yet.
 - **No offline retry.** Failed writes are not queued for retry.
 - **Dishes only in the personal build.** The normal app still suggests restaurants. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
-- **Not shipped.** It runs locally. Hosting and a TestFlight build for testers are still to come; only the owner's personal build is on TestFlight (`apps/mobile/eas.json`, profile `personal`), uploaded on 2026-12-16.
+- **Not shipped.** The API is [deployed](#deploy-the-api), but no app build uses it. A TestFlight build for testers is still to come; only the owner's personal build is on TestFlight (`apps/mobile/eas.json`, profile `personal`), uploaded on 2026-12-16.
 
 ## Documentation
 

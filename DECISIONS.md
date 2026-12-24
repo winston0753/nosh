@@ -548,7 +548,7 @@ The identifier is permanent once the App Store Connect app record exists. The Go
 
 ## D030 — Host the API on Fly.io with Supabase Postgres
 
-- **Status:** Accepted (not yet deployed). D048 (2026-11-17) places the deployment in Milestone 6, because the notification worker needs a running server
+- **Status:** Implemented (deployed 2026-12-24, ahead of Milestone 6, where D048 had placed it; no app build uses it yet)
 - **Date:** 2026-10-26
 
 ### Decision

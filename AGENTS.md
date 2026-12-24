@@ -47,7 +47,7 @@ This section has three separate parts. Keep them separate when you write about t
 - **Personal mode (D051, 2026-12-11; D052, 2026-12-16; D055, 2026-12-21; all implemented, owner's phone only):** with `EXPO_PUBLIC_NOSH_MODE=personal`, the app skips sign-in and the backend and runs an owner-only dish-first loop on the phone from bundled, git-ignored San Mateo data (`apps/mobile/app/personal/`, `apps/mobile/src/personal/`): dish pick, Go / Another / Not today, dine in / takeout / delivery handoff, after-meal confirmation, on-device history and a local weekday reminder. D052 (2026-12-16) made Today a one-screen lunch ticket and made the reminder name the pick. D055 (2026-12-21) offers each dish once per lunch and halves the score of a dish shown in the past seven days. It has 110 dish pictures, the real app icon, and an EAS project link; the first personal build was uploaded to TestFlight on 2026-12-16. Its departures from the product rules apply only to the owner's phone. It is not the server-backed pilot; the milestones below are unchanged.
 - **Tests:** run the checks in `README.md` for current results. Do not rely on test counts written anywhere.
 
-Still decided and unchanged: bundle identifier `com.winstontang.nosh` (D029); Fly.io with Supabase Postgres (D030, not deployed); private cohort (D009); no background location (D010; D017 as amended by D035).
+Still decided and unchanged: bundle identifier `com.winstontang.nosh` (D029); Fly.io with Supabase Postgres (D030; deployed 2026-12-24, no users, and the app does not use it yet); private cohort (D009); no background location (D010; D017 as amended by D035).
 
 ### 2. Accepted but not implemented (the dish-first pivot, 2026-11-10, with additions to 2026-12-23)
 
