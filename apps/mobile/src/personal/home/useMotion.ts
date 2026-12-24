@@ -10,6 +10,7 @@ import type { Today } from '../useToday';
 
 /** The tab Today is on. */
 export const TODAY = 1;
+export const YOU = 2;
 export const GLIDE = { duration: 650, easing: Easing.bezier(0.5, 0, 0.15, 1) };
 export const RELEASE = { duration: 380, easing: Easing.out(Easing.cubic) };
 

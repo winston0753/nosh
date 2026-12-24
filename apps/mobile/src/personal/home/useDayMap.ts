@@ -8,6 +8,7 @@ import { dayRoads, dayTowns, type Road, type Town } from '../map/roads';
 import { usePersonal } from '../PersonalProvider';
 
 export interface DayMap {
+  atlas: Atlas;
   towns: Town[];
   roads: Road[];
   /** Regions the user has eaten in. */
@@ -15,8 +16,9 @@ export interface DayMap {
   toTry: Readonly<Record<RegionName, number>>;
 }
 
-export function useDayMap(picks: readonly number[]): DayMap | null {
-  const { data, settings, events, lunch, mapSet, saveMapSet } = usePersonal();
+/** Every dish's place on the map; null for a moment after opening. */
+export function useAtlas(): Atlas | null {
+  const { data } = usePersonal();
   const [atlas, setAtlas] = useState<Atlas | null>(null);
   useEffect(() => {
     if (!data.ok) return;
@@ -24,13 +26,20 @@ export function useDayMap(picks: readonly number[]): DayMap | null {
     const later = setTimeout(() => setAtlas(buildAtlas(pilot)), 60);
     return () => clearTimeout(later);
   }, [data]);
+  return atlas;
+}
+
+/** `justEaten` is a dish logged a moment ago, which must be on the map at once. */
+export function useDayMap(picks: readonly number[], justEaten: number | null = null): DayMap | null {
+  const { settings, events, lunch, mapSet, saveMapSet } = usePersonal();
+  const atlas = useAtlas();
 
   const history = useMemo(() => mapHistory(events, settings.seeds), [events, settings.seeds]);
   // The deck is a new array at every render; its content rarely changes.
   const pickKey = picks.join(',');
   const set = useMemo(
-    () => (atlas ? selectDayMap(atlas, history, pickKey ? pickKey.split(',').map(Number) : [], lunch.key, mapSet) : null),
-    [atlas, history, pickKey, lunch.key, mapSet],
+    () => (atlas ? selectDayMap(atlas, history, pickKey ? pickKey.split(',').map(Number) : [], lunch.key, mapSet, justEaten) : null),
+    [atlas, history, pickKey, lunch.key, mapSet, justEaten],
   );
   useEffect(() => {
     // Not after Erase, which leaves nothing on the phone.
@@ -45,6 +54,6 @@ export function useDayMap(picks: readonly number[]): DayMap | null {
     const toTry = Object.fromEntries(
       REGION_NAMES.map((r) => [r, atlas.lunchCounts[r] - tried.filter((p) => p.region === r && p.lunch).length]),
     ) as Record<RegionName, number>;
-    return { towns, roads: dayRoads(atlas, towns), tasted: new Set(tried.map((p) => p.region)), toTry };
+    return { atlas, towns, roads: dayRoads(atlas, towns), tasted: new Set(tried.map((p) => p.region)), toTry };
   }, [atlas, set, history, pickKey]);
 }

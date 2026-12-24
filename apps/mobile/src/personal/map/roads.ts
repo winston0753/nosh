@@ -21,6 +21,8 @@ export interface Road {
   b: number;
   solid: boolean;
   path: string;
+  /** The welcome picture's road, seen from close by. */
+  wide?: boolean;
 }
 
 /** A town is 85 units in radius; this leaves a gap beside it. */

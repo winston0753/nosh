@@ -24,7 +24,7 @@ import {
   type SkImage,
 } from '@shopify/react-native-skia';
 import { HankenGrotesk_600SemiBold } from '@expo-google-fonts/hanken-grotesk/600SemiBold';
-import React, { memo, useEffect } from 'react';
+import React, { memo, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { dishImage } from '../dishImages';
@@ -76,7 +76,10 @@ export interface MapCanvasProps {
   deck: readonly (DeckStop | null)[];
   /** Regions with a tried dish; the others are pale. */
   tasted: ReadonlySet<RegionName>;
-  toTry: Readonly<Record<RegionName, number>>;
+  /** Dishes left to try in each region, or null to leave the counts out. */
+  toTry: Readonly<Record<RegionName, number>> | null;
+  /** No names at all: the welcome picture. */
+  bare?: boolean;
   selected: number | null;
   /** While the pick is face down, the map must not give it away. */
   hidePicks: boolean;
@@ -93,7 +96,7 @@ export default memo(function MapCanvas(props: MapCanvasProps) {
 
 const styles = StyleSheet.create({ canvas: { flex: 1 } });
 
-function Scene({ screen, motion, towns, roads, deck, tasted, toTry, selected, hidePicks }: MapCanvasProps) {
+function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, selected, hidePicks }: MapCanvasProps) {
   const { camera, tab, hop, from, to } = motion;
   const font = useFont(HankenGrotesk_600SemiBold, 13);
   const regionFont = useFont(require('../../../assets/fonts/BricolageGrotesque-ExtraBold.ttf'), 15);
@@ -124,14 +127,18 @@ function Scene({ screen, motion, towns, roads, deck, tasted, toTry, selected, hi
   /** Names are for the Map tab; elsewhere they would sit under the sheet or be cut by the edge. */
   const labelsShown = useDerivedValue(() => mapShown.get() * Math.min(1, Math.max(0, 1.6 - tab.get())));
 
-  const fill = (r: RegionName) => (tasted.has(r) ? REGION_FILL[r].fill : REGION_FILL[r].pale);
-
   return (
     <Group transform={transform}>
-      <Fill color={fill('Char and grill')} />
+      <Fill color={REGION_FILL['Char and grill'].pale} />
+      <Ink on={tasted.has('Char and grill')}>
+        <Fill color={REGION_FILL['Char and grill'].fill} />
+      </Ink>
       {REGION_SHAPES.map((r) => (
         <Group key={r.region}>
-          <Path path={r.path} color={fill(r.region)} />
+          <Path path={r.path} color={REGION_FILL[r.region].pale} />
+          <Ink on={tasted.has(r.region)}>
+            <Path path={r.path} color={REGION_FILL[r.region].fill} />
+          </Ink>
           <Path path={r.path} color={SHEET} style="stroke" strokeWidth={13} />
         </Group>
       ))}
@@ -150,10 +157,10 @@ function Scene({ screen, motion, towns, roads, deck, tasted, toTry, selected, hi
           mapShown={mapShown}
         />
       ))}
-      {font && regionFont && (
+      {font && regionFont && !bare && (
         <Group opacity={labelsShown}>
           {REGION_NAMES.map((region) => (
-            <RegionLabel key={region} region={region} count={toTry[region]} font={regionFont} small={font} scale={labelScale} />
+            <RegionLabel key={region} region={region} count={toTry && toTry[region]} font={regionFont} small={font} scale={labelScale} />
           ))}
           {towns.map((town, i) => (
             <TownLabel
@@ -189,14 +196,27 @@ function useArrival() {
   return fade;
 }
 
+/** Color over pencil: it comes in when a region or a dish becomes the user's own, and is simply there if it already was. */
+function useInk(on: boolean) {
+  const ink = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    ink.set(withTiming(on ? 1 : 0, { duration: 700 }));
+  }, [on, ink]);
+  return ink;
+}
+
+function Ink({ on, children }: { on: boolean; children: ReactNode }) {
+  return <Group opacity={useInk(on)}>{children}</Group>;
+}
+
 function RoadLine({ road, shown }: { road: Road; shown: SharedValue<number> }) {
   const arrival = useArrival();
   const opacity = useDerivedValue(() => arrival.get() * shown.get());
   return (
     <Group opacity={opacity} style="stroke" strokeCap="round">
-      <Path path={road.path} color={SHEET} strokeWidth={22} />
+      <Path path={road.path} color={SHEET} strokeWidth={road.wide ? 66 : 22} />
       {road.solid ? (
-        <Path path={road.path} color={ORANGE} strokeWidth={9} />
+        <Path path={road.path} color={ORANGE} strokeWidth={road.wide ? 30 : 9} />
       ) : (
         <Path path={road.path} color={SOFT} strokeWidth={6}>
           <DashPathEffect intervals={[2, 15]} />
@@ -251,6 +271,9 @@ function TownMark({ town, pick, hero, selected, motion, mapShown }: TownMarkProp
   const amount = useHero(motion, hero);
   // Expo's `require` gives a number, which is what Skia loads.
   const picture = useImage(dishImage(town.dishId) as DataSourceParam);
+  // A dish eaten while the map is open turns from pencil to color where it stands.
+  const [wasPencil] = useState(!town.tried);
+  const ink = useInk(town.tried);
   const size = town.tried ? (town.loved ? 1.06 : 1) : 0.92;
 
   const place = useDerivedValue(() => [
@@ -266,7 +289,10 @@ function TownMark({ town, pick, hero, selected, motion, mapShown }: TownMarkProp
       {town.tried && <Circle cx={9} cy={13} r={R} color={REGION_FILL[town.region].pool} />}
       <Circle r={R} color={town.tried ? '#ffffff' : SHEET} />
       <Group clip={FACE_CLIP}>
-        <Face picture={picture} tried={town.tried} />
+        {(wasPencil || !town.tried) && <Face picture={picture} tried={false} />}
+        <Group opacity={ink}>
+          <Face picture={picture} tried />
+        </Group>
       </Group>
       {!town.tried && (
         <Circle r={R - 3} style="stroke" strokeWidth={pick >= 0 ? 9 : 5} color={pick >= 0 ? ORANGE : SOFT}>
@@ -302,15 +328,17 @@ function Face({ picture, tried }: { picture: SkImage | null; tried: boolean }) {
 }
 
 function LovedPin({ town, scale, shown }: { town: Town; scale: SharedValue<number>; shown: SharedValue<number> }) {
+  const drop = useArrival();
   const place = useDerivedValue(() => [
     { translateX: town.x + 62 },
-    { translateY: town.y - 50 },
+    { translateY: town.y - 50 - 90 * (1 - drop.get()) },
     { scale: 0.7 * scale.get() },
     { translateX: -20 },
     { translateY: -46.5 },
   ]);
+  const opacity = useDerivedValue(() => shown.get() * Math.min(1, drop.get() * 2));
   return (
-    <Group transform={place} opacity={shown}>
+    <Group transform={place} opacity={opacity}>
       <Path path={PIN} color={ORANGE} />
       <Path path={PIN} color="#ffffff" style="stroke" strokeWidth={3} strokeJoin="round" />
       <Group transform={[{ translateX: 20 }, { translateY: 19.5 }, { scale: 0.285 }]}>
@@ -362,7 +390,7 @@ function TownLabel({ town, room, pick, selected, scale, font }: TownLabelProps) 
 
 interface RegionLabelProps {
   region: RegionName;
-  count: number;
+  count: number | null;
   font: SkFont;
   small: SkFont;
   scale: SharedValue<number>;
@@ -380,7 +408,7 @@ function RegionLabel({ region, count, font, small, scale }: RegionLabelProps) {
       {lines.map((line, i) => (
         <Text key={line} x={-font.measureText(line).width / 2} y={i * 15} text={line} font={font} color={ink} />
       ))}
-      <Text x={-small.measureText(under).width / 2} y={lines.length * 15} text={under} font={small} color={ink} />
+      {count !== null && <Text x={-small.measureText(under).width / 2} y={lines.length * 15} text={under} font={small} color={ink} />}
     </Group>
   );
 }

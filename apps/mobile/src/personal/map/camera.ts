@@ -37,7 +37,7 @@ export interface Stage {
 export const PAINTING = 213.4;
 
 /** Sees `point` at screen height `y`. */
-function aim(screen: Screen, point: MapPoint, y: number, s: number): Camera {
+export function aim(screen: Screen, point: MapPoint, y: number, s: number): Camera {
   'worklet';
   return { x: point.x, y: point.y + (screen.h / 2 - y) / s, s };
 }
