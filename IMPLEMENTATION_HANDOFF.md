@@ -360,7 +360,7 @@ Other rows not re-checked since 2026-10-26. Never print key values.
 | Google Cloud | Places API (New) and Maps SDK for iOS are enabled. Keys are restricted by API and by bundle ID. A budget alert and daily quotas are set; the spend cap cannot cover Maps, so the quotas are the hard stop. **These keys were set up for the superseded D021 plan. Whether they are used at all under the pivot (for example for place IDs or live status) is an open question (questions 4 and 5)** |
 | Expo | Expo account set up; the app is linked to its EAS project (PR #20, 2026-12-17) |
 | Apple Developer Program | Approved 2026-12-13. The app exists in App Store Connect; the personal build was uploaded to TestFlight on 2026-12-16 |
-| Fly.io | No Fly account yet (D030). Needed for deployment |
+| Fly.io | Deployed 2026-12-24 as `nosh-api-winston` (D030; README, "Deploy the API"). No users; no app build uses it yet |
 | Domain, privacy policy | Postponed until before outside testers; an in-app link to the policy is required by then (D061). The link is built and appears once `EXPO_PUBLIC_PRIVACY_POLICY_URL` is set |
 | App icon | Done: the real icon landed in PR #16 (2026-12-14) |
 

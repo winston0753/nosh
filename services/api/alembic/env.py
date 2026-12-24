@@ -4,7 +4,7 @@ import os
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import Connection, engine_from_config, pool, text
 
 # Import all models so metadata is populated
 from app.catalog.models import (  # noqa: F401
@@ -14,6 +14,7 @@ from app.catalog.models import (  # noqa: F401
     DishFactMark,
     DishIngredient,
 )
+from app.config import database_url_for
 from app.core.database import Base
 from app.menus.models import MenuItem  # noqa: F401
 from app.notifications.models import DeviceToken, NotificationDelivery  # noqa: F401
@@ -34,9 +35,8 @@ target_metadata = Base.metadata
 # Override URL from DATABASE_URL env var if set (for CI and local dev).
 db_url = os.getenv("DATABASE_URL")
 if db_url:
-    import re
-
-    db_url = re.sub(r"^postgresql(\+\w+)?://", "postgresql+psycopg2://", db_url)
+    # Alembic's config treats "%" as special, and a password may hold one.
+    db_url = database_url_for("psycopg2", db_url).replace("%", "%%")
     config.set_main_option("sqlalchemy.url", db_url)
 
 
@@ -92,6 +92,34 @@ def include_object(
 
 
 # ---------------------------------------------------------------------------
+# Supabase: PostGIS must be in the extensions schema
+# ---------------------------------------------------------------------------
+
+
+def require_postgis_in_extensions_schema(connection: Connection) -> None:
+    """Stop before migrating a Supabase database whose PostGIS is not set up.
+
+    Migration 0001 would install PostGIS in ``public``.  Supabase's superuser then
+    owns its tables there, 0002 cannot revoke them, and anyone with the app's
+    publishable key could change ``spatial_ref_sys``.
+    """
+    row = connection.execute(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'supabase_admin'), "
+            "(SELECT n.nspname FROM pg_extension e "
+            "JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'postgis')"
+        )
+    ).one()
+    is_supabase, postgis_schema = row
+    if is_supabase and postgis_schema != "extensions":
+        raise RuntimeError(
+            "PostGIS must be installed in the 'extensions' schema before migrating a "
+            f"Supabase database (found: {postgis_schema or 'not installed'}). "
+            "See 'Deploy the API' in README.md."
+        )
+
+
+# ---------------------------------------------------------------------------
 # Standard Alembic offline / online runners
 # ---------------------------------------------------------------------------
 
@@ -117,6 +145,8 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
+        require_postgis_in_extensions_schema(connection)
+        connection.rollback()  # End the read, so Alembic opens its own transaction.
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

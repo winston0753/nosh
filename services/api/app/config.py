@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 # Only true loopback addresses are considered local.  0.0.0.0 and *.local are NOT.
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -26,6 +27,22 @@ def _is_loopback_database(url: str) -> bool:
         return host in _LOOPBACK_HOSTS
     except Exception:
         return False
+
+
+def database_url_for(driver: str, url: str) -> str:
+    """Return the database URL for a driver: "asyncpg" (the API) or "psycopg2" (Alembic).
+
+    The two drivers name the TLS option differently (``ssl`` and ``sslmode``) and
+    each refuses the other's name, so one DATABASE_URL works for both.
+    """
+    parsed = make_url(re.sub(r"^postgres(ql)?(\+\w+)?://", f"postgresql+{driver}://", url))
+    query = dict(parsed.query)
+    sslmode = query.pop("sslmode", None)
+    ssl = query.pop("ssl", None)
+    mode = sslmode or ssl
+    if mode:
+        query["ssl" if driver == "asyncpg" else "sslmode"] = mode
+    return parsed.set(query=query).render_as_string(hide_password=False)
 
 
 def _normalise_supabase_url(url: str) -> str:
@@ -82,9 +99,7 @@ class Settings(BaseSettings):
 
     @property
     def async_database_url(self) -> str:
-        url = self.database_url
-        url = re.sub(r"^postgresql(\+\w+)?://", "postgresql+asyncpg://", url)
-        return url
+        return database_url_for("asyncpg", self.database_url)
 
     @property
     def normalised_supabase_url(self) -> str:

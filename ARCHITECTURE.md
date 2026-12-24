@@ -63,7 +63,7 @@ Nosh Meals and social features are possible later extensions. Nothing in this do
         Supabase Auth (email code) verifies users
 ```
 
-There is no notification worker, no push sending, no outside place provider, and no deployed environment. The API is not yet deployed to Fly.io (D030 is accepted, not done).
+There is no notification worker, no push sending and no outside place provider. The API has run on Fly.io with Supabase Postgres since 2026-12-24 (D030); it has no users, and no app build uses it.
 
 ### 3.2 Planned (not implemented)
 
@@ -679,7 +679,7 @@ Implemented today:
 - Signature verification uses the project's JWKS (`{SUPABASE_URL}/auth/v1/.well-known/jwks.json`, RS256/ES256 asymmetric signing keys), so the API needs no shared JWT secret. `SUPABASE_JWT_SECRET` (HS256) exists only for projects still on the legacy shared secret; leave it empty for new projects.
 - Local/test environments use a UUID-bypass adapter (`AUTH_LOCAL_DEV=true`) restricted to loopback database hosts and guarded by `APP_ENVIRONMENT`.
 - The Supabase Data API is blocked at the database level (migration 0002 revokes all privileges from the `anon` and `authenticated` roles; D014).
-- FastAPI connects as the postgres superuser (local Docker) or a Supabase service-role credential (production, planned).
+- FastAPI connects as the superuser (local Docker) or as Supabase's `postgres` role (production). That role is not a superuser, but it owns the product tables. PostGIS must be in Supabase's `extensions` schema: in `public`, its tables belong to Supabase's superuser and migration 0002 cannot revoke them. `alembic/env.py` refuses to migrate otherwise.
 - The mobile app does not directly write product tables.
 - Database row-level security is defense in depth, not a substitute for API authorization.
 
@@ -805,7 +805,7 @@ Planned additions: notification deduplication; single-commit confirmation with i
 D048 places the first EAS/TestFlight build and the Fly.io deployment in Milestone 6 (notification worker and meal area), because push needs a real build and the worker needs a running server. The real app icon is done (PR #16). A separate owner-only personal build (D051) already exists and has been on TestFlight since 2026-12-16; it does not count as the Milestone 6 build.
 
 - separate Supabase project with PostGIS
-- API on Fly.io, connecting through Supabase's direct or session connection (not the transaction pooler); `alembic upgrade head` as a release step (D030)
+- API on Fly.io, connecting through Supabase's direct or session connection (not the transaction pooler); `alembic upgrade head` as a release step (D030). Done by hand on 2026-12-24 (`services/api/Dockerfile`, `fly.toml`; README, "Deploy the API"). Each server opens at most 5 database connections, to fit the session pooler's limit
 - migration-only database changes through CI/CD
 - protected secrets
 - EAS/TestFlight build with bundle identifier `com.winstontang.nosh` (D029)

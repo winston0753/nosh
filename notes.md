@@ -1,5 +1,16 @@
 # Project Notes
 
+## 2026-12-24 — The API is deployed (D030)
+
+Branch `deploy/fly-api`, from `main` at `48010fa`. No migration, route or ranking change. Deployed by the owner to Fly.io (`nosh-api-winston`, San Jose) with the existing Supabase project, through the session pooler. The catalog, restaurants, menus and offerings were copied from the owner's development database; all row counts matched (376 MB of the Free plan's 500 MB). Nothing is published, and no app build uses the server.
+
+- **Added:** `services/api/Dockerfile`, `.dockerignore` and `fly.toml`, and "Deploy the API" in `README.md`. The image leaves out `jobs/`, which the owner runs from their own machine.
+- **Size:** the API used about 80 MB at rest and 110 MB after 800 requests, 40 users at a time, in a container limited to 256 MB; the migration step peaked at 65 MB. So `fly.toml` asks for 256 MB.
+- **Fixed for Supabase:** one `DATABASE_URL` now works for both database drivers, which name the TLS option differently; a `%` in the password no longer breaks Alembic; the API opens at most 5 connections (it was 15, about the whole session pooler).
+- **PostGIS must be in the `extensions` schema.** Left alone, migration 0001 puts it in `public`, where the `anon` role can then write to `spatial_ref_sys`. `alembic/env.py` now stops with an explanation instead. No merged migration was changed.
+- **Checked** on Supabase's own Postgres image (17.6), as its `postgres` role and over TLS: migrations up, down and up, `alembic check`, and the integration tests. On the live server: both health checks pass, requests without a valid token get 401, and Supabase's Data API refuses the product tables. **Not checked:** a real sign-in, account deletion, and the wait when the machine wakes.
+- **Open:** the interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are public in production. A database function added to `public` later would be callable through Supabase's Data API, because 0002's default revoke does not cover PUBLIC there; none exists today.
+
 ## 2026-12-23 — Milestone 3 and 4 questions answered by the owner (D063, D064)
 
 Branch `docs/milestone-3-4-answers`, from `main` at `b19ff1f`. `main` is merged in, and the two decisions were renumbered because PR #36 took D062. **Docs only: no code changed, and neither milestone has started.**
