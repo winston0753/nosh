@@ -9,6 +9,7 @@ This repository holds the parts that are built today:
 | Part | What it does | Where |
 |---|---|---|
 | **Suggestion API** | Ranks restaurants for a meal window, runs the Go / Another / Not today / Been here session, and records visits, ratings, history and progress | [`services/api/`](services/api/) |
+| **Dish suggestions (server only)** | Onboarding answers, dish search, and one dish at one restaurant in a pilot area. No real dish is published and the app does not use it yet | [`services/api/app/suggestions/dishes.py`](services/api/app/suggestions/dishes.py), [`services/api/app/recommendations/`](services/api/app/recommendations/) |
 | **Mobile app** | Sign-in, meal-time setup, the suggestion screen, visit confirmation, history and progress | [`apps/mobile/`](apps/mobile/) |
 | **Dish catalog** | Labelling rules, a report on how the catalog was generated and scored, and a 500-dish sample. The API project has its tables, loader and batch scorer | [`catalog/`](catalog/), [`services/api/app/catalog/`](services/api/app/catalog/) |
 | **Dish-first prototypes** | Two web pages: a phone-first lunch pick that suggests one dish at a real San Mateo restaurant, and a catalog explorer | [`prototypes/`](prototypes/) |
@@ -53,7 +54,7 @@ Nosh is moving from suggesting a restaurant to suggesting one specific dish ther
 
 Each batch is scored against hidden answer-key dishes. The answer key was itself drafted by agents, so the scores measure consistency, not accuracy. The [run report](catalog/run-report-2026-12.md) gives the agreement for every field and lists the open problems.
 
-The full catalog and the pipeline that made it are kept outside this repository. Catalog 1.0 has 5,495 dishes; [catalog 1.1](catalog/README.md#catalog-11) has 10,000 and does not meet the pass mark in D053, a gap the owner accepted. This repository has the rules, the run report for 1.0 and a [500-dish sample](catalog/catalog-sample.json) of it. Every record is generated and not yet reviewed by a person. The catalog can be loaded into the database (see [below](#dish-catalog)), but no API route, ranking or screen uses it yet. (The personal build bundles the lunch-pick data file, which was built from the full catalog; it does not read the files in `catalog/`.) Both versions were built under rules v1.1; how versions are numbered and measured is in D053.
+The full catalog and the pipeline that made it are kept outside this repository. Catalog 1.0 has 5,495 dishes; [catalog 1.1](catalog/README.md#catalog-11) has 10,000 and does not meet the pass mark in D053, a gap the owner accepted. This repository has the rules, the run report for 1.0 and a [500-dish sample](catalog/catalog-sample.json) of it. Every record is generated and not yet reviewed by a person. The catalog can be loaded into the database (see [below](#dish-catalog)), and the API's dish search and dish suggestions read it; no app screen does yet. (The personal build bundles the lunch-pick data file, which was built from the full catalog; it does not read the files in `catalog/`.) Both versions were built under rules v1.1; how versions are numbered and measured is in D053.
 
 ## Tech stack
 
@@ -100,7 +101,7 @@ Local-development sign-in only starts when the app environment is local or test 
 
 ### Dish catalog
 
-Optional: nothing in the API or the app uses it yet. You need the full catalog file, which is not in this repository. Run `alembic upgrade head` first.
+Optional: only the dish routes use it, and the app does not call them yet. You need the full catalog file, which is not in this repository. Run `alembic upgrade head` first.
 
 ```bash
 cd services/api
@@ -122,7 +123,7 @@ It exits with 0 for a pass, 1 for a fail and 2 when a file cannot be used, for e
 
 ### Provider menus
 
-Optional: no API route, ranking or screen uses them. This stores the menus of a MealMe pull, a folder that is not in this repository (menus are third-party content; never commit one). MealMe has not confirmed that its content may be stored (D042). Run `alembic upgrade head` first, and load the catalog release the pull's `dish_matches.csv` files were made with.
+Optional: only dish suggestions use them, once reviewed and published. This stores the menus of a MealMe pull, a folder that is not in this repository (menus are third-party content; never commit one). MealMe has not confirmed that its content may be stored (D042). Run `alembic upgrade head` first, and load the catalog release the pull's `dish_matches.csv` files were made with.
 
 ```bash
 cd services/api
@@ -147,7 +148,7 @@ A purge removes the menu items and source rows, but not always the place. A plac
 
 ### Dish offerings
 
-Optional: no API route, ranking or screen uses them. This maps the stored menus to catalog dishes, takes your review, and publishes what you approve. The choices behind it are in D057.
+Optional: only dish suggestions use them. This maps the stored menus to catalog dishes, takes your review, and publishes what you approve. The choices behind it are in D057.
 
 ```bash
 cd services/api
@@ -184,6 +185,20 @@ uv run --frozen python -m jobs.evaluate_menu_mapping.evaluate \
 ```
 
 It only reports unless you add `--min-precision` or `--min-recall`: no pass mark is decided (open question 17).
+
+### Pilot restaurants
+
+Dish suggestions also need each restaurant's pilot area, its opening hours and the owner's yes or no (D064). Load the menus first. The folder holds `places.csv`, `hours.csv` and `exclusions.csv`; the top of `jobs/load_place_facts/loader.py` lists their columns.
+
+```bash
+cd services/api
+
+# Report only. Add --apply to load.
+DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev \
+  uv run --frozen python -m jobs.load_place_facts.loader /path/to/folder
+```
+
+It replaces what is stored for the restaurants listed and leaves the others. An empty `recommended` keeps the earlier answer. A restaurant without hours is never suggested. Never commit these files.
 
 ### Mobile app
 
@@ -377,17 +392,17 @@ services/api/
     api/              Version 1 router
     auth/             Supabase token checks, identity deletion and the local-development adapter
     schedules/        Meal schedule
-    catalog/          Dish catalog: tables, checks, loading, merges, batch scoring
+    catalog/          Dish catalog: tables, checks, loading, merges, batch scoring, search
     menus/            Provider menu items: table, reading a pull, loading, purge
     offerings/        Dish offerings: mapping menu lines, review, publishing, scoring
-    places/           Restaurant data, PostGIS filtering, "been here" state
-    recommendations/  policy_v0 ranking engine (pure functions)
+    places/           Restaurant data, PostGIS filtering, "been here" state, pilot restaurants' hours
+    recommendations/  Ranking (pure functions): policy_v0 for restaurants, dish_v1 for dishes, food limits
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
     visits/           Confirmation, ratings, history, monthly progress
-    users/            Profile, and deletion of product data or the whole account
+    users/            Profile, onboarding answers, and deletion of product data or the whole account
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
-  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, menu mapping, offering review, mapping scorer)
+  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, pilot restaurant facts, menu mapping, offering review, mapping scorer)
   alembic/            Database migrations
   tests/              Unit and integration tests
 apps/mobile/
@@ -411,9 +426,9 @@ docs/                 Historical research and early design notes (not canonical)
 - **Suggestions only when you open the app.** There are no push notifications yet; the database has tables for them, but there is no sending worker.
 - **No reminder after Go.** The confirmation screen opens right after Go; "Remind me later" just closes it.
 - **API-only features.** Place-state edits and rating corrections exist in the API, but the app has no screens for them.
-- **Price ceiling not applied.** You can set one in the app, but ranking doesn't use it yet.
+- **Price ceiling not applied.** The app sets the old 1 to 4 ceiling, which is accepted and unused. Dish suggestions use a limit in dollars (`price_limit_cents`), which the app does not show yet.
 - **No offline retry.** Failed writes are not queued for retry.
-- **Dishes only in the personal build.** The normal app still suggests restaurants. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
+- **Dishes only in the personal build.** The normal app still suggests restaurants. The server can suggest dishes, but none are published. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
 - **Not shipped.** The API is [deployed](#deploy-the-api), but no app build uses it. A TestFlight build for testers is still to come; only the owner's personal build is on TestFlight (`apps/mobile/eas.json`, profile `personal`), uploaded on 2026-12-16.
 
 ## Documentation

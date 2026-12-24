@@ -20,7 +20,7 @@ from app.menus.pull import (
     parse_price,
     read_pull,
 )
-from app.menus.service import DERIVED_FROM_MENUS, PLACE_REFERENCES
+from app.menus.service import DERIVED_FROM_MENUS, PILOT_FACTS, PLACE_REFERENCES
 from tests.menu_samples import line, write_store
 
 
@@ -251,7 +251,7 @@ def test_a_purge_knows_everything_that_can_refer_to_a_place() -> None:
     """A new table with a link to places must be added to one of these lists."""
     known = {
         (column.class_.__tablename__, column.key)
-        for column in (*PLACE_REFERENCES, *DERIVED_FROM_MENUS)
+        for column in (*PLACE_REFERENCES, *DERIVED_FROM_MENUS, *PILOT_FACTS)
     }
     actual = {
         (table.name, key.parent.name)

@@ -775,6 +775,24 @@ def published_offerings(
     )
 
 
+def published_lines(
+    *, sources: Collection[str], expiry_grace: timedelta
+) -> Select[*tuple[Any, ...]]:
+    """Select the menu lines behind the published index: what a card may show.
+
+    Each row has ``offering_id``, ``name``, ``description`` and ``price_cents``.
+    This is provider content: read it live and never copy it (D034).
+    """
+    return (
+        select(
+            OfferingEvidence.offering_id, MenuItem.name, MenuItem.description, MenuItem.price_cents
+        )
+        .join(MenuItem, MenuItem.id == OfferingEvidence.menu_item_id)
+        .join(DishOffering, DishOffering.id == OfferingEvidence.offering_id)
+        .where(DishOffering.published_at.is_not(None), _usable_line(sources, expiry_grace))
+    )
+
+
 async def publish_offerings(
     db: AsyncSession, *, sources: Collection[str], expiry_grace: timedelta, store: str | None
 ) -> PublishReport:

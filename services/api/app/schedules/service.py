@@ -23,6 +23,7 @@ _PLAN_FIELDS = (
     "time_zone",
     "active_days",
     "price_ceiling",
+    "price_limit_cents",
     "notifications_enabled",
 )
 
@@ -68,6 +69,7 @@ async def replace_meal_schedule(
             "time_zone": body.time_zone,
             "active_days": meal.active_days,
             "price_ceiling": meal.price_ceiling,
+            "price_limit_cents": meal.price_limit_cents,
             "notifications_enabled": meal.notifications_enabled,
         }
         stmt = pg_insert(MealSchedule).values(user_id=user_id, meal_type=meal.meal_type, **values)

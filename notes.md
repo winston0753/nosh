@@ -1,5 +1,17 @@
 # Project Notes
 
+## 2026-12-24 — Milestones 3 and 4 on the server: dish onboarding and suggestions (D067)
+
+Branch `milestone-3-4/dish-suggestions`, from `main` at `7d54bce`. Migration `0010`. Server only: no app change, nothing deployed, and no real offering published.
+
+- **Onboarding (D063):** seven food limits, loved dishes, well-known dishes to pin, and dish search. Both kinds of deletion remove the answers.
+- **Price:** `price_limit_cents` in the meal schedule, $25 by default. The old `price_ceiling` stays, accepted and unused.
+- **Suggestions (D064):** a session opened with a pilot `area` suggests dishes with `dish_v1`. A dish that can no longer be eaten is replaced when the app asks again. When nothing fits, the answer says why and may offer a higher price for that meal. Sessions opened with a `location` still suggest restaurants.
+- **New job:** `jobs/load_place_facts` loads each pilot restaurant's area, hours, the owner's yes or no, and dishes that are not a meal there.
+- **Checked against the real catalog**, outside the repository: the similarity matches the lunch-pick prototype's. A full trial through the API on real data is still to do.
+- **Not built:** confirmed meals and what they teach, the pause after two people did not enjoy a dish (both Milestone 5), notifications, and app screens.
+- **Awaiting the owner:** the choices in D067. Question 26 (the scheduled eating time) stays open.
+
 ## 2026-12-24 — The API is deployed (D030)
 
 Branch `deploy/fly-api`, from `main` at `48010fa`. No migration, route or ranking change. Deployed by the owner to Fly.io (`nosh-api-winston`, San Jose) with the existing Supabase project, through the session pooler. The catalog, restaurants, menus and offerings were copied from the owner's development database; all row counts matched (376 MB of the Free plan's 500 MB). Nothing is published, and no app build uses the server.

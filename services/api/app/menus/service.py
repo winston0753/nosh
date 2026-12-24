@@ -36,7 +36,15 @@ from app.core.errors import NoshError
 from app.menus.models import MenuItem
 from app.menus.pull import Pull, PulledStore
 from app.offerings.models import DishOffering, MenuQuestion, OfferingEvidence
-from app.places.models import Place, PlaceCuisine, PlaceSource, UserPlaceState
+from app.places.models import (
+    PilotPlace,
+    Place,
+    PlaceCuisine,
+    PlaceDishExclusion,
+    PlaceHours,
+    PlaceSource,
+    UserPlaceState,
+)
 from app.suggestions.models import Proposal
 from app.visits.models import Visit
 
@@ -48,6 +56,9 @@ PURGEABLE_SOURCES: Final = (MEALME,)
 UNPUBLISHED: Final = "unpublished"
 # These refer to a place too, but they come from its menus and go with them.
 DERIVED_FROM_MENUS: Final = (DishOffering.place_id, MenuQuestion.place_id)
+# Our own facts about a pilot restaurant.  They go with the place and do not keep
+# it, because a kept place also keeps the name and address the source gave.
+PILOT_FACTS: Final = (PilotPlace.place_id, PlaceHours.place_id, PlaceDishExclusion.place_id)
 # Everything else besides place_sources that can refer to a place, and so keeps it.
 PLACE_REFERENCES: Final = (
     Proposal.place_id,

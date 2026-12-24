@@ -15,18 +15,22 @@ from app.core.errors import (
     ConflictError,
     ForbiddenError,
     InvalidStateError,
+    NoshError,
     NotFoundError,
     ValidationFailedError,
 )
 from app.places.models import Cuisine, Place, PlaceCuisine
 from app.places.service import build_candidates, upsert_user_place_state
+from app.recommendations.dish_policy import DISH_POLICY_VERSION, MAX_PICKS
 from app.recommendations.engine import POLICY_VERSION, recommend
 from app.recommendations.priors import build_cuisine_stats
 from app.recommendations.types import CuisineStats, RecommendationResult
 from app.schedules.service import lock_meal_plan
 from app.schedules.validation import check_meal_window_key, parse_meal_window_key
+from app.suggestions import dishes
 from app.suggestions.models import Proposal, ProposalResponse, SuggestionSession
 from app.suggestions.schemas import ProposalResponse_Schema
+from app.users.service import lock_user
 
 # Unique constraints on proposal_responses (migrations 0001 and 0003).
 _CLIENT_EVENT_ID_CONSTRAINT = "proposal_responses_client_event_id_key"
@@ -38,6 +42,8 @@ WALKING_RADIUS_METERS = 1600.0
 # Responses that close the session, and those that advance to the next candidate.
 _CLOSING = {"go": "accepted", "not_today": "skipped"}
 _ADVANCING = ("another", "been_here")
+# States that no later request for the window changes.
+_FINAL = frozenset(_CLOSING.values())
 
 
 @dataclass(frozen=True)
@@ -58,22 +64,32 @@ async def get_or_create_session(
     user_id: uuid.UUID,
     meal_window_key: str,
     *,
-    location: tuple[float, float],
+    location: tuple[float, float] | None = None,
+    area: str | None = None,
 ) -> SuggestionSession:
     """Idempotent: returns the user's session for the window, or creates it.
+
+    With ``area``, a named pilot area, the session suggests dishes (D064).  One
+    that exists is checked again first; see ``_refresh_dishes``.  With
+    ``location`` it suggests restaurants, as before.  Exactly one must be given.
 
     ``location`` is the device's (longitude, latitude).  It is used once to rank
     candidates and is never stored or logged.
 
-    Concurrent-safe: locks the user's meal_schedules row for the meal before
-    creating, so simultaneous requests for one window insert exactly one
+    Concurrent-safe: locks the user, then their meal_schedules row for the meal
+    before creating, so simultaneous requests for one window insert exactly one
     session; the (user_id, meal_window_key) unique constraint backs this up.
+    Whatever picks a dish holds the user lock from before it reads the earlier
+    picks, so lunch and dinner of one day cannot both offer the same dish.  The
+    order is always user, meal schedule, session.
 
-    The key must name an enabled meal of the user's schedule, on one of its
+    For a new session the key must name an enabled meal of the user's schedule, on one of its
     active days, with a valid stored schedule (422 ``validation_error``).  With no
     eligible candidates the session is created closed with state
     ``no_candidates``.
     """
+    if (location is None) == (area is None):
+        raise ValidationFailedError("Send either area or location", field="location")
     try:
         _, meal_type = parse_meal_window_key(meal_window_key)
     except ValueError as exc:
@@ -82,8 +98,9 @@ async def get_or_create_session(
     # Fast path: read without a lock first.
     session = await _find_session(db, user_id, meal_window_key)
     if session is not None:
-        return session
+        return await _refresh_dishes(db, session)
 
+    await lock_user(db, user_id)
     plan = await lock_meal_plan(db, user_id, meal_type)
     if plan is None or not plan.enabled:
         raise ValidationFailedError(
@@ -104,24 +121,30 @@ async def get_or_create_session(
     # Re-check under the lock: a concurrent request may have created it.
     session = await _find_session(db, user_id, meal_window_key)
     if session is not None:
-        return session
+        return await _refresh_dishes(db, session)
+    if area is not None and not await dishes.is_pilot_area(db, area):
+        raise ValidationFailedError(f"{area!r} is not a pilot area", field="area")
 
     session = SuggestionSession(
         user_id=user_id,
         meal_window_key=meal_window_key,
         schedule_version=plan.version,
-        anchor_source="device",
+        anchor_source="device" if area is None else "area",
         state="active",
-        policy_version=POLICY_VERSION,
+        policy_version=POLICY_VERSION if area is None else DISH_POLICY_VERSION,
+        area=area,
         candidate_queue=[],
     )
     db.add(session)
     await db.flush()
 
-    session.candidate_queue = await _rank_candidates(db, session, user_id, location, meal_type)
-    if await _advance(db, session) is None:
-        session.state = "no_candidates"
-        session.closed_at = datetime.now(UTC)
+    if location is None:
+        await dishes.pick_next(db, session)
+    else:
+        session.candidate_queue = await _rank_candidates(db, session, user_id, location, meal_type)
+        if await _advance(db, session) is None:
+            session.state = "no_candidates"
+            session.closed_at = datetime.now(UTC)
 
     # Only the open meal window needs its queue; drop the user's older ones so
     # distances to unshown candidates are not retained.
@@ -139,6 +162,74 @@ async def get_or_create_session(
     found = await _find_session(db, user_id, meal_window_key)
     assert found is not None
     return found
+
+
+async def _refresh_dishes(db: AsyncSession, session: SuggestionSession) -> SuggestionSession:
+    """Replace a dish pick that can no longer be eaten, or look again after finding none.
+
+    Restaurant sessions, and dish sessions that ended with Go or Not today, stay as
+    they are, and so do all while the meal is off (D067).  The session row
+    lock is the one ``record_response`` takes, so a pick is either answered or
+    replaced, never both.
+    """
+    if session.area is None or session.state in _FINAL:
+        return session
+    await lock_user(db, session.user_id)
+    locked = await _lock_session(db, session.id)
+    if locked.state not in _FINAL:
+        await dishes.refresh(db, locked)
+    await db.commit()
+    return await _reload(db, session.id)
+
+
+async def raise_price_limit(
+    db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID, price_limit_cents: int
+) -> SuggestionSession:
+    """Raise the price limit for this session only (D064), and look for a dish again.
+
+    Repeating the same amount returns the session as it is.
+    """
+    await get_session(db, session_id, user_id)
+    await lock_user(db, user_id)
+    session = await _lock_session(db, session_id)
+    if session.price_limit_override_cents != price_limit_cents:
+        if session.area is None or not _picks_left(session):
+            raise InvalidStateError("This session has no more dish picks")
+        limit = await dishes.load_price_limit(db, session)
+        if limit is None or price_limit_cents <= limit:
+            raise ValidationFailedError(
+                "Must be higher than the limit in force", field="price_limit_cents"
+            )
+        session.price_limit_override_cents = price_limit_cents
+        await dishes.refresh(db, session)
+    await db.commit()
+    return await _reload(db, session_id)
+
+
+async def _lock_session(db: AsyncSession, session_id: uuid.UUID) -> SuggestionSession:
+    locked = await db.scalar(
+        select(SuggestionSession.id).where(SuggestionSession.id == session_id).with_for_update()
+    )
+    if locked is None:  # The user's data was deleted while this waited for the lock.
+        raise NotFoundError("session", str(session_id))
+    return await _reload(db, session_id)
+
+
+async def _reload(db: AsyncSession, session_id: uuid.UUID) -> SuggestionSession:
+    result = await db.execute(
+        select(SuggestionSession)
+        .where(SuggestionSession.id == session_id)
+        .options(selectinload(SuggestionSession.proposals).selectinload(Proposal.response))
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one()
+
+
+def _picks_left(session: SuggestionSession) -> int:
+    """How many dish picks the user can still answer in this meal."""
+    if session.state in _FINAL:
+        return 0
+    return MAX_PICKS - sum(proposal.response is not None for proposal in session.proposals)
 
 
 async def _find_session(
@@ -193,9 +284,16 @@ async def record_response(
     unrelated database error                             → re-raised unchanged
     exactly one response row per proposal
 
+    Dish picks add: Been here already → 422.  Go on a pick that can no longer be
+    eaten, or any response to one the system replaced → 409 ``proposal_stale``
+    with nothing written; repeating POST /suggestion-sessions gives the current
+    pick.  The third answered pick is the last (D064).  While the meal is off,
+    Another ends the session instead of picking (D067).
+
     Session state corresponds to the single winning action.  Every replay
     returns a result equivalent to the original, including the next proposal
-    that an Another produced (see ``_replay_outcome``).
+    that an Another produced.  A dish may have been replaced since, so there it
+    is the session's open pick as it is now (see ``_replay_outcome``).
     """
     # --- Fast-path: existing client_event_id ---
     existing = await db.execute(
@@ -214,6 +312,8 @@ async def record_response(
         raise NotFoundError("proposal", str(proposal_id))
     if proposal.session.user_id != user_id:
         raise ForbiddenError()
+    if proposal.dish_id is not None and response == "been_here":
+        raise ValidationFailedError("Not a response to a dish", field="response")
 
     # --- Serialise responders on the session row ---
     # Every response to a proposal in this session takes this lock before
@@ -221,14 +321,18 @@ async def record_response(
     # therefore blocks until the winner commits, then observes the winner's
     # response row and receives ConflictError — never InvalidStateError caused
     # by the winner's state change.  populate_existing discards stale state
-    # from the unlocked read above.
+    # from the unlocked read above.  A dish pick needs the user lock, and first.
+    if proposal.dish_id is not None:
+        await lock_user(db, user_id)
     locked = await db.execute(
         select(SuggestionSession)
         .where(SuggestionSession.id == proposal.suggestion_session_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    session = locked.scalar_one()
+    session = locked.scalar_one_or_none()
+    if session is None:  # As in ``_lock_session``.
+        raise NotFoundError("proposal", str(proposal_id))
 
     stored_result = await db.execute(
         select(ProposalResponse)
@@ -238,6 +342,19 @@ async def record_response(
     stored = stored_result.scalar_one_or_none()
     if stored is not None:
         return await _resolve_answered_proposal(db, stored, user_id, response)
+
+    await db.refresh(proposal, ["superseded_at"])
+    if proposal.superseded_at is not None or (
+        proposal.dish_id is not None
+        and response == "go"
+        and session.state == "active"
+        and await dishes.is_stale(db, session, proposal)
+    ):
+        raise NoshError(
+            code="proposal_stale",
+            message="This dish is no longer available for this meal",
+            status_code=409,
+        )
 
     if session.state != "active":
         raise InvalidStateError(f"Session is {session.state!r}, cannot respond")
@@ -304,7 +421,10 @@ async def record_response(
             )
         # The session row lock taken above serialises concurrent responses,
         # so the queue read here cannot change underneath us.
-        np = await _advance(db, session)
+        if session.area is None:
+            np = await _advance(db, session)
+        else:
+            np = await dishes.pick_next(db, session)
         if np is not None:
             next_proposal = await _proposal_to_schema(db, np)
         else:
@@ -438,15 +558,21 @@ async def _load_cuisine_stats(
 async def _proposal_to_schema(db: AsyncSession, proposal: Proposal) -> ProposalResponse_Schema:
     place_result = await db.execute(select(Place).where(Place.id == proposal.place_id))
     place = place_result.scalar_one()
-    cuisine_result = await db.execute(select(Cuisine).where(Cuisine.id == proposal.cuisine_id))
-    cuisine = cuisine_result.scalar_one_or_none()
-
-    dist = float(proposal.candidate_snapshot.get("distance_meters", 0.0))  # type: ignore[arg-type]
+    dish = cuisine = None
+    dist: float | None = None
+    if proposal.dish_id is not None:
+        session = await db.get_one(SuggestionSession, proposal.suggestion_session_id)
+        dish = await dishes.load_card(db, session, proposal)
+    else:
+        cuisine = await db.get(Cuisine, proposal.cuisine_id)
+        dist = float(proposal.candidate_snapshot.get("distance_meters", 0.0))  # type: ignore[arg-type]
 
     return ProposalResponse_Schema(
         id=proposal.id,
         place_id=proposal.place_id,
         place_name=place.canonical_name,
+        kind_of_proposal="restaurant" if dish is None else "dish",
+        dish=dish,
         cuisine_name=cuisine.display_name if cuisine else "",
         distance_meters=dist,
         address=place.address,
@@ -473,6 +599,9 @@ async def session_to_response(db: AsyncSession, session: SuggestionSession) -> o
         state=session.state,
         policy_version=session.policy_version,
         current_proposal=current_proposal,
+        area=session.area,
+        picks_left=None if session.area is None else _picks_left(session),
+        nothing_fits=session.nothing_fits,
         created_at=session.created_at,
     )
 
@@ -522,6 +651,9 @@ async def _replay_outcome(db: AsyncSession, stored: ProposalResponse) -> Recorde
       sequence number in the same session, with state ``active``; or
       ``exhausted`` when it generated none.  Only the latest proposal can be
       unanswered, so sequence + 1 is always the one this response produced.
+    - Another on a dish → the session's open pick with state ``active``, or the
+      session's state if it has none.  The pick this response produced may have
+      been replaced since (D037), and a replaced one cannot be answered.
     """
     if stored.response == "go":
         return RecordedResponse(response=stored, session_state="accepted", next_proposal=None)
@@ -530,6 +662,14 @@ async def _replay_outcome(db: AsyncSession, stored: ProposalResponse) -> Recorde
 
     answered = await db.get(Proposal, stored.proposal_id)
     assert answered is not None  # FK guarantees the proposal exists
+    if answered.dish_id is not None:
+        session = await _lock_session(db, answered.suggestion_session_id)
+        current = await dishes.open_proposal(db, session) if session.state == "active" else None
+        return RecordedResponse(
+            response=stored,
+            session_state=session.state,
+            next_proposal=None if current is None else await _proposal_to_schema(db, current),
+        )
     following = await db.execute(
         select(Proposal).where(
             Proposal.suggestion_session_id == answered.suggestion_session_id,

@@ -694,7 +694,7 @@ The code today does the opposite: candidate building excludes every place marked
 
 ## D037 — Sessions: Go is final; the system may replace only unanswered proposals
 
-- **Status:** Accepted (not implemented)
+- **Status:** Partially implemented on the server 2026-12-24, for dish suggestions (D067). Not built: the notice about an accepted dish, and saying "I ate something else"
 - **Date:** 2026-11-10
 
 ### Decision
@@ -712,7 +712,7 @@ The code today does the opposite: candidate building excludes every place marked
 
 ### Consequences
 
-Proposals need a way to be marked superseded by the system, with a reason, distinct from the user's responses. Today, Go closes the session and a repeat request returns the existing session; no system supersession exists.
+Proposals need a way to be marked superseded by the system, with a reason, distinct from the user's responses. Built for dish proposals on 2026-12-24 (D067); restaurant proposals are never superseded.
 
 ## D038 — Confirmation is one transaction; rewards follow the facts
 
@@ -1514,7 +1514,7 @@ A simulation of 5,040 lunches (120 invented users for six weeks each) through th
 
 ## D063 — Onboarding: food limits and loved dishes
 
-- **Status:** Accepted 2026-12-23 by the owner (not implemented)
+- **Status:** Implemented on the server 2026-12-24 (D067); no app screen yet. Accepted 2026-12-23 by the owner
 - **Date:** 2026-12-23
 - **Relates to:** D032, D033, D039, D040, D053, D057; open questions 10 and 20. **Amends:** D038 (pins count toward novelty and taste)
 
@@ -1547,7 +1547,7 @@ A simulation of 5,040 lunches (120 invented users for six weeks each) through th
 
 ## D064 — Dish ranking: the starting rules for the pilot
 
-- **Status:** Accepted 2026-12-23 by the owner (not implemented). The familiar/new mix is a starting setting only; question 6 stays open (D044)
+- **Status:** Partially implemented on the server 2026-12-24 (D067). Not built: what depends on a confirmed meal, the two-people pause and notifications (Milestones 5 and 6). Accepted 2026-12-23 by the owner. The familiar/new mix is a starting setting only; question 6 stays open (D044)
 - **Date:** 2026-12-23
 - **Relates to:** D032, D036, D037, D038, D041, D044, D052, D055, D057, D063; open questions 4, 6, 7, 8, 9, 21, 23 and 24. **Amends:** D026 (the price scale) and D034 (no live check in the pilot)
 
@@ -1619,10 +1619,63 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 ### Consequences
 
 - Nosh will not know about a surprise closure during the pilot.
-- `meal_schedules.price_ceiling` (1 to 4) needs a migration to a dollar limit, with matching API and app changes.
-- The published index needs stored opening hours per branch and the owner's yes or no per restaurant. Neither exists.
+- `meal_schedules.price_ceiling` (1 to 4) is replaced by a dollar limit, `price_limit_cents` (D067). The app still needs its change.
+- The published index needs stored opening hours per branch and the owner's yes or no per restaurant. Tables and a loader for both exist (D067); the facts still have to be gathered.
 - The ranking weights that turn these rules into scores are set when the policy is built, and are versioned with it (D041).
 - The owner's yes or no and the hand check of hours do not scale to a second area.
+
+## D067 — Dish onboarding and suggestions on the server: the choices behind the code
+
+- **Status:** Implemented 2026-12-24; choices by the agent, awaiting the owner
+- **Date:** 2026-12-24
+- **Relates to:** D032, D034, D036, D037, D041, D046, D057, D061, D063 and D064
+
+### Decision
+
+D063 and D064 say what to build. These are the choices made while building it. `ARCHITECTURE.md` has the tables and routes; `RECOMMENDATIONS.md` section 3.10 has the numbers.
+
+**Suggestions**
+
+1. **A named area, never a point.** A request with `area` (a pilot area) gives dishes, by `dish_v1`. One with `location` gives restaurants as before. Exactly one of them is sent. This does not settle the meal area (question 11).
+2. **The meal moment** is now or the window's start, whichever is later, and never past the window's end. Opening hours, and the closing time on the card, are read in the meal schedule's time zone; the pilot assumes the restaurant's is the same. Question 26 (the scheduled eating time) stays open.
+3. **No queue.** Each dish pick is ranked afresh from current data. Only POST replaces a pick that can no longer be eaten; GET never writes. POST also looks again when an earlier look found nothing.
+4. **Three answered picks per meal.** A pick the system replaced does not count, but it counts as shown.
+5. **Answering a pick that is no longer possible:** Go gets `409 proposal_stale`, and so does any answer to a pick already replaced. Another and Not today still work on one not yet replaced. Repeating an Another gives the pick that is open now, not one replaced since.
+6. **Nothing copied from the menu.** Prices and menu wording are read live. After a purge the dish and restaurant stay in the history, without them.
+7. **A one-meal price increase** applies to that session only.
+8. **A meal removed from the schedule or turned off** picks nothing new, but its session can still be finished. POST returns the session as it is. Another ends it as `exhausted`, and Not today works as always. Go still checks the pick: a meal that is only turned off has the time and price limit to do so, and a removed one does not, so Go gets `409 proposal_stale`, again after a repeated POST. A price increase gets `422`. When the meal is back on, the session goes on.
+9. **One dish pick at a time per user.** Lunch and dinner opened at the same moment cannot offer the same dish: every request that may pick first locks the user's profile row, then the meal's schedule row, then the session. Deleting the user's data takes the same lock first.
+
+**Food limits**
+
+10. **When in doubt, hide.** The catalog's facts and the reviewed menu lines are both checked against word lists, with a short list of false friends ("oyster mushroom"). Some harmless dishes are hidden: "vegetarian chicken", and kimchi for people who avoid fish or shellfish. The words are those of the cuisines common on US menus, in Latin letters, with short lists in Chinese and Korean. A burger is beef unless the words before it say otherwise ("turkey burger"). A claim such as "suitable for vegetarians" never lifts a limit. Cheese is not treated as meat, although some is made with animal rennet.
+11. **Any line hides the dish.** If one reviewed menu line of an offering shows a limited food, the whole offering is hidden.
+12. **Menu sections are not read.** The only current source fills `section` with the names of option groups ("Add extras"), which say nothing about what a dish contains. A source with real sections ("From the sea") would need them read.
+
+**Restaurants and prices**
+
+13. **Pilot facts come from CSV files** (`jobs/load_place_facts`): area, the owner's yes or no, hours, and dishes that are not a meal there. No answer yet does not block a restaurant; publishing is still the gate. Missing hours do block it. Nothing enforces the monthly check of hours; the job prints the dates.
+14. **A purge can remove these facts.** They go when the purge removes the place, and are loaded again from the CSV files. Keeping the place for them would keep its provider name and address.
+15. **The lowest reviewed price counts,** leaving out lines named as a children's portion, a tray or a pan. A dish with only such lines is not suggested. Below $4 or above $80 looks wrong, and the offering is held back for everyone.
+16. **Holidays:** New Year's Day, Memorial Day, Independence Day, Labor Day, Thanksgiving and Christmas Day, on the day itself only.
+
+**Ranking**
+
+17. **Similarity** is the lunch-pick prototype's formula. 0.45 and above is familiar; 0.22 and above is adjacent. A near-copy of a loved dish is never "broader", and neither is a dish that shares a cuisine tag with one the user has tried. That second rule is stricter than D064's "three of the last five meals", and covers it.
+18. **"The next two lunches"** after eating at a restaurant is read as the next two meals. Every third day with an Another on a dish starts a new 60-day rest.
+19. **`price_ceiling` stays** in the schedule, accepted and unused, so the current app keeps working.
+
+### Alternatives rejected
+
+- **A stored queue, as for restaurants:** it would go stale during a meal, and would have to be rebuilt after a price increase.
+- **Loosening all of Nosh's rules at once:** it would drop the taste match when bringing back a shown dish was enough.
+
+### Consequences
+
+- **Not built:** confirmed meals, so nothing yet counts as eaten or enjoyed (the policy has those rules, and the server passes no meals); the pause after two people did not enjoy a dish; notifications; and any screen that uses this. All but the last belong to Milestones 5 and 6.
+- Until Milestone 5, `POST /v1/visits` still accepts a dish suggestion after Go and records a restaurant visit, which teaches the dish policy nothing.
+- Regions follow home countries, and chicken tikka masala is British. The cuisine rule in choice 17 keeps palak paneer from counting as far afield for someone who loves it.
+- Dish frequencies are cached in the process. A fact changed with SQL affects them only after a restart, a new release or a change in the number of dishes.
 
 ## Open questions
 
@@ -1655,7 +1708,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 23. **Nothing eligible.** **Answered by D064 (2026-12-23):** Nosh loosens its own repetition and taste rules first, never the user's limits, price or opening hours; then it says that nothing fits.
 24. **Planned schema details.** How variants are represented relative to dishes: **answered by D046 (2026-11-17)** — no variant level; each version is its own dish with an optional link to one base dish. The rest is **answered by D064 (2026-12-23)**, under "Schema". It was: how a system-superseded proposal and its reason are recorded, separate from user responses (D037); whether appended corrections live on the dish experience or in a separate event structure (D038); and whether dish proposals keep filling the existing `proposals.place_id` and `cuisine_id` columns or those columns become nullable (the new offering reference itself is decided, D032).
 25. **Offerings and purged content (D034).** What happens to a published offering when the provider content behind it expires or is purged, and which data class an offering belongs to. **Answered by D057 (2026-12-22), rows 2 and 3:** an expired menu withdraws the offering at once, with no days of grace by default; an offering is derived from provider content, so a purge deletes it, with its review, unless another source supports it.
-26. **Scheduled eating time (D044).** The meal schedule stores a window with a start and an end. Whether "scheduled eating time" is the window's start, a new single time the user sets, or something else.
+26. **Scheduled eating time (D044).** The meal schedule stores a window with a start and an end. Whether "scheduled eating time" is the window's start, a new single time the user sets, or something else. Until then the server checks opening hours at the window's start, or now if that is later (D067).
 27. **Preparing the pick (D044).** How long before the meal the suggestion is prepared, how long a prepared pick stays valid, and what the user sees if they open the app before one exists.
 28. **Counting first-pick meals (D044).** The exact rule: which sessions are in the denominator, and how a first suggestion that the system replaced before the user saw it is treated.
 29. **Pilot conversations (D044).** Where the answers are recorded, how they are linked to a participant's meals, and what participants are told beforehand.

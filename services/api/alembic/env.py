@@ -19,10 +19,19 @@ from app.core.database import Base
 from app.menus.models import MenuItem  # noqa: F401
 from app.notifications.models import DeviceToken, NotificationDelivery  # noqa: F401
 from app.offerings.models import DishOffering, MenuQuestion, OfferingEvidence  # noqa: F401
-from app.places.models import Cuisine, Place, PlaceCuisine, PlaceSource, UserPlaceState  # noqa: F401
+from app.places.models import (  # noqa: F401
+    Cuisine,
+    PilotPlace,
+    Place,
+    PlaceCuisine,
+    PlaceDishExclusion,
+    PlaceHours,
+    PlaceSource,
+    UserPlaceState,
+)
 from app.schedules.models import MealSchedule  # noqa: F401
 from app.suggestions.models import Proposal, ProposalResponse, SuggestionSession  # noqa: F401
-from app.users.models import Profile  # noqa: F401
+from app.users.models import Profile, UserFoodLimit, UserLovedDish  # noqa: F401
 from app.visits.models import Visit  # noqa: F401
 
 config = context.config
