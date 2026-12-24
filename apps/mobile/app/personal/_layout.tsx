@@ -72,8 +72,8 @@ function PersonalStack() {
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Nosh', headerShown: false, headerBackTitle: 'Back' }} />
-      <Stack.Screen name="onboarding" options={{ title: 'Dishes you enjoy' }} />
-      <Stack.Screen name="confirm" options={{ title: 'After lunch', presentation: 'modal' }} />
+      <Stack.Screen name="onboarding" options={{ title: 'Dishes you love', headerShown: false, gestureEnabled: false }} />
+      <Stack.Screen name="confirm" options={{ headerShown: false, animation: 'none' }} />
       <Stack.Screen name="history" options={{ title: 'Journal' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
     </Stack>
