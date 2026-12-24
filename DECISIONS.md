@@ -1663,7 +1663,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - **The rules behind the pick are unchanged:** ranking, history, the five-second undo, one week of rest and the reminder use the same code and the same stored data as the lunch ticket. Distance is not shown, because the data has none.
 - **The map** shows 13 towns a day and turns over at 3 PM with Today. Only the last day's set is stored, under the new key `nosh.personal.map.v1`.
 - **The old lunch ticket** stays in the repository, unused (`src/personal/legacy/`), until the new screen has proved itself on the phone.
-- **Not redesigned yet:** onboarding, the after-lunch questions, the full journal and the pick's details keep their old layout, in the new fonts and colors.
+- **Not redesigned yet** (onboarding and the after-lunch questions followed in D067): onboarding, the after-lunch questions, the full journal and the pick's details keep their old layout, in the new fonts and colors.
 
 ### Defaults (the agent's choices, awaiting the owner)
 
@@ -1712,6 +1712,44 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - 25 paintings were added, which makes 135. Most new dishes still have none and show the pencil bowl.
 - The map's region rules (D065) are unchanged. Most of the new pizzas fall in Curry and comfort, beside Pizza Margherita, which was there already.
 - A restaurant without opening hours is in the data but is never suggested.
+
+## D067 — Personal mode: onboarding and after lunch in the taste map design
+
+- **Status:** Implemented 2026-12-24, for the personal build only (D051). The owner approved the design (D056) and asked for these parts in the TestFlight build. Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-24
+- **Relates to:** implements the next part of D056; amends D065 (its "Not redesigned yet" list and the rule that the map stays put within a day); keeps D037, D038, D050, D051, D055, D062 and D066
+
+### Decision
+
+- **Onboarding** has four steps: welcome, pin the dishes you love, the weekday nudge, and the first pick, reached by a flight over the map. "Change dishes" in You opens the pin step alone.
+- **After lunch** happens on the home screen, not on a separate one: "On your way" (dine in, takeout, delivery, and "I'm back"), "Did you eat it?", "Did you enjoy it?", then the map pulls back and the new town turns to color. The reminder pill for an unanswered lunch opens the same questions.
+- **What is recorded is unchanged:** the same events with the same IDs, the same settings and the same five-second undo. Tests drive the old and the new screens and compare what they store.
+- **Replay onboarding,** in You under Developer, shows the whole flow on storage in memory. It saves nothing and schedules no reminder. It exists only in builds with `EXPO_PUBLIC_NOSH_MAP_TEST=1`.
+- **Not redesigned yet:** the full journal and the pick's details.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A half-typed answer to "What did you eat?" is kept until the app closes. Tapping a reminder while changing pinned dishes drops unsaved changes, as before |
+| 2 | Dine in, Takeout and Delivery wait until the five seconds to undo are over, because Go is not saved before that |
+| 3 | "On your way" shows the restaurant, time, address and price, and no walking time, because the data has none. A pick for the next day says "Set for tomorrow" |
+| 4 | On the after-lunch map, "dishes tried" and countries count pinned dishes as well as eaten ones; You still counts lunches only. A typed dish that Nosh does not know counts once, with no country and no town |
+| 5 | The titles after lunch are "New to you!", "Now you know", "Good lunch" and "Fair enough". "Opens a road" shows only when the likeness data supports it. The first answer is final: there is no "Change answer" |
+| 6 | The line about the next pick says it appears after 3 PM, and adds the nudge's day and time when it is on |
+| 7 | A dish just eaten joins today's map at once in place of another town, unless today's first pick holds its spot |
+| 8 | The reminder pill stays under the tabs; the mockup had it above the sheet |
+| 9 | Pinning offers 40 dishes, painted ones first, then the most familiar; search looks at dish names only. At least one pin is needed the first time, none when changing them |
+| 10 | The small map while pinning shows 14 towns. A second dish on a taken spot borrows a free one in its region, so its place on the home map can differ |
+| 11 | "Not now" keeps the nudge's time and leaves it off. Its days are plain text, Monday to Friday |
+| 12 | The first pick lands face up, and says which pinned dish it eats like, even before the first lunch |
+| 13 | The back arrow while changing pinned dishes leaves without saving |
+| 14 | In the replay the first pick can only be looked at, and "Finish preview" ends it |
+
+### Consequences
+
+- An address that opened the old after-lunch screen (`/personal/confirm`) now opens the questions on the home screen.
+- If the map cannot load, the questions and onboarding still work, without it.
 
 ## Open questions
 

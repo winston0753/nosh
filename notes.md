@@ -1,5 +1,14 @@
 # Project Notes
 
+## 2026-12-24 — Onboarding and after lunch in the taste map design (D067)
+
+Branch `tastemap/onboarding-afterlunch`, from `personal/san-mateo-approved` (`55e8fa7`). Personal build only; no API, migration, ranking, storage-key or event change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- New code: `src/personal/onboarding/` and `src/personal/afterLunch/`, with the after-lunch sheets in `src/personal/home/`. `app/personal/confirm.tsx` only sends the user to the home screen's questions.
+- The old onboarding, "On your way" and after-lunch screens are kept as test fixtures (`src/personal/__fixtures__/`). `afterLunch.test.tsx` and `onboarding.test.tsx` drive old and new against the same storage and compare what is recorded.
+- You → Developer → Replay onboarding shows the flow without saving anything (builds with `EXPO_PUBLIC_NOSH_MAP_TEST=1`).
+- Checked as web screenshots at two phone sizes. The keyboard, gestures, map memory and animation speed can only be judged on a phone. `npx expo install --check` and `expo-doctor` did not run, because the network refused Expo's server; no dependency changed.
+
 ## 2026-12-24 — Lunch-pick data takes the approved San Mateo dishes (D066)
 
 Branch `personal/san-mateo-approved`, from `tastemap/today`. Personal build only; no API, migration or ranking change. **Not built or uploaded, and not yet run on an iPhone.**
