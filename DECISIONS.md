@@ -1691,6 +1691,28 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - Changing the region rules or the spots moves towns the user already knows.
 - After adding a painting, cut it out with `apps/mobile/scripts/cut_dishes.py`, then run `npm run gen-dish-images`.
 
+## D066 — Personal mode: agent-approved San Mateo dishes in the lunch-pick data
+
+- **Status:** Proposed 2026-12-24 by the agent, for the personal build only (D051). Implemented in the same change, after the owner asked for the approved dishes in the next TestFlight build
+- **Date:** 2026-12-24
+- **Relates to:** D034, D051, D054, D057, D062
+
+### Decision
+
+- **The lunch-pick build can take decisions** on dishes at restaurants (`--decisions`), made on a pull of delivery menus. An approved dish becomes an offering, a rejected one is left out, and every match nobody decided on stays as it was, with one exception. Without the option the build is unchanged.
+- **A menu line is one dish.** Where the review gave a line to another dish, the earlier match of that line is dropped. The earlier dish goes too, unless the restaurant has another line for it. Names are compared by their words, without capitals, punctuation, item codes and, beside Latin words, any other script.
+- **The decisions came from agent reviews, not from the owner by hand.** The app says that agents have reviewed only some matches. This publishes nothing: no server offering is approved by it (D057).
+- **An approved dish shows the line that was reviewed:** the restaurant's own copy of it first, for wording and price, then the pull's, then the restaurant's other lines for the dish. So where the own menu words the line differently, the delivery price is shown. An own price from a side section counts too, but a side is not a lunch. Delivery prices can be higher than the restaurant's. A price of zero is shown as unknown. A line in the pull that costs over three times another line of the same name is taken for a tray, and shows the price of the cheapest one. A line that says it serves two or more gives no price, unless there is a smaller line.
+- **D062's section rules apply only to the restaurant's own menu.** The pull's "section" lists option groups ("Choose a size / Extra sauce"), so those rules would drop real mains. In the pull, trays, half pans and children's portions are recognized by the line's name. An approved dish that the restaurant's own menu has only as a starter, a side or a dinner dish stays in the data but is not suggested for lunch; one found only in the pull is treated as lunch when the catalog says it is a main for lunch.
+- **What no rule can find is corrected by hand** in a small private file (`--line-fixes`): another line to show for an approved dish, or that it is not a lunch there. The decisions themselves are not changed.
+- **A restaurant keeps the name the phone already knows,** matched by address and name.
+
+### Consequences
+
+- 25 paintings were added, which makes 135. Most new dishes still have none and show the pencil bowl.
+- The map's region rules (D065) are unchanged. Most of the new pizzas fall in Curry and comfort, beside Pizza Margherita, which was there already.
+- A restaurant without opening hours is in the data but is never suggested.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.

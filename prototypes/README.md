@@ -18,7 +18,7 @@ The page ranks at "meal time" with no model call, matching the rule that meal-ti
 
 The build leaves out party trays, catering, children's menus and happy hour, and marks a dish found only as a starter, or only on a dinner or breakfast menu, with `lunch: false`. Where a restaurant's own pages disagree on hours, only the hours they agree on are kept (D062).
 
-The menu-to-dish matches it relies on are generated and not yet reviewed.
+The menu-to-dish matches it relies on are generated. By default none has been reviewed; with `--decisions` (below), the dishes approved or rejected in a review replace them, and an earlier match of a menu line that the review gave to another dish is dropped (D066). The San Mateo decisions of December 2026 were made by agents, not by the owner by hand.
 
 ## Run them locally
 
@@ -35,5 +35,21 @@ Lunch pick, with the private pilot data at `data/pilot`:
 python3 prototypes/lunch-pick/build_data.py data/pilot san-mateo-downtown
 python3 -m http.server -d prototypes/lunch-pick 8001          # open http://localhost:8001
 ```
+
+To use the San Mateo decisions, turn the workbook into a CSV first, then build with the catalog and the menu pull the decisions were made on. Keep the CSV outside the repository; it holds menu content.
+
+```bash
+uv run --no-project --with openpyxl python prototypes/lunch-pick/decisions_csv.py san-mateo-decided.xlsx /tmp/decisions.csv
+python3 prototypes/lunch-pick/build_data.py data/pilot san-mateo-downtown /tmp/lunch-pick.json \
+    --catalog data/pilot/.work/catalog-1.4.json.gz \
+    --decisions /tmp/decisions.csv \
+    --pull data/pilot/.work/load-2026-12-22/menus/menus-load \
+    --line-fixes /tmp/line-fixes.csv \
+    --hours data/pilot/hours-extra.csv
+```
+
+`--hours` (hours gathered later) and `--line-fixes` are optional. The second is a small CSV, also private, with the columns `store`, `dish_id`, `menu_says` and `lunch`: for an approved dish it names another line of the pull to show, written as in the decisions, or says with `no` that the dish is not a lunch there.
+
+It prints any approved dish left without an offering, the earlier matches dropped because their menu line went to another dish, how many earlier matches were not decided on, and the restaurants with no opening hours, which the app never suggests.
 
 Both pages fetch their data file, so serve them over HTTP rather than opening `index.html` directly. The generated data files are git-ignored.

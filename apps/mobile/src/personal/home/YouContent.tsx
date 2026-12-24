@@ -171,8 +171,9 @@ export function SettingsContent() {
       <Heading>About this build</Heading>
       <Txt style={styles.body}>
         Personal build. {data.ok ? `${data.data.area} data from ${data.data.built}. ` : ''}Menus come from restaurants’
-        own websites; dish matches are generated and not yet reviewed, so check the menu before you go. Everything you do
-        in Nosh stays on this phone; there is no account and no server.
+        own websites and from delivery apps, whose prices can be higher. Dish matches are generated, and AI agents have
+        reviewed only some, so check the menu before you go. Everything you do in Nosh stays on this phone; there is no
+        account and no server.
       </Txt>
       <PrivacyPolicyLink textStyle={styles.link} />
       <Pressable onPress={erase} accessibilityRole="button" style={styles.erase} testID="erase">

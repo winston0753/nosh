@@ -29,11 +29,22 @@ SIZE = 720
 # Paintings the general setting cuts badly, sorted by what fixed them on the contact sheet.
 # A pale plate that was only half found: take the loose mask and its convex outline.
 PLATES = {2, 32, 133, 161, 171, 181, 233, 235, 238, 239, 255, 561, 601, 602, 639, 784, 785, 1857, 1898, 1928, 1936,
-          1959, 1962, 2041, 2050, 2354, 3743, 3769}  # fmt: skip
+          1959, 1962, 1963, 2041, 2050, 2354, 3743, 3769, 5801}  # fmt: skip
 # A painted shadow that came along: the second model leaves it (and sometimes the plate) out.
-SHADOWS = {6, 31, 33, 59, 147, 440, 603, 1925, 1935, 2003}
+SHADOWS = {6, 31, 33, 59, 64, 69, 147, 440, 603, 1925, 1935, 1993, 2003, 2040, 4536, 5550, 5656, 5669, 5739, 5855}
 # Both at once: the loose mask, but only inside the second model's outline.
-BOTH = {16, 4535}
+BOTH = {16, 1971, 1972, 4535, 5943}
+# Rims so close to the paper that every model clips them: ellipses fitted by hand to the painted
+# outline and added to the mask.  Center x, center y, radius x, radius y (fractions of the picture),
+# degrees clockwise, and the height above which the ellipse is ignored.  The first is the rim; a
+# second is the wall of the bowl or plate under it.
+RIMS = {
+    69: [(0.4940, 0.4602, 0.4889, 0.3482, 5.54, 0), (0.5001, 0.4945, 0.4861, 0.3640, 2.15, 0)],
+    135: [(0.4968, 0.4834, 0.4855, 0.3567, -0.11, 0)],
+    1971: [(0.4906, 0.4177, 0.4912, 0.3136, 1.00, 0), (0.4947, 0.3691, 0.4885, 0.4564, -11.18, 0.5)],
+    1972: [(0.4906, 0.4290, 0.4996, 0.3077, 0.71, 0), (0.5131, 0.3363, 0.5185, 0.4817, -36.52, 0.54)],
+    5801: [(0.5018, 0.4589, 0.4940, 0.3446, 0.72, 0)],
+}
 
 
 def matte(session: ort.InferenceSession, image: Image.Image) -> np.ndarray:
@@ -64,6 +75,16 @@ def hull(solid: np.ndarray) -> np.ndarray:
     return np.asarray(filled).astype(bool)
 
 
+def rims(dish: int, shape: tuple[int, int]) -> np.ndarray:
+    y, x = (np.indices(shape) + 0.5) / np.reshape(shape, (2, 1, 1))
+    solid = np.zeros(shape, dtype=bool)
+    for cx, cy, rx, ry, degrees, top in RIMS[dish]:
+        c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+        u, v = (x - cx) * c + (y - cy) * s, (y - cy) * c - (x - cx) * s
+        solid |= ((u / rx) ** 2 + (v / ry) ** 2 <= 1) & (y >= top)
+    return solid
+
+
 def cut(models: tuple[ort.InferenceSession, ort.InferenceSession], path: Path) -> Image.Image:
     image = Image.open(path).convert("RGB")
     dish = int(path.stem)
@@ -78,6 +99,8 @@ def cut(models: tuple[ort.InferenceSession, ort.InferenceSession], path: Path) -
         solid = matte_u2(models[1], image) > 0.5
     else:
         solid = matte(models[0], image) > 0.5
+    if dish in RIMS:
+        solid = solid | rims(dish, solid.shape)
     # One dish with no holes: drop stray blotches, close pinholes, keep real side pieces.
     solid = ndimage.binary_closing(solid, iterations=4)
     solid = ndimage.binary_fill_holes(solid)

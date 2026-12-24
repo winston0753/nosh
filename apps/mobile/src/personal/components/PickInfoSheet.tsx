@@ -44,7 +44,7 @@ export default function PickInfoSheet({ c, day, onClose }: Props) {
           <Row label="On the menu as" value={menuWording(c.offer.names, c.dish.name)} />
           <Row label="Why this" value={c.why} />
           {site && <Button label="Restaurant website" onPress={() => Linking.openURL(site)} />}
-          <Txt style={styles.note}>Dish matches are generated and not yet reviewed; check the menu before you go.</Txt>
+          <Txt style={styles.note}>Dish matches are generated, and AI agents have reviewed only some; check the menu before you go.</Txt>
         </View>
       )}
     </Sheet>

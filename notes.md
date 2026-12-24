@@ -1,5 +1,20 @@
 # Project Notes
 
+## 2026-12-24 — Lunch-pick data takes the approved San Mateo dishes (D066)
+
+Branch `personal/san-mateo-approved`, from `tastemap/today`. Personal build only; no API, migration or ranking change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- `build_data.py` has new options: `--decisions` with `--pull`, `--line-fixes`, `--catalog` and `--hours`. `decisions_csv.py` makes the decisions file from the workbook. Commands are in `prototypes/README.md`.
+- The decisions are 490 approvals and 66 rejections made by agents; every approval has an offering. The data goes from 32 to 51 restaurants, 507 to 874 offerings and 384 to 621 dishes. No dish record is lost.
+- Four earlier matches are dropped because the review gave their menu line to another dish; the build prints them.
+- After a review of the first version, menu lines are compared by their words, without item codes, punctuation or a second language. That gave 21 more approved dishes the restaurant's own price and wording. An approved dish now shows the reviewed line before the restaurant's other lines for it, and a line that serves two or more gives no price. 98 offerings changed; every change was read.
+- Showing the reviewed line first has a cost: 22 approved dishes changed from an own price to a delivery price, because the own menu has no line with the reviewed words. For some it has the same dish in slightly other words (as "Moon-pie" for "Moonpie").
+- Two approved dishes at one restaurant were children's meals that no rule could tell from the adult ones. They are corrected in a private file, read with `--line-fixes`.
+- At the 43 restaurants with hours there are 345 dishes to suggest for lunch (mains, 277 different ones); 187 of them have a painting.
+- **Pictures:** 25 new paintings and cut-outs, 135 in all; the cut-outs are now 12.9 MB. Five pale plates and bowls needed a hand-fitted rim (`RIMS` in `cut_dishes.py`), and the plate of 2012 runs off its painting's left edge.
+- **Hours are missing** for 8 of the 51 restaurants even with the hours gathered on 2026-12-24, so the app never suggests those.
+- The app's notes on where menus come from and what was reviewed were corrected.
+
 ## 2026-12-24 — Taste map: swipes between tabs work on Today's card
 
 Branch `tastemap/today`. Found by the owner on the TestFlight build of `c581bee`. **Not yet run on an iPhone.**
