@@ -5,7 +5,7 @@
  *
  * Each reminder teases that lunch's pick by its home country and then names
  * it ("Feeling Thai today?" / "Larb at New Thai Elephant, open till 3 PM.
- * Your ticket is waiting."), with no action buttons; tapping it opens Today.
+ * Open Nosh and slide to go."), with no action buttons; tapping it opens Today.
  * This is the owner's decision for personal mode (2026-12-16, recorded in
  * DECISIONS.md); it does not change D035 for the server-backed pilot.
  *
@@ -116,7 +116,7 @@ export function reminderContent(c: Candidate | null): { title: string; body: str
   const adj = countryAdjective(c.dish.country);
   return {
     title: adj ? `Feeling ${adj} today?` : 'Hungry for something good?',
-    body: `${c.dish.name} at ${c.restaurant.name}, open till ${formatMinutes(c.openUntil)}. Your ticket is waiting.`,
+    body: `${c.dish.name} at ${c.restaurant.name}, open till ${formatMinutes(c.openUntil)}. Open Nosh and slide to go.`,
   };
 }
 
