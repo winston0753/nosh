@@ -24,6 +24,8 @@ interface Leaving {
   candidate: Candidate;
   /** Position in the three, kept so the picture stays put. */
   index: number;
+  /** City of the area it was picked in. */
+  city: string;
   minute: number;
   startedAt: number;
   /** The undo ran out and Go is being saved: Undo is no longer offered. */
@@ -66,7 +68,7 @@ export interface Today {
 
 /** Null while there is no data. */
 export function useToday(): Today | null {
-  const { data, settings, events, lunch, announced, shown, append, updateSettings } = usePersonal();
+  const { data, area, settings, events, lunch, announced, shown, append, updateSettings } = usePersonal();
   const wk = lunch.key;
   // The lunch time is set once per window, so the pick does not drift with the
   // clock before lunch.  Once that time has passed it follows the clock, so an
@@ -136,6 +138,7 @@ export function useToday(): Today | null {
           dishName: c.dish.name,
           restaurant: c.restaurant.name,
           address: c.restaurant.address,
+          city: l.city,
           website: c.restaurant.website,
           price: c.offer.price,
           why: c.why,
@@ -261,7 +264,7 @@ export function useToday(): Today | null {
       if (view.kind !== 'pick' || busyRef.current) return;
       const now = Date.now();
       setClock(now);
-      setLeaving({ windowKey: wk, candidate: view.pick, index, minute, startedAt: now, committing: false });
+      setLeaving({ windowKey: wk, candidate: view.pick, index, city: area.city, minute, startedAt: now, committing: false });
     },
     undoGo: () => setLeaving((cur) => (cur?.committing ? cur : null)),
     notToday: () => toggle('not_today'),

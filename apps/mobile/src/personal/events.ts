@@ -19,6 +19,8 @@ export interface PickSnapshot {
   dishName: string;
   restaurant: string;
   address: string;
+  /** City of the area it was picked in; missing on picks saved before areas existed. */
+  city?: string;
   website: string | null;
   price: string | null;
   why: string;

@@ -1,5 +1,14 @@
 # Project Notes
 
+## 2026-12-25 — Lunch area from the phone's location or picked by hand (D069)
+
+Branch `personal/location`, from `tastemap/onboarding-afterlunch` (`99f3c3d`). Personal build only; no API, migration, ranking or event-ID change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- New code: `src/personal/area/` and `src/personal/onboarding/AreaStep.tsx`. `scripts/gen_areas.py` builds `areas.json` from public outlines; it needs shapely, scipy and numpy.
+- `PersonalProvider` hands every screen only the restaurants of the lunch area, so ranking and reminders are unchanged code. A Go now also saves the area's city, for the map and delivery links.
+- `expo-location` `~58.0.24` is new (the version SDK 58 names), so this needs a new native build. `npx expo install --check` and `expo-doctor` did not run, because the network refused Expo's server.
+- To add an area's dishes, give its restaurants an `area` in the bundled data. `build_data.py` does not write one yet.
+
 ## 2026-12-24 — Onboarding and after lunch in the taste map design (D067)
 
 Branch `tastemap/onboarding-afterlunch`, from `personal/san-mateo-approved` (`55e8fa7`). Personal build only; no API, migration, ranking, storage-key or event change. **Not built or uploaded, and not yet run on an iPhone.**

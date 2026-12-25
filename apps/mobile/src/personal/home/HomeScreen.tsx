@@ -20,6 +20,8 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AreaPill from '../area/AreaPill';
+import AreaSheet from '../area/AreaSheet';
 import { lunchDay, nextPickLine, payoff } from '../afterLunch/logic';
 import PickInfoSheet from '../components/PickInfoSheet';
 import { TabSlider } from '../components/TabSlider';
@@ -98,7 +100,7 @@ export default function HomeScreen(props: HomeProps) {
 }
 
 function Home({ data, today, openToday, askAbout, arrive = false, previewed }: HomeProps & { data: PilotData; today: Today }) {
-  const { events, lunch, now, settings } = usePersonal();
+  const { events, lunch, now, settings, area, elsewhere, moved, seenMove } = usePersonal();
   const { width: w, height: h } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 12);
@@ -107,6 +109,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const [tabNow, setTabNow] = useState(arrive ? 0 : TODAY);
   const [selected, setSelected] = useState<number | null>(null);
   const [info, setInfo] = useState<Candidate | null>(null);
+  const [choosingArea, setChoosingArea] = useState(false);
   const [choosingTime, setChoosingTime] = useState(false);
   const [sheetHeight, setSheetHeight] = useState(SHEET_GUESS + bottom);
 
@@ -174,7 +177,10 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const hasRow = view.kind === 'pick' && !asking;
   const question = step === 'enjoy' || step === 'didnt' ? QUESTIONS[step] : QUESTIONS.ate;
   const questionSize = Math.round(Math.min(86, w * 0.215, h * 0.1));
-  const pendingRoom = asking ? questionSize * 2 + 8 : today.pending ? PENDING_HEIGHT + 10 : 0;
+  // Under the tabs there is room for one line, and an unanswered lunch goes first.  After Go, the area no longer matters.
+  const open = view.kind !== 'going' && view.kind !== 'leaving';
+  const areaNote = !open || today.pending ? null : elsewhere !== null || moved ? `Picks are from ${area.name}` : null;
+  const pendingRoom = asking ? questionSize * 2 + 8 : today.pending || areaNote ? PENDING_HEIGHT + 10 : 0;
   const stage = todayStage({ width: w, height: h, top: top + pendingRoom, sheet: sheetHeight, row: hasRow ? ROW : 0 });
   const stageY = useSharedValue(stage.y);
   const stageSize = useSharedValue(stage.size);
@@ -526,12 +532,27 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
             </View>
           </GestureDetector>
         )}
+        {areaNote !== null && tabNow === TODAY && step === null && (
+          <GestureDetector gesture={makeSwipe(true)}>
+            <View style={styles.pending} collapsable={false}>
+              <AreaPill
+                text={areaNote}
+                why={elsewhere !== null ? `No dishes ${elsewhere} yet` : 'You are in another area now'}
+                onPress={() => {
+                  seenMove();
+                  setChoosingArea(true);
+                }}
+              />
+            </View>
+          </GestureDetector>
+        )}
       </View>
 
       {step === 'other' && !leaving && asked?.go && (
         <OtherPanel data={data} lunch={after} restaurant={asked.go.restaurant} top={insets.top + 8} bottom={bottom} />
       )}
       <PickInfoSheet c={info} day={lunch.day} onClose={() => setInfo(null)} />
+      <AreaSheet visible={choosingArea} onClose={() => setChoosingArea(false)} />
       <LunchTimeSheet
         visible={choosingTime}
         isToday={lunch.isToday}

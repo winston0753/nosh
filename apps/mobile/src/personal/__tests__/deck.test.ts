@@ -113,6 +113,7 @@ describe('settings', () => {
       reminder: { enabled: true, hour: 12, minute: 0 },
       revealPick: true,
       revealedWindow: null,
+      area: { id: 'san-mateo-downtown', follow: false },
     });
   });
 

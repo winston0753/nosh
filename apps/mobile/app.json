@@ -31,6 +31,16 @@
           "color": "#ff5a1f"
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Nosh uses your location while the app is open to pick lunch near you. Your phone works out the area’s name, and only that name is kept.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
+        }
+      ],
       "expo-status-bar"
     ],
     "experiments": {

@@ -2,21 +2,22 @@
  * Hand-off links after Go (D050).  Nosh never orders; it opens another app.
  *
  * Delivery links are a stand-in: each opens the delivery app's *search* for the
- * restaurant name in San Mateo, until a source (for example MealMe) provides
+ * restaurant name and its city, until a source (for example MealMe) provides
  * real per-restaurant links (D051, open question 31).
  */
 
 import type { DeliveryApp } from './events';
 
-export const AREA_CITY = 'San Mateo, CA';
+/** The city of picks saved before areas existed. */
+export const FIRST_CITY = 'San Mateo';
 
-export function fullAddress(address: string, city: string = AREA_CITY): string {
+export function fullAddress(address: string, city: string = FIRST_CITY): string {
   const a = address.trim();
-  return /san mateo/i.test(a) ? a : `${a}, ${city}`;
+  return a.toLowerCase().includes(city.toLowerCase()) || /,\s*CA\b/.test(a) ? a : `${a}, ${city}, CA`;
 }
 
 /** Apple Maps directions to the restaurant's address. */
-export function appleMapsDirectionsUrl(address: string, city: string = AREA_CITY): string {
+export function appleMapsDirectionsUrl(address: string, city: string = FIRST_CITY): string {
   return `https://maps.apple.com/?daddr=${encodeURIComponent(fullAddress(address, city))}`;
 }
 
@@ -26,9 +27,9 @@ export const DELIVERY_APPS: { app: DeliveryApp; label: string }[] = [
   { app: 'grubhub', label: 'Grubhub' },
 ];
 
-/** A search in the delivery app for "<restaurant> San Mateo" (not a direct restaurant link). */
-export function deliverySearchUrl(app: DeliveryApp, restaurant: string): string {
-  const q = encodeURIComponent(`${restaurant} San Mateo`);
+/** A search in the delivery app for "<restaurant> <city>" (not a direct restaurant link). */
+export function deliverySearchUrl(app: DeliveryApp, restaurant: string, city: string = FIRST_CITY): string {
+  const q = encodeURIComponent(`${restaurant} ${city}`);
   switch (app) {
     case 'doordash':
       return `https://www.doordash.com/search/store/${q}/`;

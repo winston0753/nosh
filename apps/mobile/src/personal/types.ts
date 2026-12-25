@@ -25,6 +25,8 @@ export interface Offer {
 
 export interface Restaurant {
   name: string;
+  /** ID of the area it is in (area/areas.json); missing means downtown San Mateo. */
+  area?: string;
   address: string;
   cuisine: string;
   website: string | null;

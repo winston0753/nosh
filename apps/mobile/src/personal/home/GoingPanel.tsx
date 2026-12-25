@@ -10,14 +10,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import DeliverySheet from '../components/DeliverySheet';
 import { formatMinutes, formatPrice } from '../data';
 import { eventIds, type DeliveryApp, type HandoffMode, type MealSession, type PickSnapshot } from '../events';
-import { appleMapsDirectionsUrl, deliverySearchUrl, takeoutUrl } from '../links';
+import { appleMapsDirectionsUrl, deliverySearchUrl, FIRST_CITY, takeoutUrl } from '../links';
 import { usePersonal } from '../PersonalProvider';
 import { INK, MAX_TEXT_SCALE, ORANGE, SHEET, type RegionKey } from '../taste/theme';
 import Txt from '../taste/Txt';
 import PillButton from './PillButton';
 import { Title } from './TodaySheet';
 
-type Plan = Pick<PickSnapshot, 'dishName' | 'restaurant' | 'address' | 'website' | 'price' | 'minute'>;
+type Plan = Pick<PickSnapshot, 'dishName' | 'restaurant' | 'address' | 'city' | 'website' | 'price' | 'minute'>;
 
 interface Props {
   plan: Plan;
@@ -40,6 +40,7 @@ const UNDO_WIDTH = 104;
 export default function GoingPanel({ plan, session, isToday, look, width, busy, undo, nextLine, run, onBack }: Props) {
   const { append } = usePersonal();
   const [showDelivery, setShowDelivery] = useState(false);
+  const city = plan.city ?? FIRST_CITY;
   const takeout = takeoutUrl(plan.website);
   const { confirm } = session;
   const chosen = session.handoffs[session.handoffs.length - 1]?.mode;
@@ -99,7 +100,7 @@ export default function GoingPanel({ plan, session, isToday, look, width, busy, 
           </Txt>
           <View style={styles.row}>
             <Way name="Dine in" how="Apple Maps" on={chosen === 'dine_in'} look={look} disabled={off} testID="dine-in"
-              onPress={() => handoff('dine_in', appleMapsDirectionsUrl(plan.address))} />
+              onPress={() => handoff('dine_in', appleMapsDirectionsUrl(plan.address, city))} />
             {takeout && (
               <Way name="Takeout" how="Their website" on={chosen === 'takeout'} look={look} disabled={off} testID="takeout"
                 onPress={() => handoff('takeout', takeout)} />
@@ -122,11 +123,12 @@ export default function GoingPanel({ plan, session, isToday, look, width, busy, 
       <DeliverySheet
         visible={showDelivery}
         restaurant={plan.restaurant}
+        city={city}
         busy={busy}
         onClose={() => setShowDelivery(false)}
         onPick={(app) => {
           setShowDelivery(false);
-          handoff('delivery', deliverySearchUrl(app, plan.restaurant), app);
+          handoff('delivery', deliverySearchUrl(app, plan.restaurant, city), app);
         }}
       />
     </View>

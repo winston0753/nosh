@@ -7,6 +7,8 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Area } from '../area/areas';
+import type { Found } from '../area/phone';
 import { memoryStorage } from '../events';
 import HomeScreen from '../home/HomeScreen';
 import PillButton from '../home/PillButton';
@@ -17,6 +19,7 @@ import OnboardingFlow from './OnboardingFlow';
 
 /** What stands in for asking iOS and scheduling: nothing happens, and it counts as allowed. */
 const pretend = async () => true;
+const pretendPlace = async (ready: readonly Area[]): Promise<Found> => ({ kind: 'found', here: ready[0], use: ready[0] });
 
 export default function OnboardingPreview({ onClose }: { onClose: () => void }) {
   const { data } = usePersonal();
@@ -33,7 +36,7 @@ function Steps({ onClose }: { onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const [landed, setLanded] = useState(false);
   if (!ready || !data.ok) return null;
-  if (!landed) return <OnboardingFlow data={data.data} editing={false} remind={pretend} onDone={() => setLanded(true)} />;
+  if (!landed) return <OnboardingFlow data={data.data} editing={false} remind={pretend} locate={pretendPlace} onDone={() => setLanded(true)} />;
   return (
     <View style={styles.fill}>
       <View style={styles.fill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="preview-home">

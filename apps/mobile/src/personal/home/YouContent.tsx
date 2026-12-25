@@ -3,6 +3,7 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Switch, View } from 'react-native';
+import AreaSheet from '../area/AreaSheet';
 import PrivacyPolicyLink from '../../components/PrivacyPolicyLink';
 import DishVisual from '../components/DishVisual';
 import { Button, Tag } from '../components/Ui';
@@ -56,7 +57,8 @@ export function Heading({ children }: { children: string }) {
 
 /** `previewed`: the onboarding preview has just ended. */
 export function SettingsContent({ previewed = false }: { previewed?: boolean }) {
-  const { data, settings, updateSettings, eraseAll } = usePersonal();
+  const { data, area, elsewhere, settings, updateSettings, eraseAll } = usePersonal();
+  const [choosingArea, setChoosingArea] = useState(false);
   const [busy, setBusy] = useState(false);
   const r = settings.reminder;
 
@@ -147,6 +149,14 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
         />
       </View>
 
+      <Heading>Where you eat lunch</Heading>
+      <Txt style={styles.body} testID="area-name">
+        {`${area.name}${settings.area.follow ? ', from your location' : ''}`}
+      </Txt>
+      {elsewhere !== null && <Txt style={styles.hint}>{`No dishes ${elsewhere} yet.`}</Txt>}
+      <Button label="Change area" onPress={() => setChoosingArea(true)} testID="change-area" />
+      <AreaSheet visible={choosingArea} onClose={() => setChoosingArea(false)} />
+
       <Heading>Dishes you enjoy</Heading>
       {settings.seeds.length > 0 && (
         <View style={styles.loved} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -171,7 +181,7 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
 
       <Heading>About this build</Heading>
       <Txt style={styles.body}>
-        Personal build. {data.ok ? `${data.data.area} data from ${data.data.built}. ` : ''}Menus come from restaurants’
+        Personal build. {data.ok ? `${area.name} data from ${data.data.built}. ` : ''}Menus come from restaurants’
         own websites and from delivery apps, whose prices can be higher. Dish matches are generated, and AI agents have
         reviewed only some, so check the menu before you go. Everything you do in Nosh stays on this phone; there is no
         account and no server.

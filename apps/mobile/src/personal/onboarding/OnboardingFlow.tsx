@@ -1,10 +1,10 @@
 /**
- * Onboarding in the taste map design (D067): welcome, pin the dishes you love, the
- * lunch nudge, then the home screen flies to the first pick.  Opened from You, it
+ * Onboarding in the taste map design (D067): welcome, the lunch area, pin the
+ * dishes you love, the lunch nudge, then the home screen flies to the first pick.  Opened from You, it
  * is only the pinning.
  *
  * What it saves goes through `usePersonal`, and what it asks iOS goes through
- * `remind`, so the preview can run the same screens and touch neither.
+ * `remind` and `locate`, so the preview can run the same screens and touch neither.
  */
 
 import { StatusBar } from 'expo-status-bar';
@@ -12,6 +12,8 @@ import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'rea
 import { Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Area } from '../area/areas';
+import type { Found } from '../area/phone';
 import { searchDishes } from '../data';
 import { dishCut } from '../dishCuts';
 import BigBar from '../home/BigBar';
@@ -32,6 +34,7 @@ import { TAB_BAR } from '../taste/layout';
 import { CREAM, INK, MAX_TEXT_SCALE, ORANGE, REGION_FILL, REGION_KEY, RULE, SHEET, SOFT } from '../taste/theme';
 import Txt, { useFace } from '../taste/Txt';
 import type { PilotData } from '../types';
+import AreaStep from './AreaStep';
 import {
   cheer, helloCamera, helloRoad, nudgeCamera, OFFERED, pinnedRegions, pinTowns, stickerDishes, togglePin,
 } from './logic';
@@ -52,7 +55,7 @@ const NUDGE = REGION_KEY['Curry and comfort'].sheet;
 /** Paintings that look good on the welcome, best first; any painted dish does otherwise. */
 const WELCOME = /^(pad thai|tonkotsu ramen|pho ga|bibimbap)$/i;
 
-type Step = 'welcome' | 'pins' | 'nudge';
+type Step = 'welcome' | 'area' | 'pins' | 'nudge';
 
 interface Props {
   data: PilotData;
@@ -60,13 +63,15 @@ interface Props {
   editing: boolean;
   /** Turns the reminder on, asking iOS if needed; false when it may not. */
   remind: (reminder: ReminderSettings) => Promise<boolean>;
+  /** Finds the lunch area from the phone's location, asking iOS if needed. */
+  locate: (ready: readonly Area[]) => Promise<Found>;
   /** Everything is saved. */
   onDone: () => void;
   /** Leave without saving, where there is something to go back to. */
   onCancel?: () => void;
 }
 
-export default function OnboardingFlow({ data, editing, remind, onDone, onCancel }: Props) {
+export default function OnboardingFlow({ data, editing, remind, locate, onDone, onCancel }: Props) {
   const { settings, updateSettings } = usePersonal();
   const { width: w, height: h } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -90,7 +95,7 @@ export default function OnboardingFlow({ data, editing, remind, onDone, onCancel
   const roads = useMemo(() => (atlas ? dayRoads(atlas, towns) : []), [atlas, towns]);
   const regions = useMemo(() => (atlas ? pinnedRegions(atlas, pins) : NO_REGIONS), [atlas, pins]);
   const nudge = nudgeCamera(nudgeScreen, towns, pins);
-  const target = step === 'welcome' ? helloCamera(screen) : step === 'pins' ? mapCamera(screen) : nudge.camera;
+  const target = step === 'welcome' ? helloCamera(screen) : step === 'nudge' ? nudge.camera : mapCamera(screen);
 
   const x = useSharedValue(target.x);
   const y = useSharedValue(target.y);
@@ -148,7 +153,7 @@ export default function OnboardingFlow({ data, editing, remind, onDone, onCancel
       onDone();
     });
 
-  const back = step === 'nudge' ? () => setStep('pins') : editing ? cancel : () => setStep('welcome');
+  const back = step === 'nudge' ? () => setStep('pins') : editing ? cancel : () => setStep(step === 'pins' ? 'area' : 'welcome');
   const welcome = step === 'welcome';
 
   return (
@@ -183,7 +188,7 @@ export default function OnboardingFlow({ data, editing, remind, onDone, onCancel
         />
       )}
 
-      {welcome && <Welcome data={data} width={w} height={h} top={insets.top} bottom={bottom} onStart={() => setStep('pins')} />}
+      {welcome && <Welcome data={data} width={w} height={h} top={insets.top} bottom={bottom} onStart={() => setStep('area')} />}
 
       {step === 'nudge' && nudge.town && <TimeSticker reminder={reminder} town={nudge.town} screen={nudgeScreen} camera={nudge.camera} />}
 
@@ -197,11 +202,13 @@ export default function OnboardingFlow({ data, editing, remind, onDone, onCancel
             {editing ? (
               <Txt w="display" allowFontScaling={false} style={styles.topTitle}>Dishes you love</Txt>
             ) : (
-              <Dots at={step === 'pins' ? 1 : 2} />
+              <Dots at={step === 'area' ? 1 : step === 'pins' ? 2 : 3} />
             )}
           </View>
         </View>
       )}
+
+      {step === 'area' && <AreaStep height={PIN_SHEET + bottom} locate={locate} onNext={() => setStep('pins')} />}
 
       {step === 'pins' && (
         <View style={[styles.sheet, { height: PIN_SHEET + bottom, backgroundColor: SHEET }]} testID="pin-sheet">
@@ -317,11 +324,11 @@ function Welcome({ data, width, height, top, bottom, onStart }: { data: PilotDat
   );
 }
 
-/** Where you are among pinning, the nudge and the first pick. */
+/** Where you are among the area, pinning, the nudge and the first pick. */
 function Dots({ at }: { at: number }) {
   return (
-    <View style={styles.dots} accessible accessibilityLabel={`Step ${at} of 3`}>
-      {[1, 2, 3].map((n) => (
+    <View style={styles.dots} accessible accessibilityLabel={`Step ${at} of 4`}>
+      {[1, 2, 3, 4].map((n) => (
         <React.Fragment key={n}>
           {n > 1 && <View style={[styles.dash, n <= at && styles.dashOn]} />}
           <View style={[styles.dot, n < at && styles.dotPast, n === at && styles.dotOn]} />
@@ -421,6 +428,7 @@ interface SearchProps {
 
 /** The field is above the list, so the keyboard can only cover the end of the list, which scrolls. */
 function Search({ data, dishes, pins, query, top, bottom, onQuery, onClose, onToggle }: SearchProps) {
+  const { area } = usePersonal();
   const face = useFace('semibold');
   const hits = useMemo(() => searchDishes(data, query, [], OFFERED), [data, query]);
   const q = query.trim();
@@ -450,7 +458,7 @@ function Search({ data, dishes, pins, query, top, bottom, onQuery, onClose, onTo
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Txt style={styles.found}>
-          {!q ? 'Dishes served near downtown San Mateo' : hits.length === 1 ? '1 match' : hits.length < OFFERED ? `${hits.length} matches` : `The first ${OFFERED} matches`}
+          {!q ? `Dishes served in ${area.name}` : hits.length === 1 ? '1 match' : hits.length < OFFERED ? `${hits.length} matches` : `The first ${OFFERED} matches`}
         </Txt>
         {hits.map((id) => {
           const on = pins.includes(id);
@@ -503,7 +511,7 @@ const styles = StyleSheet.create({
   dot: { width: 15, height: 15, borderRadius: 7.5, borderWidth: 3, borderColor: SOFT, backgroundColor: CREAM },
   dotPast: { backgroundColor: INK, borderColor: INK },
   dotOn: { backgroundColor: ORANGE, borderColor: ORANGE },
-  dash: { width: 30, height: 4, borderRadius: 2, backgroundColor: RULE },
+  dash: { width: 22, height: 4, borderRadius: 2, backgroundColor: RULE },
   dashOn: { backgroundColor: ORANGE },
   strip: { flexGrow: 0, height: 112, marginHorizontal: -SIDE, marginTop: 6 },
   stripIn: { paddingHorizontal: SIDE - 6 },

@@ -7,6 +7,7 @@ import * as Notifications from 'expo-notifications';
 import { Redirect, router, Stack } from 'expo-router';
 import React, { useEffect, useRef } from 'react';
 import { SafeAreaView, StyleSheet } from 'react-native';
+import { useAreaSync } from '../../src/personal/area/useAreaSync';
 import { bundledPilotData } from '../../src/personal/bundledData';
 import { deviceStorage } from '../../src/personal/deviceStorage';
 import { isPersonalMode } from '../../src/personal/mode';
@@ -39,6 +40,7 @@ function PersonalStack() {
   }, [ready]);
   // Plan and schedule the lunch reminders at launch and whenever settings or history change.
   useReminderSync();
+  useAreaSync();
 
   // Tapping the reminder opens Today, whichever tab the app was left on.
   const lastResponse = Notifications.useLastNotificationResponse();

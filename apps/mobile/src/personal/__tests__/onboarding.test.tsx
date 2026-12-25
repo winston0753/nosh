@@ -36,8 +36,25 @@ jest.mock('expo-notifications', () => ({
   scheduleNotificationAsync: jest.fn(async () => 'x'),
   setNotificationHandler: jest.fn(),
 }));
+let mockAt = { latitude: 37.5655, longitude: -122.3235 }; // downtown San Mateo
+let mockLocation = true;
+jest.mock('expo-location', () => ({
+  Accuracy: { Balanced: 3 },
+  getForegroundPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
+  requestForegroundPermissionsAsync: jest.fn(async () => ({ granted: mockLocation })),
+  getLastKnownPositionAsync: jest.fn(async () => null),
+  getCurrentPositionAsync: jest.fn(async () => ({ coords: mockAt })),
+}));
+const gps = jest.requireMock('expo-location') as Record<string, jest.Mock>;
 const phone = jest.requireMock('expo-notifications') as Record<string, jest.Mock>;
 const { router } = jest.requireMock('expo-router') as { router: Record<string, jest.Mock> };
+
+/** From the welcome to pinning, with the area picked by hand. */
+async function start(r: ReactTestRenderer) {
+  await press(r, 'welcome-start');
+  await press(r, 'area-pick');
+  await press(r, 'area-san-mateo-downtown');
+}
 
 /** Storage that remembers every write. */
 function watched(initial: Record<string, string> = {}) {
@@ -108,6 +125,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockParams = {};
   mockAllowed = true;
+  mockAt = { latitude: 37.5655, longitude: -122.3235 };
+  mockLocation = true;
   screens = [];
 });
 afterEach(async () => {
@@ -120,7 +139,7 @@ describe('the first run', () => {
     const storage = watched();
     const r = await open(storage);
     expect(plain(byId(r, 'welcome-title').props.children)).toBe('A map of\nwhat you\nlike to eat');
-    await press(r, 'welcome-start');
+    await start(r);
     expect(byId(r, 'pins-continue').props.disabled).toBe(true);
     await press(r, 'dish-10');
     expect(towns(r).find((t) => t.dishId === 10)).toMatchObject({ tried: true, loved: true });
@@ -144,12 +163,13 @@ describe('the first run', () => {
       await calm();
     };
     for (const label of ['Delta Taco Plate', 'Gamma Rice Bowl', 'Continue with 2', 'Not now']) await tap(label);
-    expect(storage.writes).toEqual(old.writes);
+    expect(storage.data).toEqual(old.data);
+    expect(gps.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
   });
 
   it('the map’s towns pin too', async () => {
     const r = await open(watched());
-    await press(r, 'welcome-start');
+    await start(r);
     const [first] = towns(r);
     await press(r, `town-${first.dishId}`);
     expect(towns(r).find((t) => t.dishId === first.dishId)?.loved).toBe(true);
@@ -160,7 +180,7 @@ describe('the first run', () => {
   it('Yes asks iOS once, with the time chosen', async () => {
     const storage = watched();
     const r = await open(storage);
-    await press(r, 'welcome-start');
+    await start(r);
     await press(r, 'pins-skip');
     await press(r, 'nudge-earlier');
     await press(r, 'nudge-earlier');
@@ -176,7 +196,7 @@ describe('the first run', () => {
     mockAllowed = false;
     const storage = watched();
     const r = await open(storage);
-    await press(r, 'welcome-start');
+    await start(r);
     await press(r, 'pins-skip');
     await press(r, 'nudge-yes');
     expect(alert).toHaveBeenCalledWith('Reminder is off', expect.any(String));
@@ -187,7 +207,7 @@ describe('the first run', () => {
 
   it('finds another dish, and says so when there is none', async () => {
     const r = await open(watched());
-    await press(r, 'welcome-start');
+    await start(r);
     await press(r, 'find-dish');
     const type = (q: string) => act(async () => (byId(r, 'search-input').props.onChangeText as (v: string) => void)(q));
     await type('zzz');
@@ -204,15 +224,62 @@ describe('the first run', () => {
     mapFault.on = true;
     const r = await open(watched());
     mapFault.on = false;
-    await press(r, 'welcome-start');
+    await start(r);
     await press(r, 'dish-10');
     expect(words(r)).toContain('Continue with 1');
     quiet.forEach((s) => s.mockRestore());
   });
 });
 
+describe('where lunch is', () => {
+  const area = (s: Storage) => JSON.parse(s.data[SETTINGS_KEY] ?? '{}').area;
+
+  it('asks iOS only on the button, and saves the name and never the position', async () => {
+    const storage = watched();
+    const r = await open(storage);
+    await press(r, 'welcome-start');
+    expect(gps.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    await press(r, 'area-locate');
+    expect(gps.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
+    expect(area(storage)).toEqual({ id: 'san-mateo-downtown', follow: true });
+    expect(storage.writes.join()).not.toMatch(/latitude|longitude|37\.5|122\.3/);
+    await press(r, 'area-continue');
+    expect(byId(r, 'pin-sheet')).toBeDefined();
+  });
+
+  it('says so where there are no dishes yet, and still goes on', async () => {
+    mockAt = { latitude: 37.804, longitude: -122.271 };
+    const storage = watched();
+    const r = await open(storage);
+    await press(r, 'welcome-start');
+    await press(r, 'area-locate');
+    expect(words(r)).toContain('Nosh has no dishes in Downtown Oakland. For now, picks come from Downtown San Mateo.');
+    expect(area(storage)).toEqual({ id: 'san-mateo-downtown', follow: true });
+    await press(r, 'area-continue');
+    expect(byId(r, 'pin-sheet')).toBeDefined();
+  });
+
+  it('refused: nothing is saved, and an area can be picked instead', async () => {
+    const { Alert } = jest.requireActual<typeof import('react-native')>('react-native');
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockLocation = false;
+    const storage = watched();
+    const r = await open(storage);
+    await press(r, 'welcome-start');
+    await press(r, 'area-locate');
+    expect(alert).toHaveBeenCalledWith('Location is off for Nosh', expect.any(String), expect.any(Array));
+    expect(gps.getCurrentPositionAsync).not.toHaveBeenCalled();
+    expect(storage.writes).toEqual([]);
+    await press(r, 'area-pick');
+    await press(r, 'area-san-mateo-downtown');
+    expect(area(storage)).toEqual({ id: 'san-mateo-downtown', follow: false });
+    expect(byId(r, 'pin-sheet')).toBeDefined();
+    alert.mockRestore();
+  });
+});
+
 describe('Change dishes', () => {
-  const kept = { onboarded: true, seeds: [12, 10], reminder: { enabled: true, hour: 12, minute: 0 }, revealPick: false, revealedWindow: null };
+  const kept = { onboarded: true, seeds: [12, 10], reminder: { enabled: true, hour: 12, minute: 0 }, revealPick: false, revealedWindow: null, area: { id: 'san-mateo-downtown', follow: false } };
   it('opens on the pinned dishes, saves only them, and goes back', async () => {
     mockParams = { mode: 'edit' };
     const storage = watched({ [SETTINGS_KEY]: JSON.stringify(kept) });
@@ -253,6 +320,9 @@ describe('Replay onboarding', () => {
     const storage = watched(mine);
     const r = await open(storage);
     await press(r, 'welcome-start');
+    await press(r, 'area-locate');
+    expect(plain(byId(r, 'area-title').props.children)).toBe('Downtown San Mateo');
+    await press(r, 'area-continue');
     expect(towns(r).some((t) => t.loved)).toBe(false); // starts with nothing pinned
     await press(r, 'dish-10');
     await press(r, 'pins-continue');
@@ -268,19 +338,21 @@ describe('Replay onboarding', () => {
     expect(storage.writes).toEqual([]);
     expect(storage.data).toEqual(mine);
     for (const [name, call] of Object.entries(phone)) expect([name, call.mock.calls.length]).toEqual([name, 0]);
+    for (const [name, call] of Object.entries(gps)) if (name !== 'Accuracy') expect([name, call.mock.calls.length]).toEqual([name, 0]);
   });
 
   it('also when the nudge is declined and nothing is pinned', async () => {
     mockParams = { mode: 'preview' };
     const storage = watched();
     const r = await open(storage);
-    await press(r, 'welcome-start');
+    await start(r);
     await press(r, 'pins-skip');
     await press(r, 'nudge-no');
     await wait(2000);
     await press(r, 'preview-finish');
     expect(storage.writes).toEqual([]);
     for (const [name, call] of Object.entries(phone)) expect([name, call.mock.calls.length]).toEqual([name, 0]);
+    for (const [name, call] of Object.entries(gps)) if (name !== 'Accuracy') expect([name, call.mock.calls.length]).toEqual([name, 0]);
   });
 });
 

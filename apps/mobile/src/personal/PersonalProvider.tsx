@@ -1,6 +1,7 @@
 /**
  * State for personal mode: bundled data, on-device settings and the event log.
- * Everything stays on the phone; nothing here makes a network call.
+ * Everything stays on the phone; nothing here makes a network call.  `data` holds
+ * only the restaurants of the lunch area, so every pick and reminder keeps to it.
  */
 
 import React, {
@@ -13,6 +14,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
+import { AREAS, areaById, dataIn, readyAreas as areasWithDishes, type Area, type Placed } from './area/areas';
 import type { PilotDataResult } from './data';
 import {
   EventStore,
@@ -51,6 +53,20 @@ export interface PersonalContextValue {
   /** The towns on the map for the last lunch it was drawn for, or null. */
   mapSet: DaySet | null;
   saveMapSet: (next: DaySet) => Promise<void>;
+  /** The area picks come from. */
+  area: Area;
+  /** Areas that can be chosen: they have dishes. */
+  readyAreas: Area[];
+  /** "in Oakland" or "where you are" when the phone is somewhere without dishes, else null. */
+  elsewhere: string | null;
+  /** Following the phone has just moved the picks to another area. */
+  moved: boolean;
+  seenMove: () => void;
+  /** Use what the phone found, and keep following it. */
+  applyPlace: (place: Placed) => Promise<void>;
+  /** An area picked by hand; stops following the phone. */
+  setArea: (id: string) => Promise<void>;
+  stopFollowing: () => Promise<void>;
   updateSettings: (patch: Partial<PersonalSettings>) => Promise<PersonalSettings>;
   /** Append an event; false when it already existed (a double tap). */
   append: (draft: EventDraft) => Promise<boolean>;
@@ -69,7 +85,7 @@ interface Props {
 
 const systemClock = () => new Date();
 
-export function PersonalProvider({ children, data, storage, clock = systemClock }: Props) {
+export function PersonalProvider({ children, data: bundled, storage, clock = systemClock }: Props) {
   const [store] = useState(() => new EventStore(storage, undefined, clock));
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState<PersonalSettings>(DEFAULT_SETTINGS);
@@ -79,6 +95,8 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
   const [shown, setShown] = useState<ShownPicks>({});
   const shownRef = useRef(shown);
   const [mapSet, setMapSet] = useState<DaySet | null>(null);
+  const [elsewhere, setElsewhere] = useState<string | null>(null);
+  const [moved, setMoved] = useState(false);
   const [now, setNow] = useState(() => clock());
 
   useEffect(() => {
@@ -176,6 +194,8 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
     await storage.removeItem(ANNOUNCED_KEY);
     await storage.removeItem(SHOWN_KEY);
     await storage.removeItem(MAP_KEY);
+    setElsewhere(null);
+    setMoved(false);
     setMapSet(null);
     shownRef.current = {};
     setShown({});
@@ -184,6 +204,30 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
     setSettings(DEFAULT_SETTINGS);
     setEvents([]);
   };
+
+  const readyAreas = useMemo(() => (bundled.ok ? areasWithDishes(bundled.data) : []), [bundled]);
+  // A saved area can lose its dishes in a later build.
+  const area = readyAreas.find((a) => a.id === settings.area.id) ?? readyAreas[0] ?? areaById(settings.area.id) ?? AREAS[0];
+  const data = useMemo<PilotDataResult>(
+    () => (bundled.ok ? { ok: true, data: dataIn(bundled.data, area.id) } : bundled),
+    [bundled, area.id],
+  );
+
+  const applyPlace = async ({ here, use }: Placed) => {
+    const id = use?.id ?? area.id;
+    const was = settingsRef.current.area;
+    if (was.id !== id || !was.follow) await updateSettings({ area: { id, follow: true } });
+    if (id !== area.id) setMoved(was.follow);
+    setElsewhere(use ? null : here ? `in ${here.name}` : 'where you are');
+  };
+
+  const setArea = async (id: string) => {
+    await updateSettings({ area: { id, follow: false } });
+    setElsewhere(null);
+    setMoved(false);
+  };
+
+  const stopFollowing = () => setArea(area.id);
 
   const lunch = useMemo(() => currentLunchWindow(now), [now]);
 
@@ -200,6 +244,14 @@ export function PersonalProvider({ children, data, storage, clock = systemClock 
     markShown,
     mapSet,
     saveMapSet,
+    area,
+    readyAreas,
+    elsewhere,
+    moved,
+    seenMove: () => setMoved(false),
+    applyPlace,
+    setArea,
+    stopFollowing,
     updateSettings,
     append,
     confirmMeal,

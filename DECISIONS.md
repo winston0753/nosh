@@ -1752,6 +1752,38 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - If the map cannot load, the questions and onboarding still work, without it.
 - An after-lunch answer is ignored for the first 0.4 seconds after its question appears. Answers are final and each question's buttons take the place of the last one's, so the second half of a double tap could otherwise record an answer nobody gave.
 
+## D069 — Personal mode: the lunch area, from the phone's location or picked by hand
+
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). The owner asked for both ways ("let's do both for location"). Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-25
+- **Relates to:** first use of D035's coarse meal area, as named areas; answers part of open question 11; keeps D010 (no background location) and D061 (no exact points); D068 is used by the server's after-meal answers
+
+### Decision
+
+- **Two ways to set it.** "Use my location" follows the phone while the app is open; or the user picks an area from a list. Refusing location leaves everything working.
+- **The position never leaves the phone and is never stored.** The phone compares it with a bundled list of points and keeps only the area's name. No map service is asked. The server's dish suggestions already take an area's name and never a point.
+- **Picks, passes and reminders use only the restaurants of the lunch area.** A lunch already chosen is not touched when the area changes.
+- **Only areas with dishes can be picked.** Elsewhere, the app says that there are no dishes yet and names the area its picks come from.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | One area per city or a few small neighbors; San Francisco, San Jose and Oakland are split into neighborhoods. Downtown San Mateo stays its own area. `areas.json` has them all, Sonoma, Napa and Solano included |
+| 2 | An area is the nearest of a few points inside its real outline. In a check on random places, this names the right area about 96% of the time; mistakes are near borders |
+| 3 | When the phone's own area has no dishes, one within 3 km that has some is used without a remark |
+| 4 | Onboarding asks where lunch is before the dishes. iOS shows its question only after "Use my location" is tapped |
+| 5 | A phone that was already set up stays on Downtown San Mateo, without location, until the user changes it in You |
+| 6 | While following, the area is checked at launch and whenever the app comes to the front. A move shows one line under the tabs |
+| 7 | Reminders are planned for the last area the app knew; it cannot notice a move while closed |
+
+### Consequences
+
+- The app gains `expo-location` and one iOS permission text, so it needs a new build. No background, motion or precise-location permission is requested.
+- Restaurants in the bundled data may carry an `area`; one without is in downtown San Mateo. Today only that area has dishes.
+- Area names must match the server's. When the app switches to the server, the list of areas with dishes should come from it.
+- The privacy policy must mention location use before outside testers.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -1768,7 +1800,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 8. **Price ceiling (D026).** **Answered by D064 (2026-12-23):** a firm limit in dollars on the dish's menu price.
 9. **Response meanings for dishes.** **Answered by D064 (2026-12-23):** Another and Not today are not dislikes; only the after-meal answer changes taste. "Been here" leaves the card.
 10. **Explicit constraints.** **Answered by D063 (2026-12-23):** seven food limits under "Anything you don't eat?", and no allergy setting. The policy never overrides them.
-11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5).
+11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for the personal build by D069 (2026-12-25):** named areas, set by location or by hand.
 12. **Notifications (D035, D044).** The pilot starts with a nudge about 15 minutes before the scheduled eating time, as a hypothesis to test (D044); the lasting send time is open. Also open: what a dish-naming notification may show, and whether it offers actions.
 13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog.
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.

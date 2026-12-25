@@ -192,7 +192,7 @@ export default function TodaySheet(props: Props) {
       return (
         <Message
           title="Nothing open"
-          body={`No restaurant here is open for lunch at ${formatMinutes(view.at)} on this day, or you’ve passed on every dish.${view.canTryLater ? ' Try another time.' : ''}`}
+          body={`No restaurant in this area is open for lunch at ${formatMinutes(view.at)} on this day, or you’ve passed on every dish.${view.canTryLater ? ' Try another time.' : ''}`}
           look={look}
           width={width}
         >

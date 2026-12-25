@@ -5,10 +5,11 @@ import { Alert, StyleSheet, Text, type ViewStyle } from 'react-native';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import PersonalHome from '../../../app/personal/index';
 import { mapFault, type FakePan } from '../__fixtures__/nativeStandIns';
+import { areaById, type Placed } from '../area/areas';
 import { EVENTS_KEY, memoryStorage, type NoshEvent } from '../events';
 import { MAP_KEY, TOWNS } from '../map/mapDay';
 import type { MapMotion } from '../map/MapCanvas';
-import { PersonalProvider } from '../PersonalProvider';
+import { PersonalProvider, usePersonal } from '../PersonalProvider';
 import { SHOWN_KEY } from '../recent';
 import { SETTINGS_KEY } from '../settings';
 import type { DayKey, OpenSpan, PilotData } from '../types';
@@ -499,5 +500,40 @@ describe('data from the app before this one', () => {
     const set = JSON.parse(storage.data[MAP_KEY]);
     expect(set.dayKey).toBe(WK);
     expect(set.towns.length).toBeLessThanOrEqual(TOWNS);
+  });
+});
+
+describe('the lunch area', () => {
+  let place: (p: Placed) => Promise<void>;
+  function Phone() {
+    place = usePersonal().applyPlace;
+    return null;
+  }
+
+  it('says where the picks come from when the phone is somewhere without dishes, and opens the choice', async () => {
+    let r: ReactTestRenderer | undefined;
+    await act(async () => {
+      r = create(
+        <PersonalProvider data={{ ok: true, data: pilot(PAINTED) }} storage={memoryStorage(settings())} clock={morning}>
+          <Phone />
+          <PersonalHome />
+        </PersonalProvider>,
+      );
+    });
+    await calm();
+    await wait(100);
+    const home = r as ReactTestRenderer;
+    screens.push(home);
+    expect(byId(home, 'area-pill')).toBeUndefined();
+    await act(async () => place({ here: areaById('berkeley') ?? null, use: null }));
+    await calm();
+    expect(byId(home, 'area-pill')?.props.accessibilityLabel).toBe('No dishes in Berkeley yet. Picks are from Downtown San Mateo');
+    expect(byId(home, 'title')).toBeDefined(); // the pick is still there
+    await act(async () => byId(home, 'area-pill')?.props.onPress?.());
+    await calm();
+    expect(byId(home, 'area-follow')?.props.value).toBe(true);
+    await act(async () => byId(home, 'area-san-mateo-downtown')?.props.onPress?.());
+    await calm();
+    expect(byId(home, 'area-pill')).toBeUndefined();
   });
 });

@@ -5,6 +5,7 @@
 
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React from 'react';
+import { findArea } from '../../src/personal/area/phone';
 import { mapTestEnabled } from '../../src/personal/mapTest/enabled';
 import { syncReminder } from '../../src/personal/notifications';
 import OnboardingFlow from '../../src/personal/onboarding/OnboardingFlow';
@@ -26,6 +27,7 @@ export default function OnboardingScreen() {
       data={data.data}
       editing={editing}
       remind={(reminder) => syncReminder(reminder, true)}
+      locate={(ready) => findArea(ready, true)}
       onDone={() => (editing ? router.back() : router.replace({ pathname: '/personal', params: { arrive: '1' } }))}
       onCancel={() => router.back()}
     />
