@@ -57,6 +57,12 @@ async def resolve_dish_id(db: AsyncSession, dish_id: int) -> int:
     return current
 
 
+async def resolve_dish_ids(db: AsyncSession, dish_ids: Collection[int]) -> dict[int, int]:
+    """Map each known ID to its current dish, as ``resolve_dish_id`` does for one."""
+    rows = await db.execute(select(Dish.id, Dish.merged_into_id).where(Dish.id.in_(dish_ids)))
+    return {dish_id: merged_into or dish_id for dish_id, merged_into in rows}
+
+
 def redirect_base_links(
     links: Mapping[int, int | None],
     redirects: Mapping[int, int],

@@ -22,9 +22,9 @@ async def create_or_get_session(
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ) -> schemas.SessionResponse:
-    location = (body.location.longitude, body.location.latitude)
+    location = (body.location.longitude, body.location.latitude) if body.location else None
     session = await service.get_or_create_session(
-        db, current_user, body.meal_window_key, location=location
+        db, current_user, body.meal_window_key, location=location, area=body.area
     )
     result = await service.session_to_response(db, session)
     return result  # type: ignore[return-value]
@@ -45,9 +45,34 @@ async def get_session(
 
 
 @router.post(
+    "/suggestion-sessions/{session_id}/price-raise",
+    response_model=schemas.SessionResponse,
+)
+async def raise_price_limit(
+    session_id: uuid.UUID,
+    body: schemas.PriceRaiseRequest,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> schemas.SessionResponse:
+    """Allow a higher price for this meal only, and look again if there is no pick."""
+    session = await service.raise_price_limit(db, session_id, current_user, body.price_limit_cents)
+    result = await service.session_to_response(db, session)
+    return result  # type: ignore[return-value]
+
+
+@router.post(
     "/proposals/{proposal_id}/responses",
     response_model=schemas.ResponseResult,
     status_code=201,
+    responses={
+        409: {
+            "description": (
+                "`proposal_stale`: the dish can no longer be eaten there. Repeat "
+                "POST /v1/suggestion-sessions to get its replacement. "
+                "`conflict`: already answered differently."
+            )
+        }
+    },
 )
 async def respond_to_proposal(
     proposal_id: uuid.UUID,

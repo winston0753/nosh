@@ -51,7 +51,7 @@ pytestmark = pytest.mark.integration
 
 EMPTY = text(
     "TRUNCATE menu_questions, offering_evidence, dish_offerings, menu_items, "
-    "dish_fact_marks, dish_ingredients, dish_aliases, dishes, catalog_releases"
+    "dish_fact_marks, dish_ingredients, dish_aliases, dishes, catalog_releases CASCADE"
 )
 TODAY = datetime.now(UTC).date()
 NO_GRACE = timedelta(0)

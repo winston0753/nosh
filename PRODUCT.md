@@ -10,7 +10,7 @@ This document says what Nosh should do. It does not say what the code does today
 Three kinds of statement appear below, and each is labelled:
 
 - **Built** — the code does this today.
-- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D064, dated 2026-11-10 to 2026-12-23), but not in the server product's code. Three parts have only tables and batch jobs, which no user sees: the dish catalog (§9.3), and provider menu items and dish offerings (§9.4). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
+- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D064, dated 2026-11-10 to 2026-12-23), but not in the server product's code. Some parts are on the server, but no user sees them: the dish catalog (§9.3), provider menu items and dish offerings (§9.4), and dish onboarding and suggestions (D067). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
 - **Superseded / historical** — part of the old restaurant-first direction (version 0.1), kept only so readers can see what changed.
 
 Anything not yet decided is listed in §17, "Open questions", which points to the list at the end of `DECISIONS.md`.
@@ -29,7 +29,7 @@ Nosh is not a search box or a list. It turns a recurring decision into one concr
 
 ## 2. What exists today
 
-The server product on `main` is a **restaurant-shaped prototype** from the old direction. No route, ranking or screen in it knows what a dish is; only the tables and batch jobs listed below do. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
+The server product on `main` is a **restaurant-shaped prototype** from the old direction. No screen in it knows what a dish is. The server can suggest dishes (D067), but none is published and the app does not ask for them. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
 
 - **Sign-in and accounts.** Supabase email one-time-code sign-in works. Each user's data is kept separate. "Delete my Nosh data" removes the user's product data and keeps their sign-in; "Delete my account" removes both, once the server has the key it needs (D061).
 - **Meal schedule.** A short survey sets the meal schedule (weekday lunch by default, dinner optional) and a 1–4 price ceiling per meal. The price ceiling is stored but not used anywhere.
@@ -130,7 +130,7 @@ Each area starts with its implementation status.
 
 ### 9.2 Onboarding and preferences
 
-> **Status:** Partly built in restaurant form — the meal schedule and price-ceiling survey exist. Dish preferences and explicit constraints are not started.
+> **Status:** Partly built in restaurant form — the meal schedule and price-ceiling survey exist. Food limits, loved dishes and the dollar price limit are built on the server (D067), without app screens.
 
 - Set the meal schedule: weekday lunch by default, dinner optional, active days, local time window, IANA time zone (an internationally standard time-zone name such as `America/Los_Angeles`). Windows end after they start on the same day; no overnight windows (D016, D020).
 - Set a per-meal price limit in dollars ($15, $20, $25 or any price), applied to the dish's menu price (D026 as amended by D064). Today's survey still uses a 1 to 4 scale.
@@ -202,7 +202,7 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 
 ### 9.7 Suggestion sessions and actions
 
-> **Status:** Partly built in restaurant form — one session per user and meal window, Go / Another / Not today / Been here already, idempotent responses. System supersession and the stale-offering notice are not started.
+> **Status:** Partly built in restaurant form — one session per user and meal window, Go / Another / Not today / Been here already, idempotent responses. System supersession is built on the server for dishes (D067), without app screens. The stale-offering notice is not started.
 
 - One suggestion session per user and meal window (D037).
 - **Go** records intent. Go is final for that window; there is no "change my pick".

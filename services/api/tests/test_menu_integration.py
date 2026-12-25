@@ -47,7 +47,7 @@ async def menu_db(db: AsyncSession) -> AsyncSession:
         text(
             "TRUNCATE menu_questions, offering_evidence, dish_offerings, menu_items, "
             "dish_fact_marks, dish_ingredients, dish_aliases, dishes, "
-            "catalog_releases"
+            "catalog_releases CASCADE"
         )
     )
     await load_release(
