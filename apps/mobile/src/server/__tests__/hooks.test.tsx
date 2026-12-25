@@ -499,6 +499,58 @@ describe('after lunch', () => {
     expect(meals.journal).toMatchObject([{ dishId: 11, outcome: 'ate_pick', isNew: true, enjoyed: true }]);
     expect(today.taste.liked).toContain(11);
   });
+  it('waits for the day of the lunch, whatever the server would take', async () => {
+    jest.setSystemTime(new Date(2026, 0, 5, 16, 0));
+    const TOMORROW = '2026-01-06#lunch';
+    server.past(TOMORROW, 'near');
+    await open({ lunch: currentLunchWindow(new Date()) });
+    expect(today.view.kind).toBe('going');
+    expect(meals.open(TOMORROW)).toBe(false);
+    // The day after is the next one's turn; the clock then goes back a day, as on a flight.
+    jest.setSystemTime(new Date(2026, 0, 6, 0, 5));
+    await open();
+    await does(() => expect(meals.open(TOMORROW)).toBe(true), 1000);
+    expect(meals.step).toBe('ate');
+    jest.setSystemTime(new Date(2026, 0, 5, 23, 0));
+    await open();
+    await does(() => meals.ate(), 1000);
+    expect(server.sent('POST', /meals$/)).toHaveLength(0);
+    expect(alerts).toHaveBeenCalledWith('Could not save', expect.any(String));
+  });
+  it('shows no reminder line for a lunch that is still to come', async () => {
+    server.past('2026-01-06#lunch', 'near');
+    await open();
+    expect(today.pending).toBeNull();
+  });
+  it('opens a link to a lunch once the lunches are there, and forgets one without a Go', async () => {
+    server.past(PAST, 'near');
+    server.delay = 500;
+    await open();
+    await does(() => expect(meals.open(PAST)).toBe(true));
+    expect(meals.step).toBeNull();
+    await pass(3000);
+    expect(meals.step).toBe('ate');
+    await close();
+    await open();
+    await does(() => expect(meals.open(KEY)).toBe(true));
+    await pass(3000);
+    expect(meals.step).toBeNull();
+    expect(meals.open(KEY)).toBe(false);
+    await does(() => today.go(), 9000);
+    expect(today.view.kind).toBe('going');
+    expect(meals.step).toBeNull(); // the old link does not ask about it now
+  });
+  it('can still save when the lunch was not loaded at the first try', async () => {
+    await open();
+    server.faults = [{ path: /pending/, times: 3, how: 'offline' }];
+    await does(() => today.go(), 12000);
+    expect(today.view.kind).toBe('going');
+    await does(() => meals.open(KEY), 1000);
+    await does(() => meals.ate(), 1000);
+    expect(alerts).toHaveBeenCalledTimes(1);
+    await does(() => meals.ate(), 1000);
+    expect(meals.step).toBe('enjoy');
+  });
   it('takes one answer from a double tap, also across two questions', async () => {
     await ask();
     await does(() => {
@@ -561,5 +613,35 @@ describe('settings', () => {
     expect(server.account().onboarding).toEqual({ state: 'complete', limits: ['beef'], loved: [12, 10] });
     expect(server.account().meals).toMatchObject([{ local_window_start: '13:00', price_limit_cents: null }]);
     expect(settings).toMatchObject({ foodLimits: ['beef'], priceLimitCents: null });
+  });
+  it('takes out one pin, by what the server has now', async () => {
+    server.account().onboarding = { state: 'complete', limits: ['pork'], loved: [10, 12] };
+    await open();
+    server.account().onboarding.loved.push(13); // on another phone
+    await does(() => settings.removeLoved(12));
+    expect(server.account().onboarding).toMatchObject({ limits: ['pork'], loved: [10, 13] });
+    expect(today.seeds).toEqual([10, 13]);
+  });
+  it('loses none of two changes made at once, and one that failed does not stop the next', async () => {
+    server.account().onboarding = { state: 'complete', limits: [], loved: [10, 12] };
+    server.delay = 100;
+    await open();
+    await pass(1000);
+    await does(() => {
+      settings.saveTime(780);
+      settings.savePrice(4000);
+      settings.removeLoved(12);
+      settings.saveFoodLimits(['beef']);
+    }, 5000);
+    expect(server.account().meals).toMatchObject([{ local_window_start: '13:00', price_limit_cents: 4000 }]);
+    expect(server.account().onboarding).toMatchObject({ limits: ['beef'], loved: [10] });
+    server.faults = [{ path: /onboarding/, method: 'PUT', how: { status: 422, body: { code: 'validation_error', message: 'x' } } }];
+    let refused = 0;
+    await does(() => {
+      settings.saveLoved([99]).catch(() => (refused += 1));
+      settings.saveLoved([11]);
+    }, 3000);
+    expect(refused).toBe(1);
+    expect(server.account().onboarding.loved).toEqual([11]);
   });
 });

@@ -22,6 +22,8 @@ export interface ServerSettings {
   /** Each resolves once the server has saved it, and throws a `ServerError` otherwise. */
   saveFoodLimits: (limits: FoodLimit[]) => Promise<void>;
   saveLoved: (dishIds: number[]) => Promise<void>;
+  /** Takes out one pin.  A dish enjoyed at lunch stays loved: the server cannot take that back. */
+  removeLoved: (dishId: number) => Promise<void>;
   savePrice: (cents: number | null) => Promise<void>;
   saveTime: (minute: number) => Promise<void>;
 }
@@ -33,6 +35,8 @@ export function useServerSettings(api: ServerApi | null, userId: string | null):
   const onboarding = useQuery({ ...QUERY, queryKey: keys.onboarding(userId), enabled, queryFn: ({ signal }) => (api as ServerApi).getOnboarding(signal) });
   const schedule = useQuery({ ...QUERY, queryKey: keys.schedule(userId), enabled, queryFn: ({ signal }) => (api as ServerApi).getSchedule(signal) });
   const account = useRef<string | null>(null);
+  /** One after another: each save reads what is there and sends all of it, so two at once would lose one. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     account.current = userId;
     return () => {
@@ -41,17 +45,23 @@ export function useServerSettings(api: ServerApi | null, userId: string | null):
   }, [userId]);
   if (!api || userId === null) return null;
 
-  const save = async (work: () => Promise<unknown>) => {
-    await work();
-    // The open pick may no longer fit: the server looks again when it is asked.
-    if (account.current === userId) client.invalidateQueries({ queryKey: keys.all(userId) });
+  const save = <T,>(queryKey: readonly unknown[], work: () => Promise<T>): Promise<void> => {
+    const mine = queue.current.then(async () => {
+      const saved = await work();
+      if (account.current !== userId) return;
+      client.setQueryData(queryKey, saved); // at once, and also when the next look finds no connection
+      // The open pick may no longer fit: the server looks again when it is asked.
+      client.invalidateQueries({ queryKey: keys.all(userId) });
+    });
+    queue.current = mine.catch(() => undefined);
+    return mine;
   };
   /** A PUT replaces both lists, so the other one is read first. */
   const change = (what: (now: Onboarding) => { limits?: FoodLimit[]; dishes?: number[] }) =>
-    save(async () => {
+    save(keys.onboarding(userId), async () => {
       const now = await api.getOnboarding();
       const { limits = now.food_limits, dishes = now.loved_dishes.map((d) => d.id) } = what(now);
-      await api.putOnboarding({ food_limits: limits, loved_dish_ids: dishes, completed: false });
+      return api.putOnboarding({ food_limits: limits, loved_dish_ids: dishes, completed: false });
     });
 
   const lunch = schedule.data?.meals.find((m) => m.meal_type === 'lunch');
@@ -63,7 +73,8 @@ export function useServerSettings(api: ServerApi | null, userId: string | null):
     error: onboarding.error ?? schedule.error,
     saveFoodLimits: (limits) => change(() => ({ limits })),
     saveLoved: (dishes) => change(() => ({ dishes })),
-    savePrice: (cents) => save(() => savePriceLimit(api, cents)),
-    saveTime: (minute) => save(() => saveLunchTime(api, minute)),
+    removeLoved: (dishId) => change((now) => ({ dishes: now.loved_dishes.map((d) => d.id).filter((id) => id !== dishId) })),
+    savePrice: (cents) => save(keys.schedule(userId), () => savePriceLimit(api, cents)),
+    saveTime: (minute) => save(keys.schedule(userId), () => saveLunchTime(api, minute)),
   };
 }

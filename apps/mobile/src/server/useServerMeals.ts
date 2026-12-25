@@ -121,7 +121,11 @@ export function useServerMeals({ api, userId, events, now, busy, run, toToday, t
     client.invalidateQueries({ queryKey: keys.meals(userId) });
   };
 
-  const missing = () => new ServerError('server', 'no_meal', null, 'The lunch is not loaded');
+  /** Looks for it again, so that the next try can work. */
+  const missing = () => {
+    if (account.current === userId) [keys.pending(userId), keys.meals(userId)].forEach((queryKey) => client.invalidateQueries({ queryKey }));
+    return new ServerError('server', 'no_meal', null, 'The lunch is not loaded');
+  };
   /** Answers are final and the server takes one for any day, so the phone refuses an early one (D073). */
   const check = () => {
     if (windowKey === null || !canAnswer(windowKey, now)) throw new ServerError('validation', 'not_yet', null, 'This lunch has not come yet');
