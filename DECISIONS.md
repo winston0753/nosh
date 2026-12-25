@@ -1856,6 +1856,52 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - The app keeps in memory which restaurants the phone has left behind, until the next exact position, an area picked by hand, or Erase. Like the distances, it is never saved. After a restart, passes from the area just left count again until the phone has said where it is.
 - A larger file makes the app larger and its first start slower. How much can only be measured on an iPhone.
 
+## D073 — The taste map app with an account: picks, history and settings from the server
+
+- **Status:** Implemented 2026-12-25 behind a build setting that is off by default. The owner asked to connect the app to the server. Every choice under "Defaults" was made by the agent and awaits the owner. Checked against the real API on a developer's machine with invented data, in a browser. It has not run on an iPhone, no build has been made, and it has not talked to the deployed server
+- **Date:** 2026-12-25
+- **Relates to:** gives D051's app the server's dish loop (D063, D064, D067, D068, D072); keeps D037 (what an answer means), D061 (deletion), D065 (the home screen), D069 and D070 (location and walking distance)
+
+### Decision
+
+- **One setting, `EXPO_PUBLIC_NOSH_SOURCE=server`, with `EXPO_PUBLIC_NOSH_MODE=personal`.** Without it, the app works as before: everything on the phone, no account.
+- **The same screens for both.** One file, `src/personal/source.ts`, chooses between the phone's hooks and the server's. The screens do not know which one they have.
+- **The position never leaves the phone.** The server lists what it could pick in and around the lunch area; the phone chooses by distance and names its choice (D072). The server learns the area and the chosen restaurant, and the chosen restaurant hints at where the user is.
+- **A phone already in use moves in.** Its owner signs in and answers two questions, food limits and price. The pinned and enjoyed dishes and the lunch time go to the account. The old journal stays on the phone, readable below the account's, and is not sent.
+- **Signing out, erasing the data and deleting the account are in You.** Erasing removes the server's data first, then the phone's. The same account can then start over.
+
+### What differs from the version on the phone
+
+| On the phone | With the server |
+|---|---|
+| No account | Sign-in with a code by email |
+| Three picks are known at once: the next one is named, and passed ones can be seen again | One pick at a time. Another and Not today are final once they are saved |
+| Works fully offline | Shows the last pick offline. An answer needs a connection |
+| The lunch time can be changed for one day | One lunch time for every day, in You |
+| Reminders name the pick of each coming day | Only the next lunch's pick can be named, once it exists. Later days get general words |
+| No price limit or food limits | Both; when only the price is in the way, one button raises it for one lunch |
+| Pins from the dishes of the area | Pins from well-known dishes, and a search in the whole catalog |
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | Not today waits five seconds before it is sent, as Go does, so that it can be undone |
+| 2 | A pick opened before the day of its lunch gives way to a closer one under D070's rules: position known, not yet on screen that day, reminder not yet come |
+| 3 | A pick the server takes back is replaced with the line "That pick is gone. Here's another." |
+| 4 | Without a connection the user stays signed in, and the app says that there is no connection. An account that moved in on this phone opens with its last pick |
+| 5 | The phone keeps the last lunch, the list of ready areas, the number of the last user and the numbers of the accounts that moved in. Signing out removes the lunch and the reminders |
+| 6 | The old journal on the phone shows only for the account that moved in first. A second account on the same phone starts from nothing |
+| 7 | A new phone of an account that is set up asks only where lunch is |
+| 8 | Way out after Go (dine in, takeout, delivery) is remembered on the phone only: the server does not keep it |
+| 9 | The preview of onboarding under Developer is hidden: it has no account to show |
+
+### Consequences
+
+- Before a build for others, the EAS project needs the API address, the Supabase address and publishable key, and the privacy policy address. The build stops when one is missing. Nothing of it is in the repository.
+- The question iOS asks about location still says that only the area's name is kept. That stays true on the phone; the owner may want it to mention the server too.
+- The server can correct an after-lunch answer, but the app has no screen for it yet.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.

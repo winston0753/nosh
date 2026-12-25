@@ -250,6 +250,14 @@ The restaurant data is private, so it is not in this repository. You copy it int
 
    Run it from `apps/mobile`. It builds the app and uploads it to App Store Connect (bundle ID `com.winstontang.nosh`) in one step. Apple then processes the build for a few minutes to an hour; open TestFlight on your iPhone and install Nosh. Each new build gets the next build number automatically. The first build was uploaded this way on 2026-12-16.
 
+**With an account and the server (D073).** The same app can take its picks, journal and settings from the API. Without this setting nothing changes. Against a local API with `AUTH_LOCAL_DEV=true` and no Supabase settings, sign in with any UUID:
+
+   ```bash
+   EXPO_PUBLIC_NOSH_MODE=personal EXPO_PUBLIC_NOSH_SOURCE=server EXPO_PUBLIC_API_URL=http://localhost:8000 npx expo start -c
+   ```
+
+   The build profile is `server` (`npx eas-cli build -p ios --profile server`). It needs four EAS environment variables in the `production` environment, listed in `apps/mobile/.env.example`: the API address, the Supabase address and publishable key, and the privacy policy address. The dish data file is still bundled, for the map. Your position never leaves the phone; the server gets the lunch area and the chosen restaurant, which hints at where you are.
+
 What it does: the home screen has three tabs, Map, Today and You (D065). Today fills one screen with the pick: its painting, name and home country's flag, the restaurant, the listed price and closing time. Slide the bar (or tap it) to go; you have five seconds to undo. Swipe up (or tap the pill) for the next pick, up to three per lunch. Tap the time to change it. Map shows 13 dishes a day in five flavor regions: in color if you've tried them, in pencil if not. You has your latest lunches and the settings. An optional setting keeps the pick face down until you turn it over. Picks come from one lunch area, which follows the phone's location while the app is open or is picked by hand (during setup or in You); only the area's name is kept (D069). The list has the areas with dishes in your data file; with more than 12 it can be searched by area, city or county (D071). While it follows the phone, today's picks favor places within a walk, also just across the area's border, and the card says how long the walk is (D070); the distances are worked out on the phone and never saved. The weekday lunch reminder (turn it on during setup or in You; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens Today. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?" (both on the home screen, after which the map shows the dish's town in color; D067), and a journal of dishes and the restaurants you've been to. In a build with `EXPO_PUBLIC_NOSH_MAP_TEST=1`, You → Developer → Replay onboarding shows the setup again without saving anything. Erase everything from You. Deleting the app deletes its data.
 
 After adding or changing a painting in `apps/mobile/assets/dishes/`, cut it out with `apps/mobile/scripts/cut_dishes.py` (its header says how), then run `npm run gen-dish-images` from `apps/mobile`.
@@ -342,7 +350,7 @@ services/api/
 apps/mobile/
   app/                Screens: sign-in, suggestion, schedule, history, progress, settings, confirmation
   app/personal/       Personal-mode screens (D051): onboarding, the home screen (Map, Today, You), confirmation, journal, settings
-  src/                API client, auth, hooks and components; src/personal/ holds personal mode's logic
+  src/                API client, auth, hooks and components; src/personal/ holds personal mode's logic, src/server/ its server source (D073)
 catalog/              Dish catalog rules, run report, 500-dish sample and answer-key corrections
 prototypes/           Dish-first web prototypes: lunch pick and catalog explorer
 spike/                Cuisine-policy simulation

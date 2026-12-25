@@ -1,5 +1,17 @@
 # Project Notes
 
+## 2026-12-25 — The app joined to the server, behind a setting (D073)
+
+Branch `server-switch/app`, on top of D071. App only; no API, migration or dependency change. Off by default. **Not built or uploaded, not run on an iPhone, and not connected to the deployed server.**
+
+- `src/personal/source.ts` is the one place that chooses. `src/server/ServerRoot.tsx` asks for the sign-in, `Account.tsx` decides what an account still has to be asked and then gives the screens its history and settings through `PersonalContext`, and `MoveIn.tsx` has the questions. `screenToday.ts` turns the server's Today into the words and buttons the screens draw.
+- New build profile `server` in `eas.json`; new setting in `.env.example`.
+- `AuthProvider` now sends a token only for its own user. With `keepOffline` (server source only) it also keeps the user signed in without a connection: Supabase reports no session when an old one cannot be renewed, which would have shown the sign-in.
+- The older schedule screen reset the price limit, because it left it out. It now sends the stored one back.
+- Checked in a browser against the real API with invented data, at two phone sizes: every step from sign-in to the journal, no connection, a pick that is gone, a price raise, a holiday, a closer pick the next morning, erase and start over. Fixed after looking: the words under "Where's lunch?" were too long for their space, the slow start claimed to know that the server had been asleep, and a holiday told the user to change their limits.
+- Tests stand where `fetch` is (`src/server/__fixtures__/fakeServer.ts`), so the real client is under test. `src/server/__tests__/app.test.tsx` drives the whole app.
+- Still open: an iPhone run, real email codes, real notifications, and a slide and swipe by hand.
+
 ## 2026-12-25 — Many areas in one data file (D071)
 
 Branch `personal/walking-distance`, on top of D070. Personal build only; no API, migration, event, storage-key or dependency change. **Not built or uploaded, and not yet run on an iPhone.** The larger data file is made elsewhere and is not in a build yet.
