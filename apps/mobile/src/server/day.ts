@@ -5,7 +5,7 @@ import type { PickSnapshot } from '../personal/events';
 import { sortError, type ServerApi } from './api';
 import type { ServerDay } from './cache';
 import { chooseOption } from './choose';
-import type { Blocker, DishResponse, DishResponseResult, PickOption, ServerProposal, ServerSession } from './types';
+import type { Blocker, DishResponse, DishResponseResult, OptionsRequest, PickOption, ServerProposal, ServerSession } from './types';
 
 /** Picks at each lunch. */
 export const MAX_PICKS = 3;
@@ -20,19 +20,28 @@ interface OpenInput {
   position: Point | null;
   /** What the phone had, or null. */
   before: ServerDay | null;
+  isToday: boolean;
+  /** The open pick may give way to a closer one: `canSwap`, and the lunch's reminder has not come. */
+  swap: boolean;
+}
+
+/** A pick opened before the day of its lunch, not on screen that day yet, with nothing answered (D070).  The server checks what it can too. */
+export function canSwap(day: ServerDay | null, isToday: boolean): boolean {
+  const pick = day?.session.current_proposal;
+  return isToday && !!pick && day.ahead && day.seen !== pick.id && day.session.picks_left === MAX_PICKS;
 }
 
 /** What the server could pick, for the phone to choose from.  Without a position there is nothing to choose by. */
 export async function findOptions(
   api: ServerApi,
   { windowKey, area, position }: Pick<OpenInput, 'windowKey' | 'area' | 'position'>,
-  afterAnother: boolean,
+  /** For something else than a first pick. */
+  what: Pick<OptionsRequest, 'after_another' | 'repick' | 'price_limit_cents'> = {},
   signal?: AbortSignal,
 ): Promise<PickOption[]> {
   if (!position) return [];
   try {
-    const body = { meal_window_key: windowKey, area, nearby: true, ...(afterAnother && { after_another: true }) };
-    return (await api.listOptions(body, signal)).options;
+    return (await api.listOptions({ meal_window_key: windowKey, area, nearby: true, ...what }, signal)).options;
   } catch (e) {
     const { kind } = sortError(e);
     if (kind === 'offline' || kind === 'signed_out') throw e;
@@ -42,17 +51,22 @@ export async function findOptions(
 
 /**
  * Opens the session, with a pick close to the phone where the server still has to
- * pick.  While a pick is open and can still be eaten, there are no options and it stays.
+ * pick.  While a pick is open and can still be eaten, there are no options and it stays,
+ * except when it may be swapped.
  */
 export async function openDay(api: ServerApi, i: OpenInput, signal?: AbortSignal): Promise<ServerDay> {
-  const { windowKey, area, position, before } = i;
-  const options = before && isFinal(before.session) ? [] : await findOptions(api, i, false, signal);
+  const { windowKey, area, position, before, isToday } = i;
+  const swap = i.swap && position !== null && { repick: true };
+  const options = before && isFinal(before.session) ? [] : await findOptions(api, i, { ...swap }, signal);
   const choice = chooseOption(options, area, position);
   const session = await api.openSession(
-    { meal_window_key: windowKey, area, ...(choice && { offering_id: choice.option.offering_id }) },
+    { meal_window_key: windowKey, area, ...(choice && { offering_id: choice.option.offering_id, ...swap }) },
     signal,
   );
-  return mergeDay(before, session, area, options);
+  const day = mergeDay(before, session, area, options);
+  const same = day.session.current_proposal?.id === before?.session.current_proposal?.id;
+  // Swapped by the phone itself, so nothing was taken back.
+  return { ...day, ahead: same ? (before?.ahead ?? false) : !isToday, ...(swap && options.length > 0 && { replaced: false }) };
 }
 
 const areaOf = (options: readonly PickOption[], p: ServerProposal | null) =>
@@ -78,6 +92,8 @@ export function mergeDay(before: ServerDay | null, session: ServerSession, area:
     sent: was?.sent ?? null,
     handoffs: was?.handoffs ?? [],
     replaced: other && !answered ? was?.area === area : (was?.replaced ?? false),
+    ahead: was?.ahead ?? false,
+    seen: was?.seen ?? null,
   };
 }
 

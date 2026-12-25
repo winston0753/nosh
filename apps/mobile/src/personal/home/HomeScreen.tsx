@@ -40,7 +40,8 @@ import { ROW, TAB_BAR, todayStage } from '../taste/layout';
 import { CALM_KEY, MAX_TEXT_SCALE, REGION_KEY, SHEET, type RegionKey } from '../taste/theme';
 import Txt from '../taste/Txt';
 import type { PilotData, Restaurant } from '../types';
-import { shownKey, useToday, type Today } from '../useToday';
+import { useLunch, useQuestions } from '../source';
+import { shownKey, type Today } from '../useToday';
 import Hero from './Hero';
 import { Chevron } from './icons';
 import { AskSheet, OtherPanel, PayoffSheet, QUESTIONS } from './LunchSheets';
@@ -48,9 +49,9 @@ import LunchTimeSheet from './LunchTimeSheet';
 import MapGuard from './MapGuard';
 import MapSheet, { MAP_SHEET } from './MapSheet';
 import PendingPill, { PENDING_HEIGHT } from './PendingPill';
-import TodaySheet, { SIDE } from './TodaySheet';
+import TodaySheet, { SIDE, Title } from './TodaySheet';
 import TownButtons from './TownButtons';
-import { DOUBLE_TAP_MS, useAfterLunch } from './useAfterLunch';
+import { DOUBLE_TAP_MS } from './useAfterLunch';
 import { useDayMap, type DayMap } from './useDayMap';
 import { GLIDE, RELEASE, TODAY, YOU, useGlides, useSwipes } from './useMotion';
 import YouSheet from './YouSheet';
@@ -96,7 +97,7 @@ export interface HomeProps {
 
 export default function HomeScreen(props: HomeProps) {
   const { data } = usePersonal();
-  const today = useToday();
+  const today = useLunch();
   return data.ok && today ? <Home data={data.data} today={today} {...props} /> : null;
 }
 
@@ -125,7 +126,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const [leaving, setLeaving] = useState(false);
   const [payoffHeight, setPayoffHeight] = useState(PAYOFF_GUESS + bottom);
   const leaveRef = useRef<(n: number) => void>(() => undefined);
-  const after = useAfterLunch({
+  const after = useQuestions({
     data, busy: today.busy, run: today.run, toToday: () => leaveRef.current(TODAY), toMap: () => leaveRef.current(0),
   });
   const { step, session: asked } = after;
@@ -182,8 +183,9 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const open = view.kind !== 'going' && view.kind !== 'leaving';
   // A pick from across the border is not from the area, so then the note would be wrong.
   const outside = (view.kind === 'pick' || view.kind === 'facedown') && (view.pick.restaurant.area ?? FIRST_AREA) !== area.id;
-  const areaNote = !open || today.pending || outside ? null : elsewhere !== null || moved ? `Picks are from ${area.name}` : null;
-  const pendingRoom = asking ? questionSize * 2 + 8 : today.pending || areaNote ? PENDING_HEIGHT + 10 : 0;
+  const notice = today.notice ?? null;
+  const areaNote = notice !== null || !open || today.pending || outside ? null : elsewhere !== null || moved ? `Picks are from ${area.name}` : null;
+  const pendingRoom = asking ? questionSize * 2 + 8 : today.pending || notice || areaNote ? PENDING_HEIGHT + 10 : 0;
   const stage = todayStage({ width: w, height: h, top: top + pendingRoom, sheet: sheetHeight, row: hasRow ? ROW : 0 });
   const stageY = useSharedValue(stage.y);
   const stageSize = useSharedValue(stage.size);
@@ -468,7 +470,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
           <View collapsable={false}>
             {hasRow && (
               <Animated.View style={[styles.row, words]}>
-                <NextPill look={look} name={view.kind === 'pick' ? (view.next?.dish.name ?? null) : null} disabled={today.busy} onPress={next} />
+                <NextPill look={look} name={view.kind === 'pick' ? (view.next?.dish.name ?? null) : null} more={view.kind === 'pick' && view.more === true} disabled={today.busy} onPress={next} />
                 <Pressable
                   onPress={() => {
                     if (!isGliding()) today.notToday();
@@ -513,6 +515,15 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
                 />
                 )}
               </Animated.View>
+              {/* The words above are away until the server has the next pick. */}
+              {today.passing && (
+                <View style={styles.passing} pointerEvents="none" accessibilityLiveRegion="polite" testID="passing">
+                  <Title name="One moment" look={look} width={w - 2 * SIDE} />
+                  <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.passingText, { color: look.soft }]}>
+                    Finding another pick.
+                  </Txt>
+                </View>
+              )}
             </View>
           </View>
         </GestureDetector>
@@ -528,7 +539,14 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
 
       <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
         <TabSlider labels={TABS} tab={tab} selected={tabNow} onSelect={select} />
-        {today.pending && tabNow === TODAY && step === null && (
+        {notice && tabNow === TODAY && step === null && (
+          <GestureDetector gesture={makeSwipe(true)}>
+            <View style={styles.pending} collapsable={false}>
+              <AreaPill {...notice} />
+            </View>
+          </GestureDetector>
+        )}
+        {today.pending && !notice && tabNow === TODAY && step === null && (
           <GestureDetector gesture={makeSwipe(true)}>
             <View style={styles.pending} collapsable={false}>
               <PendingPill session={today.pending} today={today0} onPress={() => today.pending && ask(today.pending.windowKey)} />
@@ -575,21 +593,21 @@ const pointOf = (id: number, region: RegionName) => {
 
 const isNew = ({ taste }: Today, id: number) => !taste.liked.includes(id) && !taste.tried.includes(id);
 
-function NextPill({ look, name, disabled, onPress }: { look: RegionKey; name: string | null; disabled: boolean; onPress: () => void }) {
+function NextPill({ look, name, more, disabled, onPress }: { look: RegionKey; name: string | null; more: boolean; disabled: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       style={[styles.pill, { backgroundColor: look.sheet }]}
       accessibilityRole="button"
-      accessibilityLabel={name ? `Another pick: ${name}` : 'Pass on this pick'}
+      accessibilityLabel={name ? `Another pick: ${name}` : more ? 'Another pick' : 'Pass on this pick'}
       testID="another"
     >
       <View style={[styles.pillIcon, { backgroundColor: look.bar }]}>
         <Chevron way="up" color={look.onBar} size={8} weight={2.5} />
       </View>
       <Txt numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.pillText, { color: look.ink }]}>
-        {name ? 'Swipe up for ' : 'Swipe up to pass'}
+        {name ? 'Swipe up for ' : more ? 'Swipe up for another' : 'Swipe up to pass'}
         {name && (
           <Txt w="bold" style={{ color: look.ink }}>
             {name}
@@ -626,6 +644,8 @@ const styles = StyleSheet.create({
   skipText: { fontSize: 14.5, textDecorationLine: 'underline' },
   todaySheet: { borderTopLeftRadius: 26, borderTopRightRadius: 26, overflow: 'hidden' },
   todayWords: { paddingTop: 14, paddingHorizontal: SIDE },
+  passing: { position: 'absolute', top: 14, left: SIDE, right: SIDE, gap: 10 },
+  passingText: { fontSize: 16, lineHeight: 21 },
   question: { position: 'absolute', left: SIDE, right: 0 },
   payoff: { borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 14, paddingHorizontal: SIDE },
 });

@@ -35,14 +35,32 @@ interface Leaving {
 
 export type TodayView =
   /** For a moment after opening: the phone is finding out where it is (D070). */
-  | { kind: 'waiting' }
-  | { kind: 'pick'; pick: Candidate; next: Candidate | null; last: boolean }
+  | { kind: 'waiting'; words?: string }
+  /** `more`: there is another after this one, but not yet known which (D073). */
+  | { kind: 'pick'; pick: Candidate; next: Candidate | null; last: boolean; more?: boolean }
   | { kind: 'facedown'; pick: Candidate }
   | { kind: 'leaving'; pick: Candidate; undoLeft: number; committing: boolean }
   | { kind: 'going'; go: PickSnapshot }
   | { kind: 'skipped'; pick: Candidate | null }
   | { kind: 'third' }
+  /** Plain words and what can be done about it; only the server source has it (D073). */
+  | { kind: 'message'; title: string; body: string; actions: TodayAction[] }
   | { kind: 'closed'; at: number; canTryLater: boolean; hasPasses: boolean };
+
+export interface TodayAction {
+  label: string;
+  onPress: () => void;
+  testID: string;
+}
+
+/** One line under the tabs. */
+export interface TodayNotice {
+  text: string;
+  /** For VoiceOver: what happened, and what a tap does. */
+  why: string;
+  hint: string;
+  onPress: () => void;
+}
 
 export interface Today {
   view: TodayView;
@@ -67,6 +85,9 @@ export interface Today {
   undoNotToday: () => Promise<boolean>;
   seeAgain: () => Promise<boolean>;
   turnOver: () => void;
+  /** Only the server source has these two (D073): a line about the pick on screen, and a pass that is still being saved. */
+  notice?: TodayNotice | null;
+  passing?: boolean;
 }
 
 /** Null while there is no data. */

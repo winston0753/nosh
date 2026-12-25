@@ -20,6 +20,13 @@ export function eatsLike(data: PilotData, liked: readonly number[], dishId: numb
   return best;
 }
 
+/** The same as names; what the server said goes first. */
+function likeOf(data: PilotData, liked: readonly number[], c: Candidate): { name: string; shared: readonly string[] } | null {
+  if (c.like !== undefined) return c.like;
+  const like = eatsLike(data, liked, c.dishId);
+  return like && { name: data.dishes[like.id].name, shared: like.shared.split(', ').filter(Boolean) };
+}
+
 /** "Tonkotsu ramen" inside a sentence.  Later capitals ("Hue", "BLT") stay. */
 export function midSentence(name: string): string {
   const first = name.split(' ')[0];
@@ -32,18 +39,18 @@ export function midSentence(name: string): string {
  */
 export function pickCaption(data: PilotData, c: Candidate, liked: readonly number[], lunches: number): string {
   if (liked.includes(c.dishId)) return 'One you already enjoy.';
-  const like = lunches > 0 ? eatsLike(data, liked, c.dishId) : null;
+  const like = lunches > 0 ? likeOf(data, liked, c) : null;
   if (!like) return c.dish.desc;
-  const shared = like.shared.split(', ').filter(Boolean).slice(0, 2).join(' and ');
-  return `Eats like your ${midSentence(data.dishes[like.id].name)}${shared ? `: both built on ${shared}` : ''}.`;
+  const shared = like.shared.slice(0, 2).join(' and ');
+  return `Eats like your ${midSentence(like.name)}${shared ? `: both built on ${shared}` : ''}.`;
 }
 
 /** The hint on a face-down pick.  Never names the dish. */
 export function pickClue(data: PilotData, c: Candidate, liked: readonly number[]): string {
   if (liked.includes(c.dishId)) return 'One clue: you already enjoy it.';
-  const like = eatsLike(data, liked, c.dishId);
+  const like = likeOf(data, liked, c);
   return like
-    ? `One clue: it eats like your ${midSentence(data.dishes[like.id].name)}.`
+    ? `One clue: it eats like your ${midSentence(like.name)}.`
     : 'One dish at one restaurant.';
 }
 

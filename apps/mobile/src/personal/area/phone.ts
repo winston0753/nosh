@@ -1,17 +1,18 @@
 /**
  * Asks the phone where it is, only while the app is open, and turns the answer
  * into the name of an area and the distance to each restaurant.  The coordinates
- * never leave this file: they are not kept, logged or sent (D069, D070).
+ * are never saved, logged or sent (D069, D070).  An exact position stays in memory
+ * next to the distances, for picks from the server's list of restaurants (D073).
  */
 
 import * as Location from 'expo-location';
 import type { Restaurant } from '../types';
-import { placeAt, type Area, type Placed } from './areas';
+import { placeAt, type Area, type Placed, type Point } from './areas';
 import { distancesFrom, type Distances } from './nearby';
 
 export type Found =
   /** `distances` is null when the position is good enough for an area, but not for a walk. */
-  | ({ kind: 'found'; distances: Distances | null } & Placed)
+  | ({ kind: 'found'; distances: Distances | null; /** Only with `distances`. */ position?: Point } & Placed)
   | { kind: 'denied' | 'unknown' | 'rough' };
 
 export type FindArea = (ready: readonly Area[], restaurants: readonly Restaurant[]) => Promise<Found>;
@@ -43,7 +44,8 @@ export async function findArea(ready: readonly Area[], restaurants: readonly Res
       ]));
     const accuracy = fresh?.coords.accuracy ?? Infinity;
     if (fresh && accuracy <= EXACT_M) {
-      return { kind: 'found', ...placeAt(fresh.coords, ready), distances: distancesFrom(fresh.coords, restaurants) };
+      const { latitude, longitude } = fresh.coords;
+      return { kind: 'found', ...placeAt(fresh.coords, ready), distances: distancesFrom(fresh.coords, restaurants), position: { latitude, longitude } };
     }
     const older = accuracy > USABLE.requiredAccuracy ? await Location.getLastKnownPositionAsync(USABLE) : null;
     const position = older ?? fresh;

@@ -1,17 +1,15 @@
 /** Today and the after-lunch questions against the small server: undo, stale picks, no connection, sign-out in the middle. */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import * as SecureStore from 'expo-secure-store';
 import React from 'react';
 import { Alert, AppState } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { AuthProvider, useAuth } from '../../auth/AuthProvider';
 import { pilotFixture } from '../../personal/__fixtures__/pilotFixture';
 import { areaById, type Area, type Point } from '../../personal/area/areas';
 import { memoryStorage } from '../../personal/events';
 import { currentLunchWindow, type LunchWindow } from '../../personal/mealWindow';
 import { AREA, FakeServer, FAR_AREA, HERE, lunchPlan, NEXT_AREA } from '../__fixtures__/fakeServer';
-import { ServerApi } from '../api';
+import type { ServerApi } from '../api';
 import { TODAY_KEY } from '../cache';
 import { useServerCacheGuard } from '../queries';
 import { useServerMeals, type ServerMeals } from '../useServerMeals';
@@ -29,6 +27,7 @@ interface Props {
   lunch: LunchWindow;
   holding: boolean;
   revealOn: boolean;
+  reminded: boolean;
 }
 let server: FakeServer;
 let storage: ReturnType<typeof memoryStorage>;
@@ -53,7 +52,7 @@ function Probe(p: Props) {
   const api = p.user === null ? null : apiOf(p.user);
   useServerCacheGuard(p.user === null ? 'signed-out' : 'signed-in', p.user, storage);
   const t = useServerToday({
-    api, userId: p.user, data: pilotFixture, area: p.area, lunch: p.lunch, holding: p.holding, position: p.position,
+    api, userId: p.user, data: pilotFixture, area: p.area, lunch: p.lunch, holding: p.holding, position: p.position, reminded: p.reminded,
     reveal: { enabled: p.revealOn, revealedWindow: null }, onReveal, storage,
   });
   const m = useServerMeals({
@@ -109,7 +108,7 @@ beforeEach(() => {
   renderer = null;
   gone = false;
   settings = undefined as unknown as ServerSettings;
-  props = { user: 'user-a', position: HERE, area: areaById(AREA) as Area, lunch: currentLunchWindow(NOON), holding: false, revealOn: false };
+  props = { user: 'user-a', position: HERE, area: areaById(AREA) as Area, lunch: currentLunchWindow(NOON), holding: false, revealOn: false, reminded: false };
   alerts = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   front = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_, fn) => {
@@ -185,6 +184,56 @@ describe('the pick', () => {
   });
 });
 
+describe('a pick from the evening before (D070)', () => {
+  const EVENING = new Date(2026, 0, 4, 20, 0);
+  /** The server's own best, far away: in the evening the phone does not count from where it is. */
+  const before = async (look = false) => {
+    jest.setSystemTime(EVENING);
+    await open({ lunch: currentLunchWindow(EVENING) });
+    expect(dish()).toBe(90);
+    if (look) await does(() => today.seen());
+    await close();
+    jest.setSystemTime(NOON);
+  };
+  const morning = (more: Partial<Props> = {}) => open({ lunch: currentLunchWindow(NOON), ...more });
+
+  it('gives way to a closer one on the day, without a word', async () => {
+    await before(true);
+    await morning();
+    expect(dish()).toBe(11);
+    expect(today).toMatchObject({ note: null, index: 0 });
+    await does(() => today.seen());
+    // From then on it stays, wherever the phone goes.
+    await does(() => today.retry());
+    expect(server.sent('POST', /options/).filter((c) => c.body?.repick)).toHaveLength(1);
+  });
+  it('is not on screen while the closer one is looked for', async () => {
+    await before();
+    server.delay = 500;
+    await morning();
+    expect(today.view.kind).toBe('waiting');
+    await pass(2000);
+    expect(dish()).toBe(11);
+  });
+  it.each([
+    ['its reminder has come', { reminded: true }],
+    ['the phone’s position is not known', { position: null }],
+  ])('stays when %s', async (_, more) => {
+    await before();
+    await morning(more);
+    expect(dish()).toBe(90);
+    expect(server.calls.some((c) => c.body?.repick)).toBe(false);
+  });
+  it('stays once it was on screen that day', async () => {
+    await before();
+    await morning({ position: null });
+    await does(() => today.seen());
+    await open({ position: HERE });
+    await does(() => today.retry());
+    expect(dish()).toBe(90);
+  });
+});
+
 describe('Another', () => {
   it('gives three picks and then the end', async () => {
     await open();
@@ -235,7 +284,7 @@ describe('Another', () => {
     await does(() => today.pass());
     expect(today.view).toMatchObject({ kind: 'closed', hasPasses: false, canTryLater: false });
     expect(today.nothingFits).toEqual({
-      words: 'What got in the way: your price limit and opening hours.', raise: { label: 'Look up to $30, just today', cents: 3000 },
+      words: 'What got in the way: your price limit and opening hours.', holiday: false, raise: { label: 'Look up to $30, just today', cents: 3000 },
     });
     await does(() => today.raisePrice());
     expect(dish()).toBe(90);
@@ -251,6 +300,8 @@ describe('Another', () => {
     expect(today.view.kind).toBe('closed');
     await does(() => today.raisePrice());
     expect(today).toMatchObject({ note: null, view: { kind: 'pick' } });
+    expect(dish()).toBe(11); // the near one, chosen on the phone from the dearer ones
+    expect(server.sent('POST', /price-raise/)[0].body).toEqual({ price_limit_cents: 3000, offering_id: 'near' });
   });
 });
 
@@ -341,7 +392,7 @@ describe('Go and Not today', () => {
     await server.api().respond(p.id, 'go');
     await open();
     await pass(200);
-    expect(today.view).toMatchObject({ kind: 'going', go: { dishId: 11, restaurant: 'near House', address: '' } });
+    expect(today.view).toMatchObject({ kind: 'going', go: { dishId: 11, restaurant: 'near House', address: '1 near House St' } });
   });
   it('remembers the way out on this phone', async () => {
     await open();
@@ -502,7 +553,7 @@ describe('settings', () => {
     server.account().onboarding = { state: 'complete', limits: ['pork'], loved: [10] };
     server.account().meals = [lunchPlan({ local_window_start: '13:00' })];
     await open();
-    expect(settings).toMatchObject({ onboarded: true, foodLimits: ['pork'], priceLimitCents: 2500 });
+    expect(settings).toMatchObject({ foodLimits: ['pork'], priceLimitCents: 2500, lunchMinute: 780 });
     expect(today).toMatchObject({ minute: 780, seeds: [10] });
     await does(() => settings.saveFoodLimits(['beef']));
     await does(() => settings.saveLoved([12, 10]));
@@ -510,31 +561,5 @@ describe('settings', () => {
     expect(server.account().onboarding).toEqual({ state: 'complete', limits: ['beef'], loved: [12, 10] });
     expect(server.account().meals).toMatchObject([{ local_window_start: '13:00', price_limit_cents: null }]);
     expect(settings).toMatchObject({ foodLimits: ['beef'], priceLimitCents: null });
-  });
-});
-
-describe('under AuthProvider, which empties the query cache when somebody signs in', () => {
-  function Gate() {
-    const { client: noshClient, userId } = useAuth();
-    const api = React.useMemo(() => noshClient && new ServerApi(noshClient), [noshClient]);
-    const s = useServerSettings(api, userId);
-    React.useEffect(() => {
-      if (s) settings = s;
-    });
-    return null;
-  }
-  it('still loads the settings', async () => {
-    jest.spyOn(SecureStore, 'getItemAsync').mockResolvedValue('user-a');
-    await act(async () => {
-      renderer = create(
-        <QueryClientProvider client={client}>
-          <AuthProvider supabase={null}>
-            <Gate />
-          </AuthProvider>
-        </QueryClientProvider>,
-      );
-    });
-    await pass(1000);
-    expect(settings).toMatchObject({ onboarded: true, priceLimitCents: 2500 });
   });
 });

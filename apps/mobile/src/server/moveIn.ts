@@ -3,36 +3,33 @@
  * dishes they love, when lunch is, the price limit and what they don't eat.
  *
  * The journal on the phone is neither sent nor deleted.  It stays readable, below
- * the server's (`phoneJournal`).
+ * the server's, for the first account that moved in.
  */
 
-import { AREAS, FIRST_AREA } from '../personal/area/areas';
-import { journal, tasteInputs, type JournalEntry, type KeyValueStorage, type NoshEvent } from '../personal/events';
+import { tasteInputs, type KeyValueStorage, type NoshEvent } from '../personal/events';
 import { DEFAULT_LUNCH_MINUTE, LUNCH_FIRST_SLOT, LUNCH_LAST_SLOT, LUNCH_WINDOW_END } from '../personal/mealWindow';
 import type { ReminderSettings } from '../personal/reminder';
 import type { PersonalSettings } from '../personal/settings';
 import { ServerError, sortError, type ServerApi } from './api';
 import { clockText } from './toCandidate';
-import type { FoodLimit, OnboardingUpdate, Plan, PlanInput, Schedule, ScheduleUpdate, ServerArea } from './types';
+import type { FoodLimit, OnboardingUpdate, Plan, PlanInput, Schedule, ScheduleUpdate } from './types';
 
 export const DEFAULT_PRICE_CENTS = 2500;
 /** The server takes no more. */
 export const MAX_LOVED = 50;
 /** A nudge comes this long before eating (D044). */
 const NUDGE_MINUTES = 15;
-/** Which accounts this phone has moved into.  Account numbers only; kept when they sign out. */
+/** Which accounts this phone has moved into, the first one first.  Account numbers only; kept when they sign out. */
 export const MOVED_KEY = 'nosh.server.moved.v1';
 
 export interface MoveInPlan {
   onboarding: OnboardingUpdate;
   lunch: PlanInput;
   timeZone: string;
-  /** Not stored on the server: each lunch is asked for with its area. */
-  area: string;
 }
 
 export interface MoveInInput {
-  settings: Pick<PersonalSettings, 'seeds' | 'reminder' | 'area'>;
+  settings: Pick<PersonalSettings, 'seeds' | 'reminder'>;
   events: readonly NoshEvent[];
   timeZone: string;
   /** From the two new questions, when they were asked. */
@@ -67,16 +64,10 @@ export function planMoveIn({ settings, events, timeZone, foodLimits = [], priceL
       notifications_enabled: settings.reminder.enabled,
     },
     timeZone,
-    area: AREAS.some((a) => a.id === settings.area.id) ? settings.area.id : FIRST_AREA,
   };
 }
 
 export const phoneTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/** The area to use on the server: the phone's, if it has dishes there, else the first that does. */
-export function areaOnServer(areas: readonly ServerArea[], wanted: string): string | null {
-  return (areas.find((a) => a.id === wanted) ?? areas.find((a) => a.ready) ?? areas[0])?.id ?? null;
-}
 
 const toInput = ({ meal_type, enabled, local_window_start, local_window_end, active_days, price_ceiling, price_limit_cents, notifications_enabled }: Plan): PlanInput => ({
   meal_type, enabled, local_window_start, local_window_end, active_days, price_ceiling, price_limit_cents, notifications_enabled,
@@ -87,10 +78,10 @@ export function withLunch(schedule: Schedule, lunch: PlanInput, timeZone: string
   return { time_zone: timeZone, meals: [lunch, ...schedule.meals.filter((m) => m.meal_type !== 'lunch').map(toInput)] };
 }
 
-/** The same schedule with another price limit for lunch; null when there is no lunch yet. */
-export function withPriceLimit(schedule: Schedule, cents: number | null): ScheduleUpdate | null {
+/** The same schedule with something else for lunch; null when there is no lunch yet. */
+function changeLunch(schedule: Schedule, change: Partial<PlanInput>): ScheduleUpdate | null {
   const lunch = schedule.meals.find((m) => m.meal_type === 'lunch');
-  return lunch ? withLunch(schedule, { ...toInput(lunch), price_limit_cents: cents }, lunch.time_zone) : null;
+  return lunch ? withLunch(schedule, { ...toInput(lunch), ...change }, lunch.time_zone) : null;
 }
 
 /** The bundled data can have a dish the server's catalog lacks.  The server names them, and refuses the whole list. */
@@ -110,13 +101,25 @@ async function putOnboarding(api: ServerApi, body: OnboardingUpdate): Promise<vo
   }
 }
 
-async function movedAccounts(storage: KeyValueStorage): Promise<string[]> {
+export async function movedAccounts(storage: KeyValueStorage): Promise<string[]> {
   try {
     const v: unknown = JSON.parse((await storage.getItem(MOVED_KEY)) ?? '[]');
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
   } catch {
     return [];
   }
+}
+
+/** After this the account is never asked to move in again by itself.  Gives all of them. */
+export async function markMoved(storage: KeyValueStorage, userId: string): Promise<string[]> {
+  const all = [...new Set([...(await movedAccounts(storage)), userId])];
+  await storage.setItem(MOVED_KEY, JSON.stringify(all));
+  return all;
+}
+
+/** For an account that no longer exists. */
+export async function forgetAccount(storage: KeyValueStorage, userId: string): Promise<void> {
+  await storage.setItem(MOVED_KEY, JSON.stringify((await movedAccounts(storage)).filter((id) => id !== userId)));
 }
 
 export type MoveInResult =
@@ -142,16 +145,18 @@ export async function moveIn(api: ServerApi, userId: string, plan: MoveInPlan, s
     await api.putSchedule(withLunch(await api.getSchedule(), plan.lunch, plan.timeZone));
     await putOnboarding(api, plan.onboarding);
   }
-  await storage.setItem(MOVED_KEY, JSON.stringify([...new Set([...(await movedAccounts(storage)), userId])]));
+  await markMoved(storage, userId);
   return state === 'pending' ? 'moved' : 'finished';
 }
 
-/** The lunches logged on this phone before it had an account, to show below the server's.  Read only. */
-export const phoneJournal = (events: readonly NoshEvent[]): JournalEntry[] => journal(events);
-
-/** Saves another price limit on the server. */
-export async function savePriceLimit(api: ServerApi, cents: number | null): Promise<Schedule> {
-  const next = withPriceLimit(await api.getSchedule(), cents);
+async function saveLunch(api: ServerApi, change: Partial<PlanInput>): Promise<Schedule> {
+  const next = changeLunch(await api.getSchedule(), change);
   if (!next) throw new ServerError('validation', 'no_lunch', null, 'There is no lunch in the schedule');
   return api.putSchedule(next);
 }
+
+/** null: any price. */
+export const savePriceLimit = (api: ServerApi, cents: number | null) => saveLunch(api, { price_limit_cents: cents });
+/** Minutes after midnight. */
+export const saveLunchTime = (api: ServerApi, minute: number) =>
+  saveLunch(api, { local_window_start: clockText(minute), local_window_end: clockText(LUNCH_WINDOW_END) });

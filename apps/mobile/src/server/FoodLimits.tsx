@@ -20,6 +20,9 @@ const LIMITS: readonly { id: FoodLimit; label: string; note?: string }[] = [
   { id: 'spicy', label: 'Spicy food' },
 ];
 
+/** "Pork, Shellfish" */
+export const limitList = (limits: readonly FoodLimit[]) => LIMITS.filter((l) => limits.includes(l.id)).map((l) => l.label).join(', ');
+
 interface Props {
   value: readonly FoodLimit[];
   /** Changing the answer later, from You. */

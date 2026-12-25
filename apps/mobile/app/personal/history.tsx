@@ -3,13 +3,17 @@
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { journal, restaurantVisits } from '../../src/personal/events';
-import { Heading, JournalRows } from '../../src/personal/home/YouContent';
+import { Heading } from '../../src/personal/components/Ui';
+import { JournalRows } from '../../src/personal/home/YouContent';
 import { usePersonal } from '../../src/personal/PersonalProvider';
+import { useAccount } from '../../src/personal/source';
 import Txt from '../../src/personal/taste/Txt';
+import { JOURNAL_WORDS } from '../../src/server/AccountSettings';
 import { C } from '../../src/personal/theme';
 
 export default function HistoryScreen() {
   const { events } = usePersonal();
+  const account = useAccount();
   const entries = useMemo(() => journal(events), [events]);
   const places = useMemo(() => restaurantVisits(events), [events]);
   const newCount = entries.filter((e) => e.isNew).length;
@@ -22,7 +26,7 @@ export default function HistoryScreen() {
       </Txt>
       <Heading>Dishes you’ve eaten</Heading>
       {entries.length === 0 && (
-        <Txt style={styles.meta}>Nothing yet. Slide to go on a pick, then tell Nosh what you ate.</Txt>
+        <Txt style={styles.meta}>{(account && JOURNAL_WORDS[account.journal]) ?? 'Nothing yet. Slide to go on a pick, then tell Nosh what you ate.'}</Txt>
       )}
       <JournalRows entries={entries} />
       <Heading>Restaurants you’ve been to</Heading>
@@ -37,6 +41,13 @@ export default function HistoryScreen() {
           </Txt>
         </View>
       ))}
+      {account && account.phoneJournal.length > 0 && (
+        <>
+          <Heading>From before your account</Heading>
+          <Txt style={styles.meta}>These lunches are only on this phone.</Txt>
+          <JournalRows entries={account.phoneJournal} />
+        </>
+      )}
     </ScrollView>
   );
 }

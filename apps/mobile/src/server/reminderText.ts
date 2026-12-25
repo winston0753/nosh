@@ -5,7 +5,13 @@
 
 import type { NoshEvent } from '../personal/events';
 import type { Candidate } from '../personal/rank';
-import { planReminders, reminderContent, type PlannedReminder, type ReminderSettings } from '../personal/reminder';
+import { fireTime, planReminders, reminderContent, type PlannedReminder, type ReminderSettings } from '../personal/reminder';
+
+/** The lunch's reminder has come: the pick it named stays (D070).  There is none at weekends. */
+export function reminderCame(windowKey: string, r: ReminderSettings, now: Date): boolean {
+  const at = fireTime(windowKey, r);
+  return r.enabled && at.getDay() % 6 !== 0 && at <= now;
+}
 
 export interface ServerReminderInput {
   reminder: ReminderSettings;

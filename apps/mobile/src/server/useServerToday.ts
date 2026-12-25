@@ -23,14 +23,14 @@ import type { Today, TodayView } from '../personal/useToday';
 import { saveProblem, sortError, type ServerApi, type ServerErrorKind } from './api';
 import { loadDay, saveDay, type ServerDay } from './cache';
 import { chooseOption } from './choose';
-import { answerDay, blockedText, findOptions, isFinal, mergeDay, openDay } from './day';
+import { answerDay, blockedText, canSwap, findOptions, isFinal, mergeDay, openDay } from './day';
 import { historyEvents, keys, QUERY, useDishes, useMeals } from './queries';
 import { clockMinute, goEvent, limitText, toCandidate, toSnapshot, type ServerCandidate } from './toCandidate';
 import type { DishSummary, ServerProposal } from './types';
 
 /** After this long without an answer the screen says that the server is waking up. */
 export const SLOW_MS = 4000;
-export const REPLACED_NOTE = 'That pick is no longer available, so here’s another.';
+export const REPLACED_NOTE = 'That pick is gone. Here’s another.';
 
 export interface ServerProblem {
   kind: ServerErrorKind;
@@ -50,8 +50,10 @@ export interface ServerToday extends Today {
   /** Go or Not today waiting out its undo; null once it is sent for good. */
   undo: { action: 'go' | 'not_today'; left: number; saving: boolean } | null;
   /** Why the view is `closed`, and a price limit that would give a dish, for this lunch only. */
-  nothingFits: { words: string; raise: { label: string; cents: number } | null } | null;
+  nothingFits: { words: string; /** Nothing the user could change helps. */ holiday: boolean; raise: { label: string; cents: number } | null } | null;
   raisePrice: () => Promise<boolean>;
+  /** The pick is on screen.  On the day of its lunch, it then stays (D070). */
+  seen: () => void;
   /** Remembers the way out chosen after Go, on this phone only. */
   handoff: (mode: HandoffMode, app?: DeliveryApp) => void;
   /** The server's lunches as the events the phone would have: for the journal, the map, the payoff and the reminders. */
@@ -60,8 +62,8 @@ export interface ServerToday extends Today {
   seeds: number[];
   /** Dishes the server mentioned, for `withDishes`. */
   dishes: DishSummary[];
-  /** The journal could not be loaded, so what counts as tried may be missing. */
-  historyMissing: boolean;
+  /** The lunches so far.  `missing`: they could not be loaded, so an empty journal means nothing. */
+  history: 'ready' | 'loading' | 'missing';
 }
 
 export interface ServerTodayInput {
@@ -74,6 +76,8 @@ export interface ServerTodayInput {
   holding: boolean;
   /** The phone's position, exact enough for a walk; in memory only. */
   position: Point | null;
+  /** The reminder of this lunch has come, so the pick it named stays. */
+  reminded: boolean;
   reveal: { enabled: boolean; revealedWindow: string | null };
   onReveal: (windowKey: string) => void;
   storage: KeyValueStorage;
@@ -91,7 +95,7 @@ interface Leaving {
   committing: boolean;
 }
 
-function describe(kind: ServerErrorKind, hasPick: boolean): ServerProblem {
+export function describeProblem(kind: ServerErrorKind, hasPick: boolean): ServerProblem {
   const last = hasPick ? ' This is the last pick Nosh loaded.' : '';
   switch (kind) {
     case 'offline':
@@ -107,7 +111,7 @@ function describe(kind: ServerErrorKind, hasPick: boolean): ServerProblem {
 
 /** Null without an account. */
 export function useServerToday(input: ServerTodayInput): ServerToday | null {
-  const { api, userId, data, area, lunch, holding, reveal, onReveal, storage } = input;
+  const { api, userId, data, area, lunch, holding, reminded, reveal, onReveal, storage } = input;
   const wk = lunch.key;
   // Where the phone is now says nothing about tomorrow's lunch.
   const position = lunch.isToday ? input.position : null;
@@ -126,6 +130,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   const [clock, setClock] = useState(() => Date.now());
   const [revealedHere, setRevealedHere] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
+  const [passing, setPassing] = useState(false);
   const [owner, setOwner] = useState(userId);
   if (owner !== userId) {
     // Another account: an answer still waiting out its undo is not theirs.
@@ -173,8 +178,11 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     ...QUERY,
     queryKey: dayKey,
     enabled: on && loaded === mine && !holding,
-    queryFn: ({ signal }) =>
-      openDay(api as ServerApi, { windowKey: wk, area: area.id, position, before: client.getQueryData<ServerDay>(dayKey) ?? null }, signal),
+    queryFn: ({ signal }) => {
+      const before = client.getQueryData<ServerDay>(dayKey) ?? null;
+      const swap = !reminded && canSwap(before, lunch.isToday);
+      return openDay(api as ServerApi, { windowKey: wk, area: area.id, position, before, isToday: lunch.isToday, swap }, signal);
+    },
   });
   const { refetch } = query;
   const day = query.data ?? null;
@@ -190,7 +198,9 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     if (moving && canOpen) refetch();
   }, [moving, canOpen, area.id, refetch]);
 
-  const wait = query.isFetching && day === null;
+  // A pick from the evening before can still change: it is not shown until the phone has looked for a closer one.
+  const swapping = !reminded && canSwap(day, lunch.isToday) && (loaded !== mine || holding || (query.isFetching && position !== null));
+  const wait = query.isFetching && (day === null || swapping);
   useEffect(() => {
     if (!wait) return;
     const timer = setTimeout(() => setSlow(true), SLOW_MS);
@@ -293,7 +303,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     await client.cancelQueries({ queryKey: dayKey });
     try {
       const look = action === 'another' && day.session.picks_left !== 1;
-      const options = look ? await findOptions(api, { windowKey: wk, area: day.area, position }, true) : [];
+      const options = look ? await findOptions(api, { windowKey: wk, area: day.area, position }, { after_another: true }) : [];
       const next = chooseOption(options, day.area, position);
       const result = await api.respond(p.id, action, next?.option.offering_id);
       write((was) => answerDay(was, p, action, result, { go, options }));
@@ -378,7 +388,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     view = { kind: 'skipped', pick: waiting?.candidate ?? null };
   } else if (waiting) {
     view = { kind: 'leaving', pick: waiting.candidate, undoLeft: undoSecondsLeft(waiting.startedAt, clock), committing: waiting.committing };
-  } else if (!day || (moving && query.isFetching)) {
+  } else if (!day || swapping || (moving && query.isFetching)) {
     view = { kind: 'waiting' };
   } else if (day.session.state === 'exhausted' && day.session.picks_left === 0) {
     view = { kind: 'third' };
@@ -392,7 +402,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   ) {
     view = { kind: 'facedown', pick };
   } else {
-    view = { kind: 'pick', pick, next: null, last: day.session.picks_left === 1 };
+    view = { kind: 'pick', pick, next: null, last: day.session.picks_left === 1, more: day.session.picks_left !== 1 };
   }
 
   const failed = query.error ?? (accepted && !go ? (pending.error ?? meals.error) : null);
@@ -428,8 +438,10 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
       if (view.kind !== 'pick' || !current || leavingRef.current?.windowKey === wk) return false;
       let saved = false;
       await run(async () => {
+        setPassing(true);
         saved = await answer(current, 'another', null);
       });
+      setPassing(false);
       return saved;
     },
     go: () => {
@@ -445,7 +457,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
       setRevealedHere(wk);
       onReveal(wk);
     },
-    problem: failed && !query.isFetching ? describe(sortError(failed).kind, day !== null) : null,
+    problem: failed && !query.isFetching ? describeProblem(sortError(failed).kind, day !== null) : null,
     retry: () => {
       client.invalidateQueries({ queryKey: keys.all(userId) });
     },
@@ -457,6 +469,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
       view.kind === 'closed'
         ? {
             words: blockedText(day?.session.nothing_fits?.blocked_by ?? []),
+            holiday: day?.session.nothing_fits?.blocked_by.includes('holiday') ?? false,
             raise: raise && { label: `Look up to ${limitText(raise.price_limit_cents)}, just ${lunch.isToday ? 'today' : 'tomorrow'}`, cents: raise.price_limit_cents },
           }
         : null,
@@ -466,14 +479,21 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
         : run(async () => {
             await client.cancelQueries({ queryKey: dayKey });
             try {
-              const next = await api.raisePrice(day.session.id, raise.price_limit_cents);
+              const cents = raise.price_limit_cents;
+              const options = await findOptions(api, { windowKey: wk, area: day.area, position }, { price_limit_cents: cents });
+              const choice = chooseOption(options, day.area, position);
+              const next = await api.raisePrice(day.session.id, cents, choice?.option.offering_id);
               // The user asked for this one: it stands in for nothing.
-              write((was) => ({ ...mergeDay(was, next, was.area, []), replaced: false }));
+              write((was) => ({ ...mergeDay(was, next, was.area, options), replaced: false }));
             } catch (e) {
               if (sortError(e).kind !== 'offline') refetch();
               throw e;
             }
           }),
+    seen: () => {
+      const id = day?.session.current_proposal?.id;
+      if (id && lunch.isToday && day.seen !== id) write((was) => ({ ...was, seen: id }));
+    },
     handoff: (mode, app) => {
       const id = eventIds.handoff(wk, mode, app);
       write((was) => ({
@@ -484,9 +504,10 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
         ],
       }));
     },
+    passing,
     events,
     seeds,
     dishes,
-    historyMissing: meals.isError || onboarding.isError,
+    history: meals.data ? 'ready' : meals.isError && !meals.isFetching ? 'missing' : 'loading',
   };
 }

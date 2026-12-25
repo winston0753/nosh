@@ -13,13 +13,15 @@ interface Props {
   isToday: boolean;
   minute: number;
   earliest: number;
+  /** Instead of today's or tomorrow's lunch. */
+  title?: string;
   onClose: () => void;
   onChange: (minute: number) => void;
 }
 
-export default function LunchTimeSheet({ visible, isToday, minute, earliest, onClose, onChange }: Props) {
+export default function LunchTimeSheet({ visible, isToday, minute, earliest, title, onClose, onChange }: Props) {
   return (
-    <Sheet visible={visible} title={`Lunch ${isToday ? 'today' : 'tomorrow'} at`} onClose={onClose}>
+    <Sheet visible={visible} title={title ?? `Lunch ${isToday ? 'today' : 'tomorrow'} at`} onClose={onClose}>
       <View style={styles.grid}>
         {lunchSlots(earliest).map((m) => {
           const on = m === minute;

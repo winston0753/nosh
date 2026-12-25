@@ -1,6 +1,7 @@
 /**
  * Personal mode (D051): the owner-only, on-device dish app.  Bundled
- * data, on-device storage, a local reminder; no sign-in, no server.
+ * data, on-device storage, a local reminder; no sign-in, no server.  With
+ * EXPO_PUBLIC_NOSH_SOURCE=server the same screens show an account instead (D073).
  */
 
 import * as Notifications from 'expo-notifications';
@@ -17,16 +18,21 @@ import { PersonalProvider, usePersonal } from '../../src/personal/PersonalProvid
 import { REMINDER_URL } from '../../src/personal/reminder';
 import { C } from '../../src/personal/theme';
 import Txt from '../../src/personal/taste/Txt';
-import { useReminderSync } from '../../src/personal/useReminderSync';
+import { useReminders } from '../../src/personal/source';
+import { isServerSource } from '../../src/server/serverMode';
+
+/** Gives the screens their data.  The server's asks for a sign-in first, and is loaded only in its own builds. */
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- an import would load it in every build
+const Root = isServerSource ? (require('../../src/server/ServerRoot') as typeof import('../../src/server/ServerRoot')).default : PersonalProvider;
 
 export default function PersonalLayout() {
   if (!isPersonalMode) return <Redirect href="/" />;
   if (!bundledPilotData.ok) return <MissingData reason={bundledPilotData.reason} />;
   return (
     <PersonalFontProvider>
-      <PersonalProvider data={bundledPilotData} storage={deviceStorage}>
+      <Root data={bundledPilotData} storage={deviceStorage}>
         <PersonalStack />
-      </PersonalProvider>
+      </Root>
     </PersonalFontProvider>
   );
 }
@@ -39,7 +45,7 @@ function PersonalStack() {
     if (ready) setForegroundHandler();
   }, [ready]);
   // Plan and schedule the lunch reminders at launch and whenever settings or history change.
-  useReminderSync();
+  useReminders();
   useAreaSync();
 
   // Tapping the reminder opens Today, whichever tab the app was left on.
@@ -77,6 +83,7 @@ function PersonalStack() {
       <Stack.Screen name="onboarding" options={{ title: 'Dishes you love', headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="confirm" options={{ headerShown: false, animation: 'none' }} />
       <Stack.Screen name="history" options={{ title: 'Journal' }} />
+      <Stack.Screen name="account" options={{ headerShown: false }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
     </Stack>
   );

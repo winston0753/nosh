@@ -18,6 +18,9 @@ export const keys = {
   meals: (userId: string | null) => userKey(userId, 'server', 'meals'),
   others: (userId: string | null, proposalId: string | null) => userKey(userId, 'server', 'others', proposalId),
   onboarding: (userId: string | null) => userKey(userId, 'server', 'onboarding'),
+  areas: (userId: string | null) => userKey(userId, 'server', 'areas'),
+  known: (userId: string | null) => userKey(userId, 'server', 'known'),
+  search: (userId: string | null, words: string) => userKey(userId, 'server', 'search', words),
   schedule: (userId: string | null) => userKey(userId, 'server', 'schedule'),
 };
 

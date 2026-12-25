@@ -2,7 +2,6 @@
 
 import { NoshClient } from '../../api/client';
 import { pilotFixture } from '../../personal/__fixtures__/pilotFixture';
-import { AREAS } from '../../personal/area/areas';
 import { journal, memoryStorage, type NoshEvent } from '../../personal/events';
 import { GENERIC_REMINDER, planReminders } from '../../personal/reminder';
 import { DEFAULT_SETTINGS } from '../../personal/settings';
@@ -12,10 +11,11 @@ import { ServerError } from '../api';
 import { clearServerCache, loadDay, saveDay, TODAY_KEY, type ServerDay } from '../cache';
 import { chooseOption } from '../choose';
 import { blockedText } from '../day';
-import { areaOnServer, MAX_LOVED, moveIn, MOVED_KEY, phoneJournal, planMoveIn, savePriceLimit, withLunch, type MoveInInput } from '../moveIn';
-import { pickText, serverReminders } from '../reminderText';
+import { MAX_LOVED, moveIn, MOVED_KEY, planMoveIn, saveLunchTime, savePriceLimit, withLunch, type MoveInInput } from '../moveIn';
+import { historyEvents } from '../queries';
+import { pickText, reminderCame, serverReminders } from '../reminderText';
 import {
-  bundledRestaurant, clockMinute, clockText, goFrom, limitText, NO_DISH, priceText, toCandidate, toJournalEntry, toSnapshot, whyText, withDishes,
+  bundledRestaurant, clockMinute, clockText, goFrom, limitText, NO_DISH, priceText, toCandidate, toSnapshot, whyText, withDishes,
 } from '../toCandidate';
 import type { DishCard, PickOption, ServerMeal, ServerProposal } from '../types';
 
@@ -119,11 +119,12 @@ const meal = (more: Partial<ServerMeal> = {}): ServerMeal => ({
 });
 
 it('makes a meal a journal entry, also with the user’s own words, and none for a lunch that was missed', () => {
-  expect(toJournalEntry(meal())).toEqual({
+  const entries = (m: ServerMeal) => journal(historyEvents([m], undefined, [], pilotFixture, 735));
+  expect(entries(meal())).toEqual([{
     windowKey: KEY, at: '2026-01-05T20:00:00Z', dishId: 90, dishName: 'Iota Dumplings', restaurant: 'Alpha Kitchen', outcome: 'ate_pick', isNew: true, enjoyed: true,
-  });
-  expect(toJournalEntry(meal({ outcome: 'ate_other', dish: null, dish_name: 'Soup' }))).toMatchObject({ dishId: null, dishName: 'Soup' });
-  expect(toJournalEntry(meal({ outcome: 'didnt_go', dish: null, dish_name: null }))).toBeNull();
+  }]);
+  expect(entries(meal({ outcome: 'ate_other', dish: null, dish_name: 'Soup' }))).toMatchObject([{ dishId: null, dishName: 'Soup' }]);
+  expect(entries(meal({ outcome: 'didnt_go', dish: null, dish_name: null }))).toEqual([]);
   expect(goFrom(meal({ dish: null, dish_name: null }), pilotFixture, 735, false)).toMatchObject({ dishId: NO_DISH, address: '1 Example St' });
 });
 
@@ -136,7 +137,7 @@ it('says what got in the way', () => {
 describe('the lunch kept on the phone', () => {
   const day = {
     windowKey: KEY, area: AREA, session: { id: 's' }, options: [option('a', 1, 0.2)], pickArea: null, passed: [], go: null, sent: null, handoffs: [],
-    replaced: false,
+    replaced: false, ahead: false, seen: null,
   } as unknown as ServerDay;
 
   it('is for one account and one lunch, without the options', async () => {
@@ -177,7 +178,7 @@ describe('moving in', () => {
 
   it('takes pins first, then enjoyed dishes, and no more than the server does', () => {
     expect(planMoveIn(input())).toMatchObject({
-      onboarding: { food_limits: [], loved_dish_ids: [13, 10, 11], completed: true }, area: AREA,
+      onboarding: { food_limits: [], loved_dish_ids: [13, 10, 11], completed: true },
       lunch: { local_window_start: '12:15', local_window_end: '15:00', price_limit_cents: 2500, notifications_enabled: false },
     });
     const seeds = Array.from({ length: 70 }, (_, i) => i + 100);
@@ -255,16 +256,10 @@ describe('moving in', () => {
     await savePriceLimit(server.api(), null);
     expect(server.account().meals).toMatchObject([{ local_window_start: '13:00', price_limit_cents: null }, { price_limit_cents: 4000 }]);
   });
-  it('uses the phone’s area where the server has it', () => {
-    const area = (id: string, ready: boolean) => ({ id, name: id, group: 'x', dish_count: 1, place_count: 1, ready });
-    expect(areaOnServer([area('a', false), area('b', true)], 'a')).toBe('a');
-    expect(areaOnServer([area('a', false), area('b', true)], 'c')).toBe('b');
-    expect(areaOnServer([], 'c')).toBeNull();
-    expect(AREAS.map((a) => a.id)).toContain(NEXT_AREA);
-  });
-  it('shows the lunches from before, as they were', () => {
-    const events = ate(11, true);
-    expect(phoneJournal(events)).toEqual(journal(events));
+  it('moves lunch to another time and leaves its price', async () => {
+    server.account().meals = [lunchPlan({ price_limit_cents: 3000 })];
+    await saveLunchTime(server.api(), 795);
+    expect(server.account().meals).toMatchObject([{ local_window_start: '13:15', local_window_end: '15:00', price_limit_cents: 3000 }]);
   });
 });
 
@@ -283,6 +278,10 @@ describe('reminders', () => {
   it('keeps the days and ids of the phone’s own plan', () => {
     const own = planReminders({ reminder, now, data: null, seeds: [], events: [] });
     expect(plan(null)).toEqual(own);
+  });
+  it('has come at its time on a weekday, and never at a weekend or when it is off', () => {
+    const came = (key: string, day: number, hour: number, on = true) => reminderCame(key, { ...reminder, enabled: on }, new Date(2026, 0, day, hour, 45));
+    expect([came(KEY, 5, 10), came(KEY, 5, 11), came(KEY, 5, 11, false), came('2026-01-04#lunch', 4, 12)]).toEqual([false, true, false, false]);
   });
   it('claims no closing time that is not known', () => {
     const c = toCandidate(proposal(card({ open_until: null })), context);

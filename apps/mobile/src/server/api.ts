@@ -135,6 +135,18 @@ export class ServerApi {
     return (await this.call<{ areas: ServerArea[] }>('/v1/areas', {}, signal)).areas;
   }
 
+  // --- Leaving.  Both may be repeated.
+
+  /** Everything Nosh knows about the account; the sign-in stays. */
+  deleteData(): Promise<void> {
+    return this.call('/v1/me/product-data', { method: 'DELETE' });
+  }
+
+  /** The same, and the sign-in. */
+  deleteAccount(): Promise<void> {
+    return this.call('/v1/me/account', { method: 'DELETE' });
+  }
+
   // --- Picks
 
   /** What the server could pick now.  It changes nothing. */
@@ -148,8 +160,9 @@ export class ServerApi {
   }
 
   /** For this lunch only. */
-  raisePrice(sessionId: string, cents: number): Promise<ServerSession> {
-    return this.send('POST', `/v1/suggestion-sessions/${sessionId}/price-raise`, { price_limit_cents: cents });
+  raisePrice(sessionId: string, cents: number, offeringId?: string): Promise<ServerSession> {
+    const body = { price_limit_cents: cents, ...(offeringId !== undefined && { offering_id: offeringId }) };
+    return this.send('POST', `/v1/suggestion-sessions/${sessionId}/price-raise`, body);
   }
 
   /** `offeringId` only with `another`. */

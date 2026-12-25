@@ -15,7 +15,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
-import { AREAS, areaById, dataIn, picksIn, readyAreas as areasWithDishes, restaurantOf, type Area } from './area/areas';
+import { AREAS, areaById, dataIn, picksIn, readyAreas as areasWithDishes, restaurantOf, type Area, type Point } from './area/areas';
 import { acrossBorder, leftBehind, placesFor, type Distances } from './area/nearby';
 import type { FindArea, Found } from './area/phone';
 import type { PilotDataResult } from './data';
@@ -64,6 +64,8 @@ export interface PersonalContextValue {
   nearby: PilotDataResult;
   /** How far each restaurant is; null when the phone's position is not used or not known, or lunch is tomorrow. */
   distances: Distances | null;
+  /** Where the phone is, known and forgotten together with `distances`.  Never saved, sent or logged. */
+  position: Point | null;
   /** Restaurants just outside the area, where a pick already on screen may be; none unless following the phone, and none it has left behind. */
   across: Restaurant[];
   /** Today waits a moment for the phone's position, because a pick on screen no longer changes. */
@@ -115,13 +117,16 @@ export interface PersonalContextValue {
   eraseAll: () => Promise<void>;
 }
 
-const PersonalContext = createContext<PersonalContextValue | null>(null);
+/** Exported for the server source, which gives the screens its own history and dishes through it (D073). */
+export const PersonalContext = createContext<PersonalContextValue | null>(null);
 
 interface Props {
   children: ReactNode;
   data: PilotDataResult;
   storage: KeyValueStorage;
   clock?: () => Date;
+  /** The areas that can be chosen, when the data does not say it: the server does (D073). */
+  areas?: Area[];
 }
 
 /** How long Today may wait for the phone's position after the app comes to the front. */
@@ -133,7 +138,7 @@ const TICK_MS = 30_000;
 
 const systemClock = () => new Date();
 
-export function PersonalProvider({ children, data: bundled, storage, clock = systemClock }: Props) {
+export function PersonalProvider({ children, data: bundled, storage, clock = systemClock, areas }: Props) {
   const [store] = useState(() => new EventStore(storage, undefined, clock));
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState<PersonalSettings>(DEFAULT_SETTINGS);
@@ -151,7 +156,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const [locationOff, setLocationOff] = useState(false);
   const look = useRef(0);
   /** From the phone's last look.  In memory only: never saved, sent or logged (D070). */
-  const [measured, setMeasured] = useState<{ distances: Distances; at: number } | null>(null);
+  const [measured, setMeasured] = useState<{ distances: Distances; position: Point | null; at: number } | null>(null);
   /** The restaurants the phone was too far from at that look, to keep a pick made there (D071).  Outlives `measured`, so that such a pick does not come back; in memory only too. */
   const [behind, setBehind] = useState<readonly Restaurant[]>([]);
   /** The app has just come to the front, and the phone may still be looking. */
@@ -320,7 +325,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     setEvents([]);
   };
 
-  const readyAreas = useMemo(() => (bundled.ok ? areasWithDishes(bundled.data) : []), [bundled]);
+  const readyAreas = useMemo(() => areas ?? (bundled.ok ? areasWithDishes(bundled.data) : []), [areas, bundled]);
   // A saved area can lose its dishes in a later build.
   const area = readyAreas.find((a) => a.id === settings.area.id) ?? readyAreas[0] ?? areaById(settings.area.id) ?? AREAS[0];
   const data = useMemo<PilotDataResult>(
@@ -341,6 +346,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   }, [wk, reminder, clock]);
   const { follow } = settings.area;
   const distances = follow && lunch.isToday ? (measured?.distances ?? null) : null;
+  const position = distances && (measured?.position ?? null);
   const named = announced[wk];
   const told = firedPicks(announced, reminder, now)[wk];
   const promised = distances ? told : named;
@@ -401,7 +407,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     const { here, use } = found;
     // Together with the area, so that Today never picks with the one and not the other.
     const measure = () => {
-      setMeasured(found.distances && { distances: found.distances, at: clock().getTime() });
+      setMeasured(found.distances && { distances: found.distances, position: found.position ?? null, at: clock().getTime() });
       if (found.distances && bundled.ok) {
         const far = leftBehind(acrossBorder(bundled.data, use ?? area), found.distances);
         setBehind((had) => (had.length === far.length && far.every((r, i) => r === had[i]) ? had : far)); // the same list plans no reminders again
@@ -438,6 +444,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     everywhere: bundled,
     nearby,
     distances,
+    position,
     across,
     holding,
     ready,

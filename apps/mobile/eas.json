@@ -13,11 +13,19 @@
       "distribution": "store",
       "autoIncrement": true,
       "env": { "EXPO_PUBLIC_NOSH_MODE": "personal", "EXPO_PUBLIC_NOSH_MAP_TEST": "1" }
+    },
+    "server": {
+      "extends": "personal",
+      "environment": "production",
+      "env": { "EXPO_PUBLIC_NOSH_SOURCE": "server" }
     }
   },
   "submit": {
     "personal": {
       "ios": { "ascAppId": "6848375059" }
+    },
+    "server": {
+      "extends": "personal"
     }
   }
 }

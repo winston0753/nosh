@@ -1,4 +1,4 @@
-/** One line under the tabs when picks come from another area than expected; opens the choice of area. */
+/** One line under the tabs, such as when picks come from another area than expected, which opens the choice of area. */
 
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
@@ -7,9 +7,9 @@ import { PENDING_HEIGHT } from '../home/PendingPill';
 import { INK, MAX_TEXT_SCALE, ORANGE, SHEET } from '../taste/theme';
 import Txt from '../taste/Txt';
 
-export default function AreaPill({ text, why, onPress }: { text: string; why: string; onPress: () => void }) {
+export default function AreaPill({ text, why, hint = 'Changes your lunch area', onPress }: { text: string; why: string; hint?: string; onPress: () => void }) {
   return (
-    <Pressable style={styles.pill} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${why}. ${text}`} accessibilityHint="Changes your lunch area" testID="area-pill">
+    <Pressable style={styles.pill} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${why}. ${text}`} accessibilityHint={hint} testID="area-pill">
       <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={styles.text}>
         {text}
       </Txt>

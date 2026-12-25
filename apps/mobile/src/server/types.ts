@@ -76,6 +76,10 @@ export interface OptionsRequest {
   nearby: boolean;
   /** What could follow an Another on the open pick; without it an open pick has no options. */
   after_another?: boolean;
+  /** What could take the place of a pick opened before the day of its lunch.  Not together with `after_another`. */
+  repick?: boolean;
+  /** What a price raise to this amount would give. */
+  price_limit_cents?: number;
 }
 
 export interface PickOptions {
@@ -138,6 +142,8 @@ export interface SessionRequest {
   meal_window_key: string;
   area: string;
   offering_id?: string;
+  /** On the day of the lunch, `offering_id` may take the place of a pick opened before that day. */
+  repick?: boolean;
 }
 
 export type DishResponse = 'go' | 'another' | 'not_today';
@@ -181,5 +187,6 @@ export interface PendingMeal {
   meal_window_key: string;
   place_id: string;
   place_name: string;
+  address: string | null;
   dish: DishSummary;
 }

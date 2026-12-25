@@ -7,6 +7,7 @@ import SearchField from '../components/SearchField';
 import Sheet from '../components/Sheet';
 import { Check } from '../home/icons';
 import { usePersonal } from '../PersonalProvider';
+import { LOCATION_WORDS } from '../source';
 import { INK, ORANGE, RULE, SOFT } from '../taste/theme';
 import Txt from '../taste/Txt';
 import { searchAreas, type Area, type AreaHit } from './areas';
@@ -160,7 +161,7 @@ export default function AreaSheet({ visible, onClose }: { visible: boolean; onCl
           <Txt w="bold" style={styles.name}>
             {busy && !follow ? 'Finding your area…' : 'Use my location'}
           </Txt>
-          <Txt style={styles.hint}>Only while Nosh is open. Your phone works out the area and how far the walk is. Your position never leaves the phone, and only the area’s name is kept.</Txt>
+          <Txt style={styles.hint}>{LOCATION_WORDS.switch}</Txt>
         </View>
         <Switch value={follow} disabled={busy} onValueChange={turn} trackColor={{ true: ORANGE }} accessibilityLabel="Use my location" testID="area-follow" />
       </View>

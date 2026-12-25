@@ -3,6 +3,7 @@
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View, type ViewStyle } from 'react-native';
 import Txt from '../taste/Txt';
+import { INK } from '../taste/theme';
 import { C } from '../theme';
 
 interface ButtonProps {
@@ -34,6 +35,14 @@ export function Button({ label, onPress, kind = 'secondary', disabled, style, te
   );
 }
 
+export function Heading({ children }: { children: string }) {
+  return (
+    <Txt w="display" style={s.h2} accessibilityRole="header">
+      {children}
+    </Txt>
+  );
+}
+
 export function Tag({ label, highlight }: { label: string; highlight?: boolean }) {
   return (
     <View style={[s.tag, highlight && s.tagNew]}>
@@ -45,6 +54,7 @@ export function Tag({ label, highlight }: { label: string; highlight?: boolean }
 }
 
 const s = StyleSheet.create({
+  h2: { fontSize: 22, lineHeight: 26, letterSpacing: -0.4, color: INK, marginTop: 14 },
   btn: {
     minHeight: 52,
     borderRadius: 26,

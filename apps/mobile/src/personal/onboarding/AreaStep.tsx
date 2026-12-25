@@ -6,6 +6,7 @@ import { AreaPicker, explain } from '../area/AreaSheet';
 import type { FindArea } from '../area/phone';
 import BigBar from '../home/BigBar';
 import { usePersonal } from '../PersonalProvider';
+import { LOCATION_WORDS } from '../source';
 import { CREAM, INK, MAX_TEXT_SCALE, SHEET } from '../taste/theme';
 import Txt from '../taste/Txt';
 
@@ -44,7 +45,7 @@ export default function AreaStep({ height, locate, onNext }: Props) {
     });
 
   const [title, words] = !found
-    ? ['Where’s lunch?', 'Nosh looks only while it’s open. Your phone works out the area and the walk. Your position never leaves it, and only the area’s name is kept.']
+    ? ['Where’s lunch?', LOCATION_WORDS.ask]
     : elsewhere !== null
       ? ['Not there yet', `Nosh has no dishes ${elsewhere}. For now, picks come from ${area.name}.`]
       : [area.name, 'Picks come from here. When you open Nosh somewhere else, they move with you.'];

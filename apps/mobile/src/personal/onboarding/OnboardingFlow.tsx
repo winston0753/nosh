@@ -14,7 +14,6 @@ import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanim
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FindArea } from '../area/phone';
 import SearchField from '../components/SearchField';
-import { searchDishes } from '../data';
 import { dishCut } from '../dishCuts';
 import BigBar from '../home/BigBar';
 import DishCut from '../home/DishCut';
@@ -30,13 +29,14 @@ import { REGION_NAMES, type RegionName } from '../map/regions';
 import { dayRoads, type Town } from '../map/roads';
 import { usePersonal } from '../PersonalProvider';
 import { formatReminderTime, shiftReminder, type ReminderSettings } from '../reminder';
+import { useDishFinder, useShelf } from '../source';
 import { TAB_BAR } from '../taste/layout';
 import { CREAM, INK, MAX_TEXT_SCALE, ORANGE, REGION_FILL, REGION_KEY, RULE, SHEET, SOFT } from '../taste/theme';
 import Txt from '../taste/Txt';
 import type { PilotData } from '../types';
 import AreaStep from './AreaStep';
 import {
-  cheer, helloCamera, helloRoad, nudgeCamera, OFFERED, pinnedRegions, pinTowns, stickerDishes, togglePin,
+  cheer, helloCamera, helloRoad, nudgeCamera, pinnedRegions, pinTowns, stickerDishes, togglePin,
 } from './logic';
 
 const MapCanvas = lazy(loadMapCanvas);
@@ -72,8 +72,9 @@ interface Props {
   onCancel?: () => void;
 }
 
-export default function OnboardingFlow({ data, editing, remind, locate, onDone, onCancel }: Props) {
+export default function OnboardingFlow({ data: bundled, editing, remind, locate, onDone, onCancel }: Props) {
   const { settings, updateSettings } = usePersonal();
+  const data = useShelf(bundled);
   const { width: w, height: h } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 12);
@@ -429,9 +430,7 @@ interface SearchProps {
 
 /** The field is above the list, so the keyboard can only cover the end of the list, which scrolls. */
 function Search({ data, dishes, pins, query, top, bottom, onQuery, onClose, onToggle }: SearchProps) {
-  const { area } = usePersonal();
-  const hits = useMemo(() => searchDishes(data, query, [], OFFERED), [data, query]);
-  const q = query.trim();
+  const { hits, heading, none } = useDishFinder(data, query);
   return (
     <View style={[styles.search, { paddingTop: top }]} accessibilityViewIsModal testID="search">
       <View style={styles.searchRow}>
@@ -444,7 +443,7 @@ function Search({ data, dishes, pins, query, top, bottom, onQuery, onClose, onTo
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Txt style={styles.found}>
-          {!q ? `Dishes served in ${area.name}` : hits.length === 1 ? '1 match' : hits.length < OFFERED ? `${hits.length} matches` : `The first ${OFFERED} matches`}
+          {heading}
         </Txt>
         {hits.map((id) => {
           const on = pins.includes(id);
@@ -469,12 +468,10 @@ function Search({ data, dishes, pins, query, top, bottom, onQuery, onClose, onTo
             </Pressable>
           );
         })}
-        {hits.length === 0 && (
+        {none && (
           <>
-            <Txt w="display" style={styles.none}>{`No “${q}” around here yet`}</Txt>
-            <Txt style={styles.noneText}>
-              Check the spelling, or pin something close. Nosh works from how a dish eats, so a cousin helps just as much.
-            </Txt>
+            <Txt w="display" style={styles.none}>{none.title}</Txt>
+            <Txt style={styles.noneText}>{none.words}</Txt>
           </>
         )}
       </ScrollView>

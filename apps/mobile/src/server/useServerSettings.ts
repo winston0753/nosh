@@ -1,40 +1,35 @@
 /** What You shows and changes on the server: food limits, loved dishes and the price limit. */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { DEFAULT_LUNCH_MINUTE } from '../personal/mealWindow';
 import type { ServerApi } from './api';
-import { savePriceLimit } from './moveIn';
+import { saveLunchTime, savePriceLimit } from './moveIn';
 import { keys, QUERY } from './queries';
+import { clockMinute } from './toCandidate';
 import type { DishSummary, FoodLimit, Onboarding } from './types';
 
 export interface ServerSettings {
-  /** Null until it is loaded. */
-  onboarded: boolean | null;
-  foodLimits: FoodLimit[];
+  /** Undefined while they are not known, as below. */
+  foodLimits: FoodLimit[] | undefined;
   loved: DishSummary[];
   /** null is any price; undefined while it is not known. */
   priceLimitCents: number | null | undefined;
+  /** When lunch is, minutes after midnight. */
+  lunchMinute: number | undefined;
+  /** Something could not be loaded. */
   error: unknown;
   /** Each resolves once the server has saved it, and throws a `ServerError` otherwise. */
   saveFoodLimits: (limits: FoodLimit[]) => Promise<void>;
   saveLoved: (dishIds: number[]) => Promise<void>;
   savePrice: (cents: number | null) => Promise<void>;
+  saveTime: (minute: number) => Promise<void>;
 }
 
 /** Null without an account. */
 export function useServerSettings(api: ServerApi | null, userId: string | null): ServerSettings | null {
   const client = useQueryClient();
-  // AuthProvider empties the query cache right after a sign-in is drawn.  What was asked for
-  // before that would never be answered, so this asks one step later.
-  const [settled, setSettled] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    Promise.resolve().then(() => active && setSettled(userId));
-    return () => {
-      active = false;
-    };
-  }, [userId]);
-  const enabled = api !== null && userId !== null && settled === userId;
+  const enabled = api !== null && userId !== null;
   const onboarding = useQuery({ ...QUERY, queryKey: keys.onboarding(userId), enabled, queryFn: ({ signal }) => (api as ServerApi).getOnboarding(signal) });
   const schedule = useQuery({ ...QUERY, queryKey: keys.schedule(userId), enabled, queryFn: ({ signal }) => (api as ServerApi).getSchedule(signal) });
   const account = useRef<string | null>(null);
@@ -59,14 +54,16 @@ export function useServerSettings(api: ServerApi | null, userId: string | null):
       await api.putOnboarding({ food_limits: limits, loved_dish_ids: dishes, completed: false });
     });
 
+  const lunch = schedule.data?.meals.find((m) => m.meal_type === 'lunch');
   return {
-    onboarded: onboarding.data ? onboarding.data.state === 'complete' : null,
-    foodLimits: onboarding.data?.food_limits ?? [],
+    foodLimits: onboarding.data?.food_limits,
     loved: onboarding.data?.loved_dishes ?? [],
-    priceLimitCents: schedule.data?.meals.find((m) => m.meal_type === 'lunch')?.price_limit_cents,
+    priceLimitCents: lunch?.price_limit_cents,
+    lunchMinute: lunch && (clockMinute(lunch.local_window_start) ?? DEFAULT_LUNCH_MINUTE),
     error: onboarding.error ?? schedule.error,
     saveFoodLimits: (limits) => change(() => ({ limits })),
     saveLoved: (dishes) => change(() => ({ dishes })),
     savePrice: (cents) => save(() => savePriceLimit(api, cents)),
+    saveTime: (minute) => save(() => saveLunchTime(api, minute)),
   };
 }

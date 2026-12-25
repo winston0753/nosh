@@ -64,6 +64,9 @@ export interface Candidate {
   isNew: boolean;
   /** Kilometers in a straight line, when known.  Never saved. */
   km?: number | null;
+  /** When it closes (null: not known), and the loved dish it eats like (null: none), if the server said so (D073). */
+  closes?: number | null;
+  like?: { name: string; shared: readonly string[] } | null;
 }
 
 export interface RankResult {

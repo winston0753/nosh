@@ -43,6 +43,7 @@ interface Props {
 
 /** When the restaurant's current opening ends, or null if the hours do not say. */
 export function closesAt(c: Candidate, lunch: LunchWindow, minute: number): number | null {
+  if (c.closes !== undefined) return c.closes;
   return c.restaurant.hours[lunch.day]?.find(([from, to]) => minute >= from && minute < to)?.[1] ?? null;
 }
 
@@ -148,7 +149,7 @@ export default function TodaySheet(props: Props) {
   const going = { session, isToday: lunch.isToday, look, width: width - 2 * SIDE, busy, nextLine, run: today.run, onBack };
   switch (view.kind) {
     case 'waiting':
-      return <Message title="One moment" body="Finding what’s near you." look={look} width={width} />;
+      return <Message title="One moment" body={view.words ?? 'Finding what’s near you.'} look={look} width={width} />;
     case 'pick':
       return <Pick {...props} pick={view.pick} />;
     case 'leaving': {
@@ -193,6 +194,14 @@ export default function TodaySheet(props: Props) {
         >
           <PillButton label="See the three again" fill={look.bar} ink={look.onBar} onPress={today.seeAgain} disabled={busy} testID="see-again" />
           <PillButton label="Not today" ink={look.ink} height={48} size={16} onPress={today.notToday} disabled={busy} testID="deck-not-today" />
+        </Message>
+      );
+    case 'message':
+      return (
+        <Message title={view.title} body={view.body} look={look} width={width}>
+          {view.actions.map(({ label, onPress, testID }, i) => (
+            <PillButton key={testID} label={label} {...(i === 0 && { fill: look.bar })} ink={i === 0 ? look.onBar : look.ink} onPress={onPress} disabled={busy} testID={testID} />
+          ))}
         </Message>
       );
     case 'closed':

@@ -8,7 +8,7 @@
 
 import { km, type Point } from '../personal/area/areas';
 import { formatPrice } from '../personal/data';
-import type { ConfirmEvent, EnjoyEvent, JournalEntry, PickSnapshot, ResponseEvent } from '../personal/events';
+import type { ConfirmEvent, EnjoyEvent, PickSnapshot, ResponseEvent } from '../personal/events';
 import type { Candidate } from '../personal/rank';
 import type { DayKey, Dish, PilotData, Restaurant } from '../personal/types';
 import type { DishCard, DishSummary, PendingMeal, ServerMeal, ServerProposal } from './types';
@@ -48,9 +48,21 @@ const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').tr
 /** The street part: one side may add the city. */
 const street = (address: string) => plain(address.split(',')[0]);
 
+/** The bundled restaurants by name, made once: there are thousands, and every lunch of the journal looks. */
+const byName = new WeakMap<readonly Restaurant[], Map<string, Restaurant[]>>();
+function restaurantsNamed(list: readonly Restaurant[], name: string): Restaurant[] {
+  let index = byName.get(list);
+  if (!index) {
+    index = new Map();
+    for (const r of list) index.set(plain(r.name), [...(index.get(plain(r.name)) ?? []), r]);
+    byName.set(list, index);
+  }
+  return index.get(plain(name)) ?? [];
+}
+
 /** The same branch in the bundled data; without an address, only when the name is there once. */
 export function bundledRestaurant(data: PilotData, name: string, address: string | null): Restaurant | null {
-  const named = data.restaurants.filter((r) => plain(r.name) === plain(name));
+  const named = restaurantsNamed(data.restaurants, name);
   if (address === null) return named.length === 1 ? named[0] : null;
   const at = street(address);
   return named.find((r) => street(r.address) === at) ?? null;
@@ -118,6 +130,8 @@ export function toCandidate(proposal: ServerProposal, ctx: CandidateContext): Se
     score: 0, // the server ranks; nothing on the phone compares its picks
     why: whyText(card),
     openUntil: closes ?? 0, // 0: not known
+    closes,
+    like: card.like_dish && { name: card.like_dish.name, shared: card.shared_ingredients },
     isNew: card.is_new,
     ...(ctx.position && { km: point && km(ctx.position, point) }),
   };
@@ -141,17 +155,17 @@ export function toSnapshot(c: Candidate, minute: number, city: string | undefine
 
 /** A Go whose card this phone never showed, or no longer has: the dish and the restaurant are all the server still tells. */
 export function goFrom(
-  meal: Pick<PendingMeal, 'place_name'> & { dish: DishSummary | null; dish_name?: string | null },
+  meal: Pick<PendingMeal, 'place_name'> & { address?: string | null } & { dish: DishSummary | null; dish_name?: string | null },
   data: PilotData,
   minute: number,
   isNew: boolean,
 ): PickSnapshot {
-  const known = bundledRestaurant(data, meal.place_name, null);
+  const known = bundledRestaurant(data, meal.place_name, meal.address ?? null);
   return {
     dishId: meal.dish?.id ?? NO_DISH,
     dishName: meal.dish?.name ?? meal.dish_name ?? 'your pick',
     restaurant: meal.place_name,
-    address: known?.address ?? '',
+    address: meal.address ?? known?.address ?? '',
     website: known?.website ?? null,
     price: null,
     why: '',
@@ -180,21 +194,6 @@ export function mealEvents(m: ServerMeal): (ConfirmEvent | EnjoyEvent)[] {
   };
   if (!m.enjoyment_answered) return [confirm];
   return [confirm, { ...base, id: `${m.meal_window_key}:enjoy`, type: 'enjoy', enjoyed: m.enjoyed }];
-}
-
-/** Null when nothing was eaten. */
-export function toJournalEntry(m: ServerMeal): JournalEntry | null {
-  if (m.outcome === 'didnt_go' || !m.dish_name) return null;
-  return {
-    windowKey: m.meal_window_key,
-    at: m.confirmed_at,
-    dishId: m.dish?.id ?? null,
-    dishName: m.dish_name,
-    restaurant: m.place_name,
-    outcome: m.outcome,
-    isNew: m.is_new,
-    enjoyed: m.enjoyed,
-  };
 }
 
 /** "$25", or "Any price". */

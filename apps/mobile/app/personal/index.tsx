@@ -4,9 +4,11 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import HomeScreen from '../../src/personal/home/HomeScreen';
 import { usePersonal } from '../../src/personal/PersonalProvider';
+import { useAccount } from '../../src/personal/source';
 
 export default function PersonalHome() {
   const { settings } = usePersonal();
+  const account = useAccount();
   const { reminder, ask, arrive, previewed } = useLocalSearchParams<{
     reminder?: string;
     ask?: string;
@@ -14,5 +16,5 @@ export default function PersonalHome() {
     previewed?: string;
   }>();
   if (!settings.onboarded) return <Redirect href="/personal/onboarding" />;
-  return <HomeScreen openToday={reminder} askAbout={ask} arrive={arrive === '1'} previewed={previewed} />;
+  return <HomeScreen openToday={reminder} askAbout={ask} arrive={arrive === '1' || account?.arrived === true} previewed={previewed} />;
 }

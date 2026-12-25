@@ -7,12 +7,14 @@ import { Alert, Image, Pressable, StyleSheet, Switch, View } from 'react-native'
 import AreaSheet from '../area/AreaSheet';
 import PrivacyPolicyLink from '../../components/PrivacyPolicyLink';
 import DishVisual from '../components/DishVisual';
-import { Button, Tag } from '../components/Ui';
+import { Button, Heading, Tag } from '../components/Ui';
 import { dishCut } from '../dishCuts';
 import type { JournalEntry } from '../events';
 import { mapTestEnabled } from '../mapTest/enabled';
 import { syncReminder } from '../notifications';
 import { usePersonal } from '../PersonalProvider';
+import { useAccount } from '../source';
+import { AccountLeave, AccountLimits, ABOUT, withMapCredit } from '../../server/AccountSettings';
 import { formatReminderTime, shiftReminder, type ReminderSettings } from '../reminder';
 import { INK, ORANGE, RED_TEXT, RULE, SHEET, SOFT } from '../taste/theme';
 import Txt from '../taste/Txt';
@@ -48,14 +50,6 @@ export function JournalRows({ entries }: { entries: readonly JournalEntry[] }) {
   });
 }
 
-export function Heading({ children }: { children: string }) {
-  return (
-    <Txt w="display" style={styles.h2} accessibilityRole="header">
-      {children}
-    </Txt>
-  );
-}
-
 /** Where data comes from.  An address in the line opens: OpenStreetMap's terms ask for a working link. */
 function Credit({ line }: { line: string }) {
   const address = /(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:\/[\w/-]*)?$/.exec(line)?.[0];
@@ -76,6 +70,7 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
   const { data, area, elsewhere, locationOff, settings, updateSettings, eraseAll } = usePersonal();
   const [choosingArea, setChoosingArea] = useState(false);
   const [busy, setBusy] = useState(false);
+  const account = useAccount();
   const r = settings.reminder;
 
   const saveReminder = async (next: ReminderSettings, askPermission: boolean) => {
@@ -143,7 +138,7 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
         </View>
       </View>
       <Txt style={styles.hint}>
-        A notification from this phone, Monday to Friday, in the phone’s own time zone. It names that lunch’s pick.
+        A notification from this phone, Monday to Friday, in the phone’s own time zone. It names that lunch’s pick{account ? ' once Nosh has it' : ''}.
       </Txt>
 
       <View style={[styles.between, styles.gapAbove]}>
@@ -164,6 +159,8 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
           testID="reveal-pick"
         />
       </View>
+
+      {account && <AccountLimits account={account} />}
 
       <Heading>Where you eat lunch</Heading>
       <Txt style={styles.body} testID="area-name">
@@ -193,39 +190,48 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
       <Txt style={styles.hint}>Dishes you say you enjoyed after lunch are added automatically.</Txt>
       <Button
         label="Change dishes"
+        disabled={account !== null && !account.settings.foodLimits}
         onPress={() => router.push({ pathname: '/personal/onboarding', params: { mode: 'edit' } })}
       />
 
       <Heading>About this build</Heading>
       <Txt style={styles.body}>
-        Personal build. {data.ok ? `Data from ${data.data.built}. ` : ''}Menus come from restaurants’
+        {account ? '' : 'Personal build. '}{data.ok ? `Data from ${data.data.built}. ` : ''}Menus come from restaurants’
         own websites and from delivery apps, whose prices can be higher. Dish matches are generated, and AI agents have
-        reviewed only some, so check the menu before you go. Everything you do in Nosh stays on this phone; there is no
-        account and no server.
+        reviewed only some, so check the menu before you go. {account ? ABOUT : 'Everything you do in Nosh stays on this phone; there is no account and no server.'}
       </Txt>
-      {data.ok && data.data.credits?.map((line) => (
+      {data.ok && (account ? withMapCredit(data.data.credits) : data.data.credits)?.map((line) => (
         <Credit key={line} line={line} />
       ))}
       <PrivacyPolicyLink textStyle={styles.link} />
-      <Pressable onPress={erase} accessibilityRole="button" style={styles.erase} testID="erase">
-        <Txt w="bold" style={styles.eraseText}>
-          Erase Nosh data on this phone
-        </Txt>
-      </Pressable>
+      {account ? (
+        <AccountLeave account={account} />
+      ) : (
+        <Pressable onPress={erase} accessibilityRole="button" style={styles.erase} testID="erase">
+          <Txt w="bold" style={styles.eraseText}>
+            Erase Nosh data on this phone
+          </Txt>
+        </Pressable>
+      )}
 
       {mapTestEnabled && (
         <>
           <Heading>Developer</Heading>
           <Button label="Map test" onPress={() => router.push('/personal/map-test')} />
           <Txt style={styles.hint}>A trial of the new map, only in your own builds. It saves nothing.</Txt>
-          <Button
-            label="Replay onboarding"
-            onPress={() => router.push({ pathname: '/personal/onboarding', params: { mode: 'preview' } })}
-            testID="replay-onboarding"
-          />
-          <Txt w={previewed ? 'bold' : 'medium'} style={[styles.hint, previewed && { color: INK }]} accessibilityLiveRegion="polite" testID="preview-note">
-            {previewed ? 'Preview only. Nothing was saved.' : 'The first-run screens, from the start. It changes nothing and asks for nothing.'}
-          </Txt>
+          {/* The preview has no account to show. */}
+          {!account && (
+            <>
+              <Button
+                label="Replay onboarding"
+                onPress={() => router.push({ pathname: '/personal/onboarding', params: { mode: 'preview' } })}
+                testID="replay-onboarding"
+              />
+              <Txt w={previewed ? 'bold' : 'medium'} style={[styles.hint, previewed && { color: INK }]} accessibilityLiveRegion="polite" testID="preview-note">
+                {previewed ? 'Preview only. Nothing was saved.' : 'The first-run screens, from the start. It changes nothing and asks for nothing.'}
+              </Txt>
+            </>
+          )}
         </>
       )}
     </>
@@ -248,7 +254,6 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, color: INK },
   meta: { fontSize: 14, color: SOFT },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  h2: { fontSize: 22, lineHeight: 26, letterSpacing: -0.4, color: INK, marginTop: 14 },
   body: { fontSize: 15, lineHeight: 21, color: INK },
   hint: { fontSize: 13.5, lineHeight: 18, color: SOFT },
   label: { fontSize: 16, color: INK },

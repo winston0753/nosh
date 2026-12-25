@@ -6,6 +6,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../components/Ui';
 import { journal, restaurantVisits } from '../events';
 import { usePersonal } from '../PersonalProvider';
+import { useAccount } from '../source';
+import { JOURNAL_WORDS } from '../../server/AccountSettings';
 import { MAX_TEXT_SCALE, REGION_KEY } from '../taste/theme';
 import Txt from '../taste/Txt';
 import { JournalRows, SettingsContent } from './YouContent';
@@ -16,9 +18,11 @@ const RECENT = 3;
 
 export default function YouSheet({ bottom, previewed }: { bottom: number; previewed: boolean }) {
   const { data, events } = usePersonal();
+  const account = useAccount();
   const entries = useMemo(() => journal(events), [events]);
   const places = useMemo(() => restaurantVisits(events), [events]);
   const countries = new Set(entries.flatMap((e) => (data.ok && e.dishId !== null ? [data.data.dishes[e.dishId]?.country] : []))).size;
+  const empty = entries.length === 0;
   const fresh = entries.filter((e) => e.isNew).length;
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -26,18 +30,19 @@ export default function YouSheet({ bottom, previewed }: { bottom: number; previe
     <View style={styles.fill}>
       <View style={styles.head}>
         <Txt w="display" allowFontScaling={false} style={styles.title} accessibilityRole="header" testID="you-title">
-          {entries.length === 0 ? 'No lunches yet' : count(entries.length, 'lunch so far', 'lunches so far')}
+          {empty && account?.journal === 'missing' ? 'No connection to your lunches' : empty && account?.journal === 'loading' ? 'One moment' : empty ? 'No lunches yet' : count(entries.length, 'lunch so far', 'lunches so far')}
         </Txt>
         <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={styles.sub}>
-          {entries.length === 0
-            ? 'Slide to go on a pick, then tell Nosh what you ate. It shows up here.'
+          {empty
+            ? ((account && JOURNAL_WORDS[account.journal]) ?? 'Slide to go on a pick, then tell Nosh what you ate. It shows up here.')
             : `${count(fresh, 'new dish', 'new dishes')} · ${count(countries, 'country', 'countries')} · ${count(places.length, 'restaurant', 'restaurants')}`}
         </Txt>
       </View>
       {/* "handled": this list also gets the first tap in a sheet opened from it, and would only close the keyboard with it. */}
       <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: bottom + 24 }]} keyboardShouldPersistTaps="handled">
         <JournalRows entries={entries.slice(0, RECENT)} />
-        {entries.length > 0 && <Button label="See the whole journal" onPress={() => router.push('/personal/history')} testID="see-journal" />}
+        {empty && account?.journal === 'missing' && <Button label="Try again" onPress={account.retry} testID="journal-again" />}
+        {(!empty || !!account?.phoneJournal.length) && <Button label="See the whole journal" onPress={() => router.push('/personal/history')} testID="see-journal" />}
         <SettingsContent previewed={previewed} />
       </ScrollView>
     </View>

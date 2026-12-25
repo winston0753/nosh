@@ -11,13 +11,15 @@ import { syncReminder } from '../../src/personal/notifications';
 import OnboardingFlow from '../../src/personal/onboarding/OnboardingFlow';
 import OnboardingPreview from '../../src/personal/onboarding/OnboardingPreview';
 import { usePersonal } from '../../src/personal/PersonalProvider';
+import { useAccount } from '../../src/personal/source';
 
 export default function OnboardingScreen() {
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const { data } = usePersonal();
+  const account = useAccount();
   if (!data.ok) return null;
   if (mode === 'preview') {
-    if (!mapTestEnabled) return <Redirect href="/personal" />; // never the real one by mistake
+    if (!mapTestEnabled || account) return <Redirect href="/personal" />; // never the real one by mistake
     const close = () => router.dismissTo({ pathname: '/personal', params: { previewed: String(Date.now()) } });
     return <OnboardingPreview onClose={close} />;
   }
