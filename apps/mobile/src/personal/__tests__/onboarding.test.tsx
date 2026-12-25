@@ -259,6 +259,19 @@ describe('where lunch is', () => {
     expect(byId(r, 'pin-sheet')).toBeDefined();
   });
 
+  it('an answer that comes after leaving the step changes nothing', async () => {
+    let answer: (v: object) => void = () => undefined;
+    gps.getCurrentPositionAsync.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+    const storage = watched();
+    const r = await open(storage);
+    await press(r, 'welcome-start');
+    await press(r, 'area-locate');
+    await press(r, 'onboarding-back');
+    await act(async () => answer({ coords: mockAt }));
+    await calm();
+    expect(storage.writes).toEqual([]);
+  });
+
   it('refused: nothing is saved, and an area can be picked instead', async () => {
     const { Alert } = jest.requireActual<typeof import('react-native')>('react-native');
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);

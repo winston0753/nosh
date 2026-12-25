@@ -9,9 +9,18 @@ import { usePersonal } from '../PersonalProvider';
 import { INK, ORANGE, RULE, SOFT } from '../taste/theme';
 import Txt from '../taste/Txt';
 import type { Area } from './areas';
-import { findArea } from './phone';
+import { findArea, type Found } from './phone';
 
-export function LocationOff() {
+/** Says why the phone's location could not be used; nothing when it could, or when the answer came too late. */
+export function explain(found: Found | null) {
+  if (found?.kind === 'rough') {
+    Alert.alert('Nosh only sees roughly where you are', 'Turn on Precise Location for Nosh in iOS Settings, or pick your area here.');
+  } else if (found?.kind === 'unknown') {
+    Alert.alert('Could not find where you are', 'Try again in a moment, or pick your area here.');
+  } else if (found?.kind === 'denied') locationOffAlert();
+}
+
+function locationOffAlert() {
   Alert.alert('Location is off for Nosh', 'You can allow it in iOS Settings, or pick your area here.', [
     { text: 'Not now', style: 'cancel' },
     { text: 'Open Settings', onPress: () => Linking.openSettings().catch(() => undefined) },
@@ -44,9 +53,9 @@ export function AreaRows({ areas, selected, disabled, onPick }: { areas: readonl
 }
 
 export default function AreaSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { settings, area, readyAreas, elsewhere, applyPlace, setArea, stopFollowing } = usePersonal();
+  const { settings, area, readyAreas, elsewhere, locationOff, locateArea, setArea, stopFollowing } = usePersonal();
   const [busy, setBusy] = useState(false);
-  const { follow } = settings.area;
+  const follow = settings.area.follow && !locationOff;
 
   const guarded = async (work: () => Promise<unknown>) => {
     if (busy) return;
@@ -62,10 +71,7 @@ export default function AreaSheet({ visible, onClose }: { visible: boolean; onCl
   const turn = (on: boolean) =>
     guarded(async () => {
       if (!on) return stopFollowing();
-      const found = await findArea(readyAreas, true);
-      if (found.kind === 'found') return applyPlace(found);
-      if (found.kind === 'denied') return LocationOff();
-      return Alert.alert('Could not find where you are', 'Try again in a moment, or pick your area below.');
+      explain(await locateArea((areas) => findArea(areas, true)));
     });
 
   return (

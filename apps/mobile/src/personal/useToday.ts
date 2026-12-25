@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
+import { picksIn } from './area/areas';
 import { DECK_SIZE, hasResponse, shouldReveal, UNDO_SECONDS, undoSecondsLeft } from './deck';
 import { eventIds, pendingConfirmations, sessionFor, tasteInputs, type MealSession, type PickSnapshot } from './events';
 import { lunchPicks } from './lunchPicks';
@@ -84,7 +85,10 @@ export function useToday(): Today | null {
   const [clock, setClock] = useState(() => Date.now());
   const [revealedHere, setRevealedHere] = useState<string | null>(null);
 
-  const session = useMemo(() => sessionFor(events, wk), [events, wk]);
+  const session = useMemo(() => {
+    const s = sessionFor(events, wk);
+    return data.ok ? { ...s, skip: picksIn(data.data, s.skip) } : s;
+  }, [events, wk, data]);
   const taste = useMemo(() => tasteInputs(settings.seeds, events), [settings.seeds, events]);
   const recent = useMemo(() => recentDishes(wk, { shown, announced, events }), [wk, shown, announced, events]);
   const picks = useMemo(

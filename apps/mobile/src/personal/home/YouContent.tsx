@@ -57,7 +57,7 @@ export function Heading({ children }: { children: string }) {
 
 /** `previewed`: the onboarding preview has just ended. */
 export function SettingsContent({ previewed = false }: { previewed?: boolean }) {
-  const { data, area, elsewhere, settings, updateSettings, eraseAll } = usePersonal();
+  const { data, area, elsewhere, locationOff, settings, updateSettings, eraseAll } = usePersonal();
   const [choosingArea, setChoosingArea] = useState(false);
   const [busy, setBusy] = useState(false);
   const r = settings.reminder;
@@ -151,9 +151,10 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
 
       <Heading>Where you eat lunch</Heading>
       <Txt style={styles.body} testID="area-name">
-        {`${area.name}${settings.area.follow ? ', from your location' : ''}`}
+        {`${area.name}${settings.area.follow && !locationOff ? ', from your location' : ''}`}
       </Txt>
       {elsewhere !== null && <Txt style={styles.hint}>{`No dishes ${elsewhere} yet.`}</Txt>}
+      {locationOff && <Txt style={styles.hint}>Location is off for Nosh in iOS Settings, so this no longer follows you.</Txt>}
       <Button label="Change area" onPress={() => setChoosingArea(true)} testID="change-area" />
       <AreaSheet visible={choosingArea} onClose={() => setChoosingArea(false)} />
 

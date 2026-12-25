@@ -17,6 +17,7 @@
  * ("announced") so Today shows that same dish first.
  */
 
+import { picksIn } from './area/areas';
 import { countryAdjective } from './countries';
 import { formatMinutes } from './data';
 import { DECK_SIZE } from './deck';
@@ -148,8 +149,9 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
     if (seen.has(lw.key)) continue;
     seen.add(lw.key);
     const session = sessionFor(events, lw.key);
+    const skip = data ? picksIn(data, session.skip) : session.skip;
     // Answered, or all three picks passed: nothing left to announce.
-    if (session.state !== 'pick' || session.skip.length >= DECK_SIZE) continue;
+    if (session.state !== 'pick' || skip.length >= DECK_SIZE) continue;
     const ranked = data
       ? rankLunch(data, {
           day: lw.day,
@@ -157,13 +159,14 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
           liked: taste.liked,
           tried: taste.tried,
           recent: recentDishes(lw.key, { shown: input.shown ?? {}, announced: named, events }),
-          skip: session.skip,
+          skip,
           penalties: session.penalties,
         }).candidates
       : [];
     // A pick already on screen for this lunch stays.  If it cannot be ranked at
     // the reminder's time, the text is generic rather than naming another dish.
-    const open = openPicks(input.shown ?? {}, lw.key, session.skip);
+    const seenPicks = openPicks(input.shown ?? {}, lw.key, skip);
+    const open = data ? picksIn(data, seenPicks) : seenPicks;
     const keyOf = (c: Candidate) => candidateKey(c.dishId, c.restaurant.name);
     const lead = open.find((k) => ranked.some((c) => keyOf(c) === k));
     const top = (open.length ? ranked.find((c) => keyOf(c) === lead) : ranked[0]) ?? null;

@@ -14,7 +14,8 @@ import React, {
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
-import { AREAS, areaById, dataIn, readyAreas as areasWithDishes, type Area, type Placed } from './area/areas';
+import { AREAS, areaById, dataIn, readyAreas as areasWithDishes, type Area } from './area/areas';
+import type { Found } from './area/phone';
 import type { PilotDataResult } from './data';
 import {
   EventStore,
@@ -39,6 +40,8 @@ import {
 
 export interface PersonalContextValue {
   data: PilotDataResult;
+  /** The restaurants of every area, for a lunch chosen somewhere else. */
+  everywhere: PilotDataResult;
   ready: boolean;
   settings: PersonalSettings;
   events: NoshEvent[];
@@ -62,8 +65,15 @@ export interface PersonalContextValue {
   /** Following the phone has just moved the picks to another area. */
   moved: boolean;
   seenMove: () => void;
-  /** Use what the phone found, and keep following it. */
-  applyPlace: (place: Placed) => Promise<void>;
+  /** Following is on, but iOS does not allow it. */
+  locationOff: boolean;
+  /**
+   * Looks for the area with `find`, uses it, and keeps following the phone.  Null when
+   * something newer came first: another look, an area picked by hand, or Erase.
+   */
+  locateArea: (find: (ready: readonly Area[]) => Promise<Found>) => Promise<Found | null>;
+  /** The answer to a look still running is no longer wanted. */
+  dropLook: () => void;
   /** An area picked by hand; stops following the phone. */
   setArea: (id: string) => Promise<void>;
   stopFollowing: () => Promise<void>;
@@ -96,7 +106,11 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const shownRef = useRef(shown);
   const [mapSet, setMapSet] = useState<DaySet | null>(null);
   const [elsewhere, setElsewhere] = useState<string | null>(null);
-  const [moved, setMoved] = useState(false);
+  /** The lunch during which the area moved: the remark about it is for that lunch only. */
+  const [movedAt, setMovedAt] = useState<string | null>(null);
+  const [locationOff, setLocationOff] = useState(false);
+  const look = useRef(0);
+  const settingsQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [now, setNow] = useState(() => clock());
 
   useEffect(() => {
@@ -136,13 +150,20 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     };
   }, [clock]);
 
-  const updateSettings = async (patch: Partial<PersonalSettings>) => {
-    const next = { ...settingsRef.current, ...patch };
-    await saveSettings(storage, next);
-    settingsRef.current = next;
-    setSettings(next);
-    return next;
+  /** One after another, each on top of the last, so that no two saves lose a change.  `wanted` is asked when its turn comes. */
+  const queueSettings = (patch: Partial<PersonalSettings>, wanted: () => boolean = () => true) => {
+    const save = settingsQueue.current.then(async () => {
+      if (!wanted()) return settingsRef.current;
+      const next = { ...settingsRef.current, ...patch };
+      await saveSettings(storage, next);
+      settingsRef.current = next;
+      setSettings(next);
+      return next;
+    });
+    settingsQueue.current = save.catch(() => undefined);
+    return save;
   };
+  const updateSettings = (patch: Partial<PersonalSettings>) => queueSettings(patch);
 
   const append = async (draft: EventDraft) => {
     const r = await store.append(draft);
@@ -188,6 +209,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   };
 
   const eraseAll = async () => {
+    look.current += 1;
     bumpReminderEpoch(); // a reschedule in flight must not write its picks back
     await store.clear();
     await storage.removeItem(SETTINGS_KEY);
@@ -195,7 +217,8 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     await storage.removeItem(SHOWN_KEY);
     await storage.removeItem(MAP_KEY);
     setElsewhere(null);
-    setMoved(false);
+    setMovedAt(null);
+    setLocationOff(false);
     setMapSet(null);
     shownRef.current = {};
     setShown({});
@@ -213,26 +236,42 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     [bundled, area.id],
   );
 
-  const applyPlace = async ({ here, use }: Placed) => {
-    const id = use?.id ?? area.id;
+  const lunch = useMemo(() => currentLunchWindow(now), [now]);
+
+  const locateArea = async (find: (ready: readonly Area[]) => Promise<Found>) => {
+    look.current += 1;
+    const mine = look.current;
+    const current = () => look.current === mine;
+    const found = await find(readyAreas);
+    if (!current()) return null;
+    setLocationOff(found.kind === 'denied');
+    if (found.kind !== 'found') return found;
+    const { here, use } = found;
     const was = settingsRef.current.area;
-    if (was.id !== id || !was.follow) await updateSettings({ area: { id, follow: true } });
-    if (id !== area.id) setMoved(was.follow);
+    const id = use?.id ?? area.id;
+    if (was.id !== id || !was.follow) await queueSettings({ area: { id, follow: true } }, current);
+    if (!current()) return null;
+    if (id !== area.id) setMovedAt(was.follow ? lunch.key : null);
     setElsewhere(use ? null : here ? `in ${here.name}` : 'where you are');
+    return found;
+  };
+  const dropLook = () => {
+    look.current += 1;
   };
 
   const setArea = async (id: string) => {
+    dropLook();
     await updateSettings({ area: { id, follow: false } });
     setElsewhere(null);
-    setMoved(false);
+    setMovedAt(null);
+    setLocationOff(false);
   };
 
   const stopFollowing = () => setArea(area.id);
 
-  const lunch = useMemo(() => currentLunchWindow(now), [now]);
-
   const value: PersonalContextValue = {
     data,
+    everywhere: bundled,
     ready,
     settings,
     events,
@@ -247,9 +286,11 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     area,
     readyAreas,
     elsewhere,
-    moved,
-    seenMove: () => setMoved(false),
-    applyPlace,
+    moved: movedAt === lunch.key,
+    seenMove: () => setMovedAt(null),
+    locationOff: locationOff && settings.area.follow,
+    locateArea,
+    dropLook,
     setArea,
     stopFollowing,
     updateSettings,

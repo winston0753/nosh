@@ -1775,11 +1775,13 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 | 4 | Onboarding asks where lunch is before the dishes. iOS shows its question only after "Use my location" is tapped |
 | 5 | A phone that was already set up stays on Downtown San Mateo, without location, until the user changes it in You |
 | 6 | While following, the area is checked at launch and whenever the app comes to the front. A move shows one line under the tabs |
-| 7 | Reminders are planned for the last area the app knew; it cannot notice a move while closed |
+| 7 | If iOS stops allowing location, the last area stays and You says so |
+| 8 | Passes count only within an area, so a move starts a fresh three |
+| 9 | Reminders are planned for the last area the app knew; it cannot notice a move while closed |
 
 ### Consequences
 
-- The app gains `expo-location` and one iOS permission text, so it needs a new build. No background, motion or precise-location permission is requested.
+- The app gains `expo-location` and one iOS permission text, so it needs a new build. It asks for location only while the app is in use, never in the background; the iOS prompt lets the user turn Precise off, and then the app asks them to pick an area.
 - Restaurants in the bundled data may carry an `area`; one without is in downtown San Mateo. Today only that area has dishes.
 - Area names must match the server's. When the app switches to the server, the list of areas with dishes should come from it.
 - The privacy policy must mention location use before outside testers.

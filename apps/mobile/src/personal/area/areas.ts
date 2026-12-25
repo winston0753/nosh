@@ -86,6 +86,12 @@ export function readyAreas(data: PilotData): Area[] {
   return AREAS.filter((a) => ids.has(a.id));
 }
 
+/** The picks ("dishId@restaurant") at a restaurant in this data: passes and shown picks of another area do not count. */
+export function picksIn(data: PilotData, picks: readonly string[]): string[] {
+  const names = new Set(data.restaurants.map((r) => r.name));
+  return picks.filter((k) => names.has(k.slice(k.indexOf('@') + 1)));
+}
+
 /** The same data with only this area's restaurants.  Every dish stays, for the journal and the map. */
 export function dataIn(data: PilotData, areaId: string): PilotData {
   const restaurants = data.restaurants.filter((r) => (r.area ?? FIRST_AREA) === areaId);

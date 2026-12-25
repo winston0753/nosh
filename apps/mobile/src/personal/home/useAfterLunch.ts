@@ -48,7 +48,7 @@ interface Input {
 }
 
 export function useAfterLunch({ data, busy, run, toToday, toMap }: Input): AfterLunch {
-  const { events, append, confirmMeal } = usePersonal();
+  const { events, everywhere, append, confirmMeal } = usePersonal();
   const [windowKey, setWindowKey] = useState<string | null>(null);
   // Kept when the questions close, for the same lunch.
   const [draft, setDraft] = useState({ key: '', choosing: false, typed: '' });
@@ -58,7 +58,7 @@ export function useAfterLunch({ data, busy, run, toToday, toMap }: Input): After
     return s?.go ? s : null;
   }, [events, windowKey]);
   const mine = draft.key === windowKey ? draft : { key: windowKey ?? '', choosing: false, typed: '' };
-  const others = useMemo(() => (session ? otherDishes(data, session) : []), [data, session]);
+  const others = useMemo(() => (session && everywhere.ok ? otherDishes(everywhere.data, session) : []), [everywhere, session]);
 
   const step = session && lunchStep(session, mine.choosing);
   const appeared = useRef(0);

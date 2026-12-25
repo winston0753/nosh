@@ -4,11 +4,13 @@
  * a double tap, a reopened question or a restart never records twice (D038).
  */
 
+import { areaById, FIRST_AREA } from '../area/areas';
 import { daysBetween } from '../recent';
 import {
   eventIds, journal, normalizeDishName, tasteInputs, type ConfirmInput, type EventDraft, type MealOutcome, type MealSession,
   type NoshEvent,
 } from '../events';
+import { FIRST_CITY } from '../links';
 import type { Atlas } from '../map/atlas';
 import { mapHistory } from '../map/mapDay';
 import type { LunchWindow } from '../mealWindow';
@@ -25,12 +27,13 @@ export function lunchStep(session: MealSession, choosing: boolean): LunchStep {
   return session.enjoy ? 'payoff' : 'enjoy';
 }
 
-/** The restaurant's other dishes, by name. */
+/** The restaurant's other dishes, by name.  `data` has every area, because the phone may have moved since. */
 export function otherDishes(data: PilotData, session: MealSession): number[] {
   const { go } = session;
   if (!go) return [];
   const ids = new Set<number>();
-  const place = data.restaurants.find((r) => r.name === go.restaurant);
+  const named = data.restaurants.filter((r) => r.name === go.restaurant);
+  const place = named.find((r) => areaById(r.area ?? FIRST_AREA)?.city === (go.city ?? FIRST_CITY)) ?? named[0];
   for (const o of place?.offers ?? []) if (o.d !== go.dishId && data.dishes[o.d]) ids.add(o.d);
   return [...ids].sort((a, b) => data.dishes[a].name.localeCompare(data.dishes[b].name));
 }

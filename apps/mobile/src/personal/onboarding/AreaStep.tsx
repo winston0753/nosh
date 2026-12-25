@@ -1,8 +1,8 @@
 /** Onboarding's first question: where lunch is, from the phone's location or picked by hand (D069). */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import { AreaRows, LocationOff } from '../area/AreaSheet';
+import { AreaRows, explain } from '../area/AreaSheet';
 import type { Area } from '../area/areas';
 import type { Found } from '../area/phone';
 import Sheet from '../components/Sheet';
@@ -18,10 +18,16 @@ interface Props {
 }
 
 export default function AreaStep({ height, locate, onNext }: Props) {
-  const { settings, area, readyAreas, elsewhere, applyPlace, setArea } = usePersonal();
+  const { settings, area, readyAreas, elsewhere, locateArea, dropLook, setArea } = usePersonal();
   const [busy, setBusy] = useState(false);
   const [listing, setListing] = useState(false);
   const found = settings.area.follow;
+  // Gone from this step: an answer that comes later must not change the area or show an alert.
+  const drop = useRef(dropLook);
+  useEffect(() => {
+    drop.current = dropLook;
+  });
+  useEffect(() => () => drop.current(), []);
 
   const save = async (work: () => Promise<unknown>) => {
     if (busy) return;
@@ -36,10 +42,7 @@ export default function AreaStep({ height, locate, onNext }: Props) {
   };
   const find = () =>
     save(async () => {
-      const place = await locate(readyAreas);
-      if (place.kind === 'found') return applyPlace(place);
-      if (place.kind === 'denied') return LocationOff();
-      return Alert.alert('Could not find where you are', 'Try again in a moment, or pick your area.');
+      explain(await locateArea(locate));
     });
 
   const [title, words] = !found

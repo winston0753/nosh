@@ -4,16 +4,18 @@ import React from 'react';
 import { AppState, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { pilotFixture } from '../__fixtures__/pilotFixture';
-import { AREAS, areaById, dataIn, placeAt, readyAreas, type Area } from '../area/areas';
+import { AREAS, areaById, dataIn, picksIn, placeAt, readyAreas, type Area } from '../area/areas';
 import { findArea } from '../area/phone';
 import { useAreaSync } from '../area/useAreaSync';
-import { memoryStorage } from '../events';
+import { otherDishes } from '../afterLunch/logic';
+import { eventIds, memoryStorage, sessionFor, type NoshEvent } from '../events';
 import { appleMapsDirectionsUrl, deliverySearchUrl } from '../links';
 import { PersonalProvider, usePersonal, type PersonalContextValue } from '../PersonalProvider';
+import { planReminders } from '../reminder';
 import { parseSettings, SETTINGS_KEY } from '../settings';
 import type { PilotData } from '../types';
 
-let mockPosition: () => Promise<{ coords: { latitude: number; longitude: number } }>;
+let mockPosition: () => Promise<{ coords: { latitude: number; longitude: number; accuracy?: number } }>;
 let mockGranted = true;
 jest.mock('expo-location', () => ({
   Accuracy: { Balanced: 3 },
@@ -98,6 +100,30 @@ describe('dishes by area', () => {
     expect(deliverySearchUrl('ubereats', 'X', 'Palo Alto')).toBe('https://www.ubereats.com/search?q=X%20Palo%20Alto');
   });
 
+  it('counts passes and shown picks only where they were', () => {
+    const picks = ['10@Alpha Kitchen', '13@Gamma Grill'];
+    expect(picksIn(dataIn(two, 'palo-alto'), picks)).toEqual(['10@Alpha Kitchen']);
+    // Shown and passed in San Mateo this morning, then on to Palo Alto: the reminder still names a dish.
+    const wk = '2026-12-14#lunch';
+    const pass = (n: number, dishId: number): NoshEvent => ({
+      id: eventIds.another(wk, 0, dishId, 'Gamma Grill') + n, at: '', windowKey: wk, type: 'response', action: 'another', dishId, restaurant: 'Gamma Grill',
+    });
+    const [plan] = planReminders({
+      reminder: { enabled: true, hour: 11, minute: 45 }, now: new Date(2026, 11, 14, 9, 0), data: dataIn(two, 'palo-alto'), seeds: [],
+      events: [pass(1, 13), pass(2, 16), pass(3, 14)], shown: { [wk]: ['12@Gamma Grill'] },
+    });
+    expect(plan.announced).toBe('10@Alpha Kitchen');
+  });
+
+  it('finds the dishes of a lunch chosen in another area', () => {
+    const go = {
+      dishId: 10, dishName: 'x', restaurant: 'Alpha Kitchen', address: 'x', city: 'Palo Alto', website: null, price: null, why: '', isNew: true, minute: 735,
+    };
+    const twin = { ...first, area: undefined, offers: [{ d: 12, names: ['x'], price: null }] };
+    const session = { ...sessionFor([], 'x'), go };
+    expect(otherDishes({ ...two, restaurants: [twin, ...two.restaurants] }, session)).toEqual([11, 15]);
+  });
+
   it('reads settings from before areas, and refuses an unknown one', () => {
     const start = { id: 'san-mateo-downtown', follow: false };
     expect(parseSettings('{"onboarded":true}').area).toEqual(start);
@@ -128,6 +154,11 @@ describe('asking the phone', () => {
     jest.useRealTimers();
     mockPosition = async () => Promise.reject(new Error('off'));
     expect(await findArea([], true)).toEqual({ kind: 'unknown' });
+  });
+
+  it('does not name an area from a rough position', async () => {
+    mockPosition = async () => ({ coords: { ...PALO_ALTO, accuracy: 4000 } });
+    expect(await findArea([need('palo-alto')], true)).toEqual({ kind: 'rough' });
   });
 
   it('returns names, not coordinates', async () => {
@@ -212,6 +243,41 @@ describe('following the phone', () => {
     await act(async () => answer({ coords: PALO_ALTO }));
     await calm();
     expect(saved(storage)).toEqual({ id: 'san-mateo-downtown', follow: false });
+  });
+
+  it('permission gone: the area stays, and it no longer claims to follow', async () => {
+    mockGranted = false;
+    const storage = await start({ id: 'palo-alto', follow: true });
+    expect(me.locationOff).toBe(true);
+    expect(me.area.id).toBe('palo-alto');
+    expect(gps.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    mockGranted = true; // allowed again in Settings
+    await act(async () => wake('active'));
+    await calm();
+    expect(me.locationOff).toBe(false);
+    expect(saved(storage).follow).toBe(true);
+  });
+
+  it('back in front during a look: only the newest answer counts', async () => {
+    const answers: ((v: { coords: typeof PALO_ALTO }) => void)[] = [];
+    mockPosition = () => new Promise((done) => answers.push(done));
+    await start({ id: 'san-mateo-downtown', follow: true });
+    await act(async () => wake('active'));
+    await calm();
+    expect(answers).toHaveLength(2);
+    await act(async () => answers[1]({ coords: PALO_ALTO }));
+    await calm();
+    await act(async () => answers[0]({ coords: DOWNTOWN }));
+    await calm();
+    expect(me.area.id).toBe('palo-alto');
+  });
+
+  it('two saves at once both stay', async () => {
+    const storage = await start({ id: 'san-mateo-downtown', follow: false });
+    await act(async () => {
+      await Promise.all([me.updateSettings({ seeds: [10] }), me.setArea('palo-alto')]);
+    });
+    expect(JSON.parse(storage.data[SETTINGS_KEY])).toMatchObject({ seeds: [10], area: { id: 'palo-alto', follow: false } });
   });
 
   it('Erase forgets the area, also with an answer still on its way', async () => {

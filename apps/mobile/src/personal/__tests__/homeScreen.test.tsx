@@ -504,9 +504,10 @@ describe('data from the app before this one', () => {
 });
 
 describe('the lunch area', () => {
-  let place: (p: Placed) => Promise<void>;
+  let place: (p: Placed) => Promise<unknown>;
   function Phone() {
-    place = usePersonal().applyPlace;
+    const { locateArea } = usePersonal();
+    place = (p) => locateArea(async () => ({ kind: 'found', ...p }));
     return null;
   }
 
@@ -525,7 +526,9 @@ describe('the lunch area', () => {
     const home = r as ReactTestRenderer;
     screens.push(home);
     expect(byId(home, 'area-pill')).toBeUndefined();
-    await act(async () => place({ here: areaById('berkeley') ?? null, use: null }));
+    await act(async () => {
+      await place({ here: areaById('berkeley') ?? null, use: null });
+    });
     await calm();
     expect(byId(home, 'area-pill')?.props.accessibilityLabel).toBe('No dishes in Berkeley yet. Picks are from Downtown San Mateo');
     expect(byId(home, 'title')).toBeDefined(); // the pick is still there

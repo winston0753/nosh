@@ -171,7 +171,9 @@ describe('reminders and answers before they fire', () => {
 
   it('names the pick already on screen, or nothing specific if it cannot be ranked then', () => {
     expect(planReminders({ ...input, shown: { [WK]: ['3@D'] } })[0].announced).toBe('3@D');
-    expect(planReminders({ ...input, shown: { [WK]: ['9@Closed'] } })[0].announced).toBeNull();
+    const closed = { ...input.data.restaurants[0], name: 'Closed', hours: {} };
+    const data = { ...input.data, restaurants: [...input.data.restaurants, closed] };
+    expect(planReminders({ ...input, data, shown: { [WK]: ['9@Closed'] } })[0].announced).toBeNull();
   });
 
   it('turning the reminder off keeps only the picks already named', () => {
