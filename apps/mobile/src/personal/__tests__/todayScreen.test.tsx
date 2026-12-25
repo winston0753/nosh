@@ -231,7 +231,7 @@ describe('tear to Go', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ id: `${WK}:go`, action: 'go', windowKey: WK });
     expect((events[0] as { pick?: { minute: number } }).pick?.minute).toBe(735);
-    for (const id of ['dine-in', 'takeout', 'delivery', 'did-you-eat']) expect(byId(r, id)).toBeDefined();
+    for (const id of ['dine-in', 'takeout', 'delivery', 'tell-when']) expect(byId(r, id)).toBeDefined();
     expect(byId(r, 'lunch-time')).toBeUndefined(); // the time is fixed after Go
     await act(async () => r.unmount());
   });
@@ -292,7 +292,7 @@ describe('tear to Go', () => {
     await act(async () => release());
     for (let i = 0; i < 5; i += 1) await act(async () => undefined);
     expect(saved(base)).toHaveLength(1);
-    expect(byId(r, 'did-you-eat')).toBeDefined();
+    expect(byId(r, 'dine-in')).toBeDefined();
     await act(async () => r.unmount());
   });
 

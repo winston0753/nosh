@@ -71,7 +71,7 @@ export interface Today {
 
 /** Null while there is no data. */
 export function useToday(): Today | null {
-  const { nearby: data, distances, holding, area, settings, events, lunch, announced, promised, shown, settled, append, updateSettings } = usePersonal();
+  const { nearby: data, distances, holding, area, settings, events, now, lunch, announced, promised, shown, settled, append, updateSettings } = usePersonal();
   const wk = lunch.key;
   // The lunch time is set once per window, so the pick does not drift with the
   // clock before lunch.  Once that time has passed it follows the clock, so an
@@ -107,7 +107,7 @@ export function useToday(): Today | null {
         : { passed: [], open: [] },
     [data, wk, lunch.day, arrival, taste, recent, distances, session, settled, promised],
   );
-  const pending = useMemo(() => pendingConfirmations(events, wk)[0] ?? null, [events, wk]);
+  const pending = useMemo(() => pendingConfirmations(events, wk, now)[0] ?? null, [events, wk, now]);
 
   const run = useCallback(async (fn: () => Promise<unknown>): Promise<boolean> => {
     if (busyRef.current) return false;

@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import DeliverySheet from '../components/DeliverySheet';
 import { formatMinutes, formatPrice } from '../data';
-import { eventIds, type DeliveryApp, type HandoffMode, type MealSession, type PickSnapshot } from '../events';
+import { answerableFrom, eventIds, type DeliveryApp, type HandoffMode, type MealSession, type PickSnapshot } from '../events';
 import { appleMapsDirectionsUrl, deliverySearchUrl, FIRST_CITY, takeoutUrl } from '../links';
 import { usePersonal } from '../PersonalProvider';
 import { INK, MAX_TEXT_SCALE, ORANGE, SHEET, type RegionKey } from '../taste/theme';
@@ -38,12 +38,14 @@ interface Props {
 const UNDO_WIDTH = 104;
 
 export default function GoingPanel({ plan, session, isToday, look, width, busy, undo, nextLine, run, onBack }: Props) {
-  const { append } = usePersonal();
+  const { append, now } = usePersonal();
   const [showDelivery, setShowDelivery] = useState(false);
   const city = plan.city ?? FIRST_CITY;
   const takeout = takeoutUrl(plan.website);
   const { confirm } = session;
   const chosen = session.handoffs[session.handoffs.length - 1]?.mode;
+  // Not before the lunch itself: an answer is final.
+  const askable = now >= answerableFrom(session.windowKey, plan.minute);
   const off = busy || undo !== undefined;
 
   const handoff = (mode: HandoffMode, url: string | null, app?: DeliveryApp) =>
@@ -57,6 +59,11 @@ export default function GoingPanel({ plan, session, isToday, look, width, busy, 
       });
       if (url) await Linking.openURL(url);
     });
+  const tellWhen = askable
+    ? 'After lunch, tell Nosh how it went.'
+    : isToday
+      ? `From ${formatMinutes(plan.minute)}, tell Nosh how it went.`
+      : 'Tomorrow, after lunch, tell Nosh how it went.';
   const small = [styles.line, { color: look.soft }];
   const strong = { color: look.ink };
   const title = confirm ? 'Lunch logged' : isToday ? 'On your way' : 'Set for tomorrow';
@@ -83,7 +90,7 @@ export default function GoingPanel({ plan, session, isToday, look, width, busy, 
               ? 'Logged: you didn’t go this time.'
               : `Logged: ${confirm.dishName} at ${confirm.restaurant}.${confirm.isNew ? ' New to you!' : ''}`}
           </Txt>
-          {confirm.outcome !== 'didnt_go' && !session.enjoy && (
+          {confirm.outcome !== 'didnt_go' && !session.enjoy && askable && (
             <PillButton label="Did you enjoy it?" fill={look.bar} ink={look.onBar} onPress={onBack} testID="did-you-enjoy" />
           )}
           <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={small}>
@@ -109,13 +116,15 @@ export default function GoingPanel({ plan, session, isToday, look, width, busy, 
               onPress={() => setShowDelivery(true)} />
           </View>
           <View style={styles.after}>
-            <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.note, { color: look.soft }]}>
+            <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.note, { color: look.soft }]} testID="tell-when">
               {undo
                 ? 'These open once Undo runs out.'
-                : `After lunch, tell Nosh how it went.${takeout ? '' : ' No website on file for takeout.'}`}
+                : `${tellWhen}${takeout ? '' : ' No website on file for takeout.'}`}
             </Txt>
-            <PillButton label="I’m back" fill={look.bar} ink={look.onBar} height={48} size={18} disabled={off} onPress={onBack}
-              hint="Asks what you ate" testID="did-you-eat" />
+            {askable && (
+              <PillButton label="I’m back" fill={look.bar} ink={look.onBar} height={48} size={18} disabled={off} onPress={onBack}
+                hint="Asks what you ate" testID="did-you-eat" />
+            )}
           </View>
         </>
       )}

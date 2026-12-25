@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { confirmInput, enjoyDraft, lunchStep, otherDishes, typedDish, type LunchStep } from '../afterLunch/logic';
-import { sessionFor, type MealOutcome, type MealSession } from '../events';
+import { canAnswer, sessionFor, type MealOutcome, type MealSession } from '../events';
 import { usePersonal } from '../PersonalProvider';
 import type { PilotData } from '../types';
 
@@ -24,7 +24,8 @@ export interface AfterLunch {
   /** The restaurant's other dishes. */
   others: number[];
   typed: string;
-  open: (windowKey: string) => void;
+  /** False, and nothing opens, when there is no Go to ask about or its lunch has not come yet. */
+  open: (windowKey: string) => boolean;
   close: () => void;
   ate: () => void;
   chooseOther: () => void;
@@ -48,11 +49,15 @@ interface Input {
 }
 
 export function useAfterLunch({ data, busy, run, toToday, toMap }: Input): AfterLunch {
-  const { events, everywhere, append, confirmMeal } = usePersonal();
+  const { events, now, everywhere, append, confirmMeal } = usePersonal();
   const [windowKey, setWindowKey] = useState<string | null>(null);
   // Kept when the questions close, for the same lunch.
   const [draft, setDraft] = useState({ key: '', choosing: false, typed: '' });
 
+  const askable = (key: string) => {
+    const s = sessionFor(events, key);
+    return s.go !== null && canAnswer(s, now);
+  };
   const session = useMemo(() => {
     const s = windowKey === null ? null : sessionFor(events, windowKey);
     return s?.go ? s : null;
@@ -81,7 +86,11 @@ export function useAfterLunch({ data, busy, run, toToday, toMap }: Input): After
     busy,
     others,
     typed: mine.typed,
-    open: setWindowKey,
+    open: (key) => {
+      const can = askable(key);
+      if (can) setWindowKey(key);
+      return can;
+    },
     close: () => setWindowKey(null),
     ate: () => confirm('ate_pick', session?.go?.dishId ?? null, session?.go?.dishName ?? null),
     chooseOther: () => answer(() => setDraft({ ...mine, choosing: true })),

@@ -6,6 +6,7 @@
  * never creates a second record.
  */
 
+import { DEFAULT_LUNCH_MINUTE } from './mealWindow';
 import { candidateKey } from './rank';
 
 export type ResponseAction = 'go' | 'another' | 'not_today' | 'undo_not_today' | 'reset_passes';
@@ -174,10 +175,31 @@ export function sessionFor(events: readonly NoshEvent[], windowKey: string): Mea
   return s;
 }
 
+/**
+ * From when the after-lunch questions may be asked and answered (D073): the lunch's own
+ * day, at the time chosen for the pick, or the usual lunch time without one.
+ */
+export function answerableFrom(windowKey: string, minute: number = DEFAULT_LUNCH_MINUTE): Date {
+  const [y, m, d] = windowKey.split('#')[0].split('-').map(Number);
+  return new Date(y, m - 1, d, 0, minute);
+}
+
+export const canAnswer = ({ windowKey, go }: Pick<MealSession, 'windowKey' | 'go'>, now: Date): boolean =>
+  now >= answerableFrom(windowKey, go?.minute);
+
+/** An answer about a lunch that has not come yet.  Answers are final, so it is refused, not saved. */
+export class LunchNotYetError extends Error {
+  constructor() {
+    super('This lunch has not come yet.');
+    this.name = 'LunchNotYetError';
+  }
+}
+
 /** Earlier windows where the user pressed Go and has not yet confirmed, newest first. */
 export function pendingConfirmations(
   events: readonly NoshEvent[],
   currentWindowKey: string,
+  now: Date,
 ): MealSession[] {
   const keys = new Set<string>();
   for (const e of events) {
@@ -187,7 +209,7 @@ export function pendingConfirmations(
   }
   return [...keys]
     .map((k) => sessionFor(events, k))
-    .filter((s) => s.state === 'go' && !s.confirm)
+    .filter((s) => s.state === 'go' && !s.confirm && canAnswer(s, now))
     .sort((a, b) => b.windowKey.localeCompare(a.windowKey));
 }
 
@@ -392,6 +414,8 @@ export class EventStore {
   private async appendLocked(draft: EventDraft): Promise<{ added: boolean; events: NoshEvent[] }> {
     const events = await this.ensureLoaded();
     if (events.some((e) => e.id === draft.id)) return { added: false, events: [...events] };
+    const isAnswer = draft.type === 'confirm' || draft.type === 'enjoy';
+    if (isAnswer && !canAnswer(sessionFor(events, draft.windowKey), this.clock())) throw new LunchNotYetError();
     const event = { ...draft, at: draft.at ?? this.clock().toISOString() } as NoshEvent;
     const next = [...events, event];
     await this.storage.setItem(this.key, JSON.stringify(next));

@@ -27,6 +27,7 @@ import { lunchDay, nextPickLine, payoff } from '../afterLunch/logic';
 import PickInfoSheet from '../components/PickInfoSheet';
 import { TabSlider } from '../components/TabSlider';
 import { DECK_SIZE } from '../deck';
+import { sessionFor } from '../events';
 import { localDate } from '../mealWindow';
 import { placeOf } from '../map/atlas';
 import { cameraAt, mapCamera, mapToScreen, share, tabAmount, type Screen } from '../map/camera';
@@ -107,6 +108,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 12);
   const { view, deck, index } = today;
+  const today0 = localDate(now);
 
   const [tabNow, setTabNow] = useState(arrive ? 0 : TODAY);
   const [selected, setSelected] = useState<number | null>(null);
@@ -130,6 +132,12 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     data, busy: today.busy, run: today.run, toToday: () => leaveRef.current(TODAY), toMap: () => leaveRef.current(0),
   });
   const { step, session: asked } = after;
+  /** The day ended while "Did you enjoy it?" was open: the pill keeps it within reach. */
+  const [unrated, setUnrated] = useState<string | null>(null);
+  const pending = useMemo(() => {
+    const s = unrated === null ? null : sessionFor(events, unrated);
+    return s && !s.enjoy ? s : today.pending;
+  }, [events, unrated, today.pending]);
   const paid = step === 'payoff';
   const asking = step !== null && !paid;
   const go0 = asked?.go ?? null;
@@ -184,8 +192,8 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const open = view.kind !== 'going' && view.kind !== 'leaving';
   // A pick from across the border is not from the area, so then the note would be wrong.
   const outside = (view.kind === 'pick' || view.kind === 'facedown') && (view.pick.restaurant.area ?? FIRST_AREA) !== area.id;
-  const areaNote = !open || today.pending || outside ? null : elsewhere !== null || moved ? `Picks are from ${area.name}` : null;
-  const pendingRoom = asking ? questionSize * 2 + 8 : today.pending || areaNote ? PENDING_HEIGHT + 10 : 0;
+  const areaNote = !open || pending || outside ? null : elsewhere !== null || moved ? `Picks are from ${area.name}` : null;
+  const pendingRoom = asking ? questionSize * 2 + 8 : pending || areaNote ? PENDING_HEIGHT + 10 : 0;
   const stage = todayStage({ width: w, height: h, top: top + pendingRoom, sheet: sheetHeight, row: hasRow ? ROW : 0 });
   const stageY = useSharedValue(stage.y);
   const stageSize = useSharedValue(stage.size);
@@ -238,10 +246,13 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     setHeld(null);
   }, [closeQuestions]);
   const ask = (windowKey: string) => {
+    if (!openQuestions(windowKey)) {
+      select(TODAY); // a link to a lunch that has not come yet, or that has no pick
+      return;
+    }
     clearTimeout(closing.current);
     setLeaving(false);
     setHeld(map);
-    openQuestions(windowKey);
     if (tabNow !== TODAY) goTo(TODAY);
   };
   /** Off to tab `n`: whatever question is open closes, once it is out of sight. */
@@ -260,11 +271,26 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     leave(n);
     goTo(n);
   };
+  /** A new day, or the next lunch's turn: an open question makes way for the pick, and saves nothing. */
+  const endDay = () => {
+    if (step === null) return;
+    if (step === 'enjoy') setUnrated(asked?.windowKey ?? null);
+    endQuestions();
+  };
   const askRef = useRef(ask);
+  const endDayRef = useRef(endDay);
   useEffect(() => {
     leaveRef.current = select;
     askRef.current = ask;
+    endDayRef.current = endDay;
   });
+  const dayNow = `${today0} ${lunch.key}`;
+  const dayWas = useRef(dayNow);
+  useEffect(() => {
+    if (dayWas.current === dayNow) return;
+    dayWas.current = dayNow;
+    endDayRef.current();
+  }, [dayNow]);
   useEffect(() => () => clearTimeout(closing.current), []);
   const arriveAtTab = (n: number) => {
     if (n !== tabNow) leave(n);
@@ -349,7 +375,6 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const go = () => {
     if (!isGliding() && Math.abs(Date.now() - closedAt.current) >= DOUBLE_TAP_MS) today.go();
   };
-  const today0 = localDate(now);
   const nextLine = nextPickLine({ windowKey: step === null ? lunch.key : (asked?.windowKey ?? lunch.key), lunch, now, reminder: settings.reminder, events });
   const atlas = map?.atlas ?? null;
   const result = useMemo(
@@ -532,10 +557,10 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
 
       <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
         <TabSlider labels={TABS} tab={tab} selected={tabNow} onSelect={select} />
-        {today.pending && tabNow === TODAY && step === null && (
+        {pending && tabNow === TODAY && step === null && (
           <GestureDetector gesture={makeSwipe(true)}>
             <View style={styles.pending} collapsable={false}>
-              <PendingPill session={today.pending} today={today0} onPress={() => today.pending && ask(today.pending.windowKey)} />
+              <PendingPill session={pending} today={today0} onPress={() => ask(pending.windowKey)} />
             </View>
           </GestureDetector>
         )}

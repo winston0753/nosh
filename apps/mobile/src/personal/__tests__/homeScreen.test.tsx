@@ -63,6 +63,7 @@ function pilot(first: number): PilotData {
 
 const WK = '2026-12-14#lunch';
 const morning = () => new Date(2026, 11, 14, 9, 0);
+const noon = () => new Date(2026, 11, 14, 12, 30);
 const settings = (more: object = {}) => ({
   [SETTINGS_KEY]: JSON.stringify({
     onboarded: true, seeds: [], reminder: { enabled: false, hour: 11, minute: 45 }, revealPick: false, ...more,
@@ -208,7 +209,7 @@ describe('every state of Today mounts', () => {
   });
 
   it('after Go: the hand-off, the pin and the after-meal check', async () => {
-    const r = await open();
+    const r = await open({ clock: noon });
     await press(r, 'go');
     expect(byId(r, 'undo-go')).toBeDefined();
     await wait(5100);
@@ -408,8 +409,8 @@ describe('a sideways swipe on Today’s card changes tabs', () => {
     ['a pick', () => ({}), calm, ['title', 'caption', 'pick-info', 'lunch-time', 'another', 'not-today']],
     ['a pick for tomorrow', () => ({ clock: afternoon }), calm, ['title', 'lunch-time']],
     ['the seconds after Go', () => ({}), (r) => press(r, 'go'), ['title', 'undo-go']],
-    ['after Go', () => ({}), goNow, ['title', 'dine-in', 'takeout', 'delivery', 'did-you-eat']],
-    ['after Go for tomorrow', () => ({ clock: afternoon }), goNow, ['title', 'dine-in', 'did-you-eat']],
+    ['after Go', () => ({ clock: noon }), goNow, ['title', 'dine-in', 'takeout', 'delivery', 'did-you-eat']],
+    ['after Go for tomorrow', () => ({ clock: afternoon }), goNow, ['title', 'dine-in', 'tell-when']],
     ['face down', () => ({ storage: memoryStorage(settings({ revealPick: true })) }), calm, ['title', 'turn-over']],
     ['skipped', () => ({}), (r) => press(r, 'not-today'), ['title', 'undo-not-today']],
     ['nothing open', () => ({ data: shut() }), calm, ['title', 'lunch-time']],
@@ -424,7 +425,7 @@ describe('a sideways swipe on Today’s card changes tabs', () => {
       },
       ['title', 'see-again', 'deck-not-today'],
     ],
-    ['a logged lunch', () => ({ storage: memoryStorage({ ...settings(), [EVENTS_KEY]: JSON.stringify([went, ate]) }) }), calm, ['title', 'did-you-enjoy']],
+    ['a logged lunch', () => ({ clock: noon, storage: memoryStorage({ ...settings(), [EVENTS_KEY]: JSON.stringify([went, ate]) }) }), calm, ['title', 'did-you-enjoy']],
   ];
 
   it.each(states)('%s', async (_name, options, reach, ids) => {
