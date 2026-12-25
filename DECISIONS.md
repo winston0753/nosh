@@ -1087,7 +1087,7 @@ This build departs from rules written for the server product. The departures app
 
 ## D052 — Personal mode: the lunch ticket screen, and a reminder that names the pick
 
-- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Merged as PR #19 (2026-12-16). Amended by D065 (2026-12-23): the taste map's Today replaced the lunch ticket described here; the reminder is unchanged
+- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Merged as PR #19 (2026-12-16). Amended by D065 (2026-12-23): the taste map's Today replaced the lunch ticket described here; the reminder is unchanged. Amended by D073 (2026-12-25): the reminder ends with "Open Nosh and slide to go."
 - **Date:** 2026-12-16
 - **Relates to:** D035, D037, D044, D050, D051; open questions 9 and 12
 
@@ -1680,7 +1680,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 | 9 | The lunch time is a small button beside the restaurant, opening a grid of times |
 | 10 | While a pick is face down, the map does not mark today's picks |
 | 11 | A painting that is new to the user has a "New to you" sticker; a familiar one has none |
-| 12 | You shows the number of lunches, new dishes, countries and restaurants, not a taste title such as "The noodle loyalist" |
+| 12 | You shows the number of lunches, new dishes, countries and restaurants, not a taste title such as "The noodle loyalist". (D073: dishes tried in place of new dishes) |
 | 13 | Long names on the map wrap to two lines or are cut; the town's card shows the whole name |
 | 14 | On screens that cannot scroll, text grows by at most 15% with the phone's text size |
 
@@ -1731,10 +1731,10 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 
 | # | Choice |
 |---|---|
-| 1 | A half-typed answer to "What did you eat?" is kept until the app closes. Tapping a reminder while changing pinned dishes drops unsaved changes, as before |
+| 1 | A half-typed answer to "What did you eat?" is kept until the app closes. (D073: the question itself closes when its day ends.) Tapping a reminder while changing pinned dishes drops unsaved changes, as before |
 | 2 | Dine in, Takeout and Delivery wait until the five seconds to undo are over, because Go is not saved before that |
 | 3 | "On your way" shows the restaurant, time, address and price, and no walking time, because the data has none. A pick for the next day says "Set for tomorrow" |
-| 4 | On the after-lunch map, "dishes tried" and countries count pinned dishes as well as eaten ones; You still counts lunches only. A typed dish that Nosh does not know counts once, with no country and no town |
+| 4 | On the after-lunch map, "dishes tried" and countries count pinned dishes as well as eaten ones; You still counts lunches only (D073: You counts the same way). A typed dish that Nosh does not know counts once, with no country and no town |
 | 5 | The titles after lunch are "New to you!", "Now you know", "Good lunch" and "Fair enough". "Opens a road" shows only when the likeness data supports it. The first answer is final: there is no "Change answer" |
 | 6 | The line about the next pick says it appears after 3 PM, and adds the nudge's day and time when it is on |
 | 7 | A dish just eaten joins today's map at once in place of another town, unless today's first pick holds its spot |
@@ -1855,6 +1855,39 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - Roads between dishes are looked up when needed, not all at launch, and the pick in front is found without sorting every candidate. The picks and the map come out the same.
 - The app keeps in memory which restaurants the phone has left behind, until the next exact position, an area picked by hand, or Erase. Like the distances, it is never saved. After a restart, passes from the area just left count again until the phone has said where it is.
 - A larger file makes the app larger and its first start slower. How much can only be measured on an iPhone.
+
+## D073 — Personal mode: small fixes after the review of 25 December
+
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-25
+- **Relates to:** amends D052 (the reminder's last sentence), D065 (its default 12) and D067 (its defaults 1 and 4); keeps D037, D038, D055 and D070
+
+### Decision
+
+- **A lunch can be answered only once its time has come.** After 3 PM the app shows tomorrow's pick, and "I'm back" let the user log it as eaten the evening before, for good. The button, the reminder pill and links now wait, and the event log itself refuses an answer that is too early.
+- **You lists every loved dish,** pinned or enjoyed at lunch, and each can be removed. The lunches stay in the journal.
+- **"Dishes tried" and countries are counted one way,** by the same code, on the after-lunch map and in You.
+- **A question left open closes when its day ends,** and records nothing.
+- **A name on the map can be tapped wherever the map puts it.**
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A lunch can be answered from the time chosen for that pick, on its own day; 12:15 PM if no time was saved. Someone who eats earlier has to wait for that time |
+| 2 | Until then, a line stands in place of "I'm back": "Tomorrow, after lunch, tell Nosh how it went.", and on the day itself "From 12:15 PM, tell Nosh how it went." A link to such a lunch opens Today |
+| 3 | A lunch already logged too early stays as it was recorded. "Did you enjoy it?" waits for its time too |
+| 4 | Removing a dish enjoyed at lunch adds an event (`unlove`) and changes no earlier one. For the ranking the dish then counts as tried, not as loved. Enjoying it at a later lunch puts it back. Removing a pinned dish unpins it, as "Change pinned dishes" does. There is no question before removing |
+| 5 | The list is called "Dishes you love", like the line after lunch. Dishes from lunches say "Enjoyed at lunch". The button below it is now "Change pinned dishes", because it opens only the pins |
+| 6 | "Dishes tried" counts every dish eaten or loved, once: pinned dishes too, as on the map. You shows it in place of "new dishes". The journal still says how many were new |
+| 7 | The reminder ends with "Open Nosh and slide to go." Its title and the rest are unchanged |
+| 8 | An open question closes at 3 PM and at midnight, or when the app is next opened after that. The pill then asks about the lunch, and a half-typed dish is kept until the app closes. If only "Did you enjoy it?" was open, the pill asks that, until the app closes |
+| 9 | A name's tap area grows to 44 points where no other name or town is in the way |
+
+### Consequences
+
+- `unlove` is a new event type in the existing log (`nosh.personal.events.v1`): the lunch window, the dish and the time. There is no new storage key and nothing to migrate. An older build ignores the event, so there the dish is loved again.
+- A dish both pinned and enjoyed at lunch leaves the list only when it is removed there. Unpinning it alone leaves it as enjoyed.
 
 ## Open questions
 
