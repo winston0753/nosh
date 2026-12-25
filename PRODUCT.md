@@ -29,7 +29,7 @@ Nosh is not a search box or a list. It turns a recurring decision into one concr
 
 ## 2. What exists today
 
-The server product on `main` is a **restaurant-shaped prototype** from the old direction. No screen in it knows what a dish is. The server can suggest dishes (D067), but none is published and the app does not ask for them. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
+The server product on `main` is a **restaurant-shaped prototype** from the old direction. No screen in it knows what a dish is. The server can suggest dishes (D067), and downtown San Mateo dishes are published on the live server (2026-12-25), but the app does not ask for them. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
 
 - **Sign-in and accounts.** Supabase email one-time-code sign-in works. Each user's data is kept separate. "Delete my Nosh data" removes the user's product data and keeps their sign-in; "Delete my account" removes both, once the server has the key it needs (D061).
 - **Meal schedule.** A short survey sets the meal schedule (weekday lunch by default, dinner optional) and a 1–4 price ceiling per meal. The price ceiling is stored but not used anywhere.
@@ -41,7 +41,7 @@ The server product on `main` is a **restaurant-shaped prototype** from the old d
 - **Notifications.** Not built. Two empty database tables exist; nothing sends anything.
 - **Dish catalog.** The tables and a loader exist (Milestone 1). Nothing a user sees reads them, and no fact has been reviewed.
 - **Provider menu items.** A table, a loader for one source's menus (MealMe) and a purge exist (the first piece of Milestone 2). Nothing a user sees reads them. No source is selected.
-- **Dish offerings.** Tables and batch jobs map menu items to catalog dishes, take the owner's review and publish what is approved (the second piece of Milestone 2). No real offering has been reviewed or published, and nothing a user sees reads them.
+- **Dish offerings.** Tables and batch jobs map menu items to catalog dishes, take the owner's review and publish what is approved (the second piece of Milestone 2). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but nothing a user sees reads them.
 - **Server only.** Dish onboarding, dish suggestions and after-meal answers with their journal (D067, D068). No screen uses them.
 - **Not built at all in the product:** the meal area, rewards and the avatar. (Personal mode has its own phone-only dish ranking and journal; see above.)
 
@@ -160,7 +160,7 @@ The dish catalog is Nosh's own shared list of dishes (D040, as amended by D046).
 
 ### 9.4 Restaurant and menu acquisition; the published offering index
 
-> **Status:** Started. A table for provider menu items, a loader for a MealMe pull and a purge exist, and so do mapping to the catalog, the owner's review and publishing (2026-12-22). Their rules are in D057. No real offering has been reviewed or published, and the San Mateo index is not built. No source is selected. Suggestions still read only the 20 fictional fixture restaurants.
+> **Status:** Started. A table for provider menu items, a loader for a MealMe pull and a purge exist, and so do mapping to the catalog, the owner's review and publishing (2026-12-22). Their rules are in D057. The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25. No source is selected. The app still asks only for the 20 fictional fixture restaurants.
 
 An **offering** is one dish that one branch serves. The **published offering index** is Nosh's stored list of reviewed offerings (D034).
 

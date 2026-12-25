@@ -1,5 +1,16 @@
 # Project Notes
 
+## 2026-12-25 — The live server updated, and the first real dishes published
+
+The owner approved and ran it.
+
+- The live server runs PRs #38 and #39, at migration `0011`.
+- The areas and opening hours of the downtown San Mateo restaurants are loaded. Those without known hours are never suggested.
+- The approved downtown San Mateo dishes are published, and `OFFERING_PUBLISHABLE_SOURCES` is `mealme` there. Agents reviewed them on the owner's delegation, from menu text only. MealMe has still not confirmed that its data may be used (D042, D057).
+- Checked from outside: healthy, the new routes are there, and requests without a valid sign-in are refused. Not tested: a real sign-in, a real suggestion, or an account deletion.
+- **The menus expire around 2027-01-21** (the loader's placeholder of 30 days). The dishes then leave the index until a new pull is loaded and mapped.
+- The app does not use the live server yet.
+
 ## 2026-12-24 — After-meal answers on the server, part of Milestone 5 (D068)
 
 Branch `milestone-5/after-meal-answers`, on top of `milestone-3-4/dish-suggestions`. Migration `0011`. Server only: no app change, nothing deployed, and no real offering published.
