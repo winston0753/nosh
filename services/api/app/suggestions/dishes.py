@@ -628,15 +628,19 @@ async def list_options(
     plan = await _load_enabled_plan(db, session)
     if plan is None:
         return []
-    situation = await _load_situation(db, session, plan)
+    # The pick first: without a lock, one may be made or answered between the two reads.
     current = await open_proposal(db, stored) if stored is not None else None
+    situation = await _load_situation(db, session, plan)
     if current is not None and stored is not None:
         if after_another:
             # Only the last pick of a meal can be open.
-            last = situation.this_meal[-1]
-            answer = replace(last, answered=True, another=True)
+            last = situation.this_meal[-1:]
             situation = replace(
-                situation, picks=[answer if pick is last else pick for pick in situation.picks]
+                situation,
+                picks=[
+                    replace(pick, answered=True, another=True) if pick in last else pick
+                    for pick in situation.picks
+                ],
             )
         else:
             moved = session.area != stored.area

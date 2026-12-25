@@ -298,6 +298,28 @@ async def test_a_pick_that_opening_would_replace_does_not_hide_the_options(
     assert pick["dish"]["id"] == 2
 
 
+async def test_options_while_another_request_makes_the_pick(
+    user: User, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Options take no lock, so a pick can appear while they are read."""
+    place = await add_place(db, "late")
+    await db.commit()
+    assert (await user.open())["state"] == "no_candidates"
+    offering = await publish(db, place, 2, ("Menu late", None, 1500))
+    await db.commit()
+    load = dishes._load_situation
+
+    async def load_then_pick(*args: Any) -> Any:
+        situation = await load(*args)
+        monkeypatch.setattr(dishes, "_load_situation", load)
+        await user.open()
+        return situation
+
+    monkeypatch.setattr(dishes, "_load_situation", load_then_pick)
+    answer = await user.options(after_another=True)
+    assert [option["offering_id"] for option in answer["options"]] == [str(offering)]
+
+
 # ---------------------------------------------------------------------------
 # Choosing one
 # ---------------------------------------------------------------------------
