@@ -1798,7 +1798,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - **Today favors a short walk and shows it,** such as "$18 · till 3:00 · 6 min walk". It can also pick a restaurant across the area's border when that is close by.
 - **Everything else is as in D069:** an area picked by hand, a lunch that is tomorrow, and location off or refused have no distance, no walking time and the same order as before.
 - **Reminders are planned without distance,** because the phone cannot know where the user will be.
-- **The pick on screen does not change.** A position that comes later only reorders the picks not shown yet.
+- **The pick on screen does not change.** A position that comes later only reorders the picks not shown yet. The exception is a pick shown before the day of its lunch (default 10).
 
 ### Defaults (the agent's choices, awaiting the owner)
 
@@ -1811,8 +1811,9 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 | 5 | Over 30 minutes the card says miles; over 5 km, nothing. The pick's details say "About a 6 minute walk", because it is an estimate |
 | 6 | Distances need a position that is exact to 200 m and, when it is a stored one, at most 2 minutes old. A worse one still names the area, by D069's limits |
 | 7 | Distances are forgotten when location is turned off or refused, when the area is picked by hand, on Erase, when a newer position is too rough for them, and after 30 minutes without a new look |
-| 8 | When the app comes to the front and this lunch has no pick yet, Today waits for the position for up to 2.5 seconds ("One moment"). It does not wait when a pick was shown for this lunch or its reminder has come, or after Go or Not today |
+| 8 | When the app comes to the front and this lunch has no pick yet, Today waits for the position for up to 2.5 seconds ("One moment"). It does not wait when a pick was shown for this lunch on its own day or its reminder has come, or after Go or Not today |
 | 9 | A pick already shown at a restaurant just across the border stays available for that lunch without a position, and the lunch's reminder names it |
+| 10 | After 3 PM Today shows tomorrow's pick, chosen without distance. While the app follows the phone, that pick may change once the day has come and distances are known: Today then picks by distance, and a reminder still ahead names the new pick. Go, Not today, passes and a reminder that has already come stay as they are. "See the three again" brings back the same three, also those passed the evening before. The app keeps a list of these early picks on the phone until the next evening's list takes its place; it holds dish numbers and restaurant names, never a distance |
 
 ### Consequences
 

@@ -15,7 +15,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
-import { AREAS, areaById, dataIn, readyAreas as areasWithDishes, type Area } from './area/areas';
+import { AREAS, areaById, dataIn, readyAreas as areasWithDishes, restaurantOf, type Area } from './area/areas';
 import { acrossBorder, placesFor, type Distances } from './area/nearby';
 import type { FindArea, Found } from './area/phone';
 import type { PilotDataResult } from './data';
@@ -28,10 +28,23 @@ import {
   type KeyValueStorage,
   type NoshEvent,
 } from './events';
-import { currentLunchWindow, type LunchWindow } from './mealWindow';
+import { currentLunchWindow, localDate, type LunchWindow } from './mealWindow';
 import { MAP_KEY, parseDaySet, sameDaySet, type DaySet } from './map/mapDay';
 import { ANNOUNCED_KEY, fireTime, firedPicks, parseAnnounced, type AnnouncedPicks } from './reminder';
-import { SHOWN_KEY, addShown, parseShown, type ShownPicks } from './recent';
+import {
+  EARLY_KEY,
+  NOT_EARLY,
+  SHOWN_KEY,
+  addShown,
+  bringBack,
+  earlyFor,
+  earlyLast,
+  markEarly,
+  parseEarly,
+  parseShown,
+  type EarlyPicks,
+  type ShownPicks,
+} from './recent';
 import { bumpReminderEpoch, reminderEpoch } from './reminderQueue';
 import type { Restaurant } from './types';
 import {
@@ -66,6 +79,8 @@ export interface PersonalContextValue {
   saveAnnounced: (next: AnnouncedPicks) => Promise<void>;
   /** Picks whose ticket was on screen, by lunch window; their dishes rest for a week. */
   shown: ShownPicks;
+  /** The shown picks of this lunch that stay put.  With distances, not those shown only before its day. */
+  settled: readonly string[];
   /** `place` is the branch it was shown at, which stays the same while the app runs. */
   markShown: (windowKey: string, pick: string, place?: Restaurant) => Promise<void>;
   /** The towns on the map for the last lunch it was drawn for, or null. */
@@ -126,6 +141,8 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const [announced, setAnnounced] = useState<AnnouncedPicks>({});
   const [shown, setShown] = useState<ShownPicks>({});
   const shownRef = useRef(shown);
+  const [early, setEarly] = useState<EarlyPicks>(NOT_EARLY);
+  const earlyRef = useRef(early);
   const [mapSet, setMapSet] = useState<DaySet | null>(null);
   const [elsewhere, setElsewhere] = useState<string | null>(null);
   /** The lunch during which the area moved: the remark about it is for that lunch only. */
@@ -136,8 +153,8 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const [measured, setMeasured] = useState<{ distances: Distances; at: number } | null>(null);
   /** The app has just come to the front, and the phone may still be looking. */
   const [waiting, setWaiting] = useState(true);
-  /** The branches this lunch's picks were on screen with. */
-  const [seen, setSeen] = useState<{ windowKey: string; places: Restaurant[] }>({ windowKey: '', places: [] });
+  /** The branches this lunch's picks were on screen with.  Those from before its day (`ahead`) make room for the ones of the day itself. */
+  const [seen, setSeen] = useState<{ windowKey: string; ahead: boolean; places: Restaurant[] }>({ windowKey: '', ahead: false, places: [] });
   const settingsQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [now, setNow] = useState(() => clock());
 
@@ -149,7 +166,8 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
       storage.getItem(ANNOUNCED_KEY),
       storage.getItem(SHOWN_KEY),
       storage.getItem(MAP_KEY),
-    ]).then(([s, e, a, sh, m]) => {
+      storage.getItem(EARLY_KEY),
+    ]).then(([s, e, a, sh, m, ea]) => {
       if (!active) return;
       settingsRef.current = s;
       setSettings(s);
@@ -157,6 +175,8 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
       setAnnounced(parseAnnounced(a));
       shownRef.current = parseShown(sh);
       setShown(shownRef.current);
+      earlyRef.current = parseEarly(ea);
+      setEarly(earlyRef.current);
       setMapSet(parseDaySet(m));
       setReady(true);
     });
@@ -211,6 +231,10 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const updateSettings = (patch: Partial<PersonalSettings>) => queueSettings(patch);
 
   const append = async (draft: EventDraft) => {
+    if (draft.type === 'response' && draft.action === 'reset_passes' && isDayOf(draft.windowKey)) {
+      const back = bringBack(shownRef.current, earlyRef.current, draft.windowKey, sessionFor(events, draft.windowKey).skip);
+      if (back) await saveShown(back.shown, back.early); // first, so that no other pick is on screen in between
+    }
     const r = await store.append(draft);
     setEvents(r.events);
     return r.added;
@@ -233,21 +257,42 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     setAnnounced(next);
   };
 
-  const markShown = async (windowKey: string, pick: string, place?: Restaurant) => {
-    if (place) {
-      setSeen((was) => {
-        const places = was.windowKey === windowKey ? was.places : [];
-        return places.some((p) => p.name === place.name) ? was : { windowKey, places: [...places, place] };
-      });
-    }
-    const next = addShown(shownRef.current, windowKey, pick);
-    if (next === shownRef.current) return;
-    shownRef.current = next; // before the write, so quick calls build on each other
-    setShown(next);
+  const isDayOf = (windowKey: string) => windowKey.startsWith(localDate(clock()));
+
+  const saveShown = async (next: ShownPicks, nextEarly: EarlyPicks) => {
     const epoch = reminderEpoch();
-    await storage.setItem(SHOWN_KEY, JSON.stringify(next));
+    const wasEarly = earlyRef.current;
+    const wasShown = shownRef.current;
+    // Before the writes, so quick calls build on each other.
+    earlyRef.current = nextEarly;
+    shownRef.current = next;
+    setEarly(nextEarly);
+    setShown(next);
+    if (nextEarly !== wasEarly) {
+      await storage.setItem(EARLY_KEY, JSON.stringify(nextEarly));
+      if (epoch !== reminderEpoch()) {
+        await storage.removeItem(EARLY_KEY);
+        return;
+      }
+    }
+    if (next === wasShown) return;
+    // The newest list: another call can have saved its own while this one waited.
+    await storage.setItem(SHOWN_KEY, JSON.stringify(shownRef.current));
     // Erased while this write was in flight: do not bring the list back.
     if (epoch !== reminderEpoch()) await storage.removeItem(SHOWN_KEY);
+  };
+
+  const markShown = async (windowKey: string, pick: string, place?: Restaurant) => {
+    const ahead = !isDayOf(windowKey);
+    if (place) {
+      setSeen((was) => {
+        const places = was.windowKey === windowKey && was.ahead === ahead ? was.places : [];
+        return places.some((p) => p.name === place.name) ? was : { windowKey, ahead, places: [...places, place] };
+      });
+    }
+    // Not following, there is nothing to wait for: the pick stays put, also when location is turned on later.
+    const nextEarly = ahead && !settingsRef.current.area.follow ? earlyRef.current : markEarly(earlyRef.current, shownRef.current, windowKey, pick, ahead);
+    await saveShown(earlyLast(addShown(shownRef.current, windowKey, pick), nextEarly, windowKey), nextEarly);
   };
 
   const saveMapSet = async (next: DaySet) => {
@@ -262,18 +307,21 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const eraseAll = async () => {
     look.current += 1;
     setMeasured(null);
-    setSeen({ windowKey: '', places: [] });
+    setSeen({ windowKey: '', ahead: false, places: [] });
     bumpReminderEpoch(); // a reschedule in flight must not write its picks back
     await store.clear();
     await storage.removeItem(SETTINGS_KEY);
     await storage.removeItem(ANNOUNCED_KEY);
     await storage.removeItem(SHOWN_KEY);
+    await storage.removeItem(EARLY_KEY);
     await storage.removeItem(MAP_KEY);
     setElsewhere(null);
     setMovedAt(null);
     setLocationOff(false);
     setMapSet(null);
     shownRef.current = {};
+    earlyRef.current = NOT_EARLY;
+    setEarly(NOT_EARLY);
     setShown({});
     setAnnounced({});
     settingsRef.current = DEFAULT_SETTINGS;
@@ -305,21 +353,27 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const named = announced[wk];
   const told = firedPicks(announced, reminder, now)[wk];
   const promised = distances ? told : named;
+  const settled = useMemo(() => {
+    const picks = shown[wk] ?? [];
+    const last = earlyFor(early, wk);
+    return distances && last.length ? picks.filter((p) => !last.includes(p)) : picks;
+  }, [shown, early, wk, distances]);
   const across = useMemo(() => (bundled.ok && follow ? acrossBorder(bundled.data, area) : []), [bundled, follow, area]);
   const nearby = useMemo<PilotDataResult>(() => {
     if (!bundled.ok || !data.ok || !follow || !lunch.isToday) return data;
     const places = placesFor({
       here: data.data,
       across,
-      picks: [...(shown[wk] ?? []), ...(promised ? [promised] : [])],
+      // The passed ones too: a pass counts only while its restaurant is in the list.
+      picks: [...settled, ...sessionFor(events, wk).skip, ...(promised ? [promised] : [])],
       near: distances && { distances, everywhere: bundled.data.restaurants },
       announced: promised,
-      seen: seen.windowKey === wk ? seen.places : [],
+      seen: seen.windowKey === wk ? seen.places.filter((p) => settled.some((k) => restaurantOf(k) === p.name)) : [],
     });
     return places === data.data ? data : { ok: true, data: places };
-  }, [bundled, data, follow, lunch.isToday, wk, promised, shown, across, distances, seen]);
+  }, [bundled, data, follow, lunch.isToday, wk, promised, settled, events, across, distances, seen]);
   const holding =
-    waiting && follow && !locationOff && lunch.isToday && !distances && !shown[wk]?.length && !told &&
+    waiting && follow && !locationOff && lunch.isToday && !distances && (shown[wk] ?? []).every((p) => earlyFor(early, wk).includes(p)) && !told &&
     sessionFor(events, wk).state === 'pick';
 
   const locateArea = async (find: FindArea) => {
@@ -380,6 +434,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     promised,
     saveAnnounced,
     shown,
+    settled,
     markShown,
     mapSet,
     saveMapSet,

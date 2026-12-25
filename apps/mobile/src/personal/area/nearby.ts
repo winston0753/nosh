@@ -73,7 +73,7 @@ export interface PlacesInput {
   here: PilotData;
   /** `acrossBorder`. */
   across: readonly Restaurant[];
-  /** Picks this lunch already has ("dishId@restaurant"): their restaurants stay, also across the border. */
+  /** Picks this lunch already has ("dishId@restaurant"), the leading one first: their restaurants stay, also across the border. */
   picks: readonly string[];
   /** Set only while the phone's position is known. */
   near?: { distances: Distances; everywhere: readonly Restaurant[] } | null;
@@ -101,16 +101,16 @@ export function placesFor({ here, across, picks, near = null, announced, seen = 
 
   const branches = new Map<string, Restaurant[]>();
   for (const r of all) branches.set(r.name, [...(branches.get(r.name) ?? []), r]);
-  const isAnnounced = (r: Restaurant) => own.has(r) && r.offers.some((o) => `${o.d}@${r.name}` === announced);
-  const isMade = (r: Restaurant) => r.offers.some((o) => picks.includes(`${o.d}@${r.name}`));
+  const offers = (r: Restaurant, pick: string) => r.offers.some((o) => `${o.d}@${r.name}` === pick);
   const restaurants = all.filter((r) => {
     const same = branches.get(r.name) ?? [];
     if (same.length === 1) return true;
-    const made = same.find(isMade); // the area's own come first
+    // The branch of the first pick, which leads; for one pick the area's own come first.
+    const made = picks.flatMap((k) => same.find((b) => offers(b, k)) ?? [])[0];
     const kept =
       same.find((b) => seen.includes(b)) ??
       (made && !own.has(made) ? made : undefined) ?? // else a pick shown before a restart would lose its dish
-      (near ? (same.find(isAnnounced) ?? same.reduce((a, b) => (farTo(b) < farTo(a) ? b : a))) : undefined);
+      (near ? (same.find((b) => own.has(b) && announced !== undefined && offers(b, announced)) ?? same.reduce((a, b) => (farTo(b) < farTo(a) ? b : a))) : undefined);
     if (kept) return r === kept;
     return own.has(r) || !same.some((b) => own.has(b));
   });

@@ -14,7 +14,7 @@ import MapGuard from '../home/MapGuard';
 import { MAP_KEY } from '../map/mapDay';
 import { PersonalProvider, usePersonal, type PersonalContextValue } from '../PersonalProvider';
 import { rankLunch, type RankInput } from '../rank';
-import { SHOWN_KEY } from '../recent';
+import { EARLY_KEY, SHOWN_KEY } from '../recent';
 import { ANNOUNCED_KEY, planReminders } from '../reminder';
 import { SETTINGS_KEY } from '../settings';
 import type { PilotData, Restaurant } from '../types';
@@ -392,6 +392,177 @@ describe('on the phone', () => {
     mockPosition = exact;
     await start(saved);
     expect(pick()).toContain('Far Noodles');
+  });
+
+  describe('a pick opened the evening before', () => {
+    const evening = () => new Date(2026, 11, 13, 18, 0); // Sunday
+    async function theEvening(area: object = FOLLOWING, saved: Record<string, string> = {}) {
+      now = evening();
+      const storage = await start(saved, area);
+      expect(pick()).toBe('Far Noodles. $18 · till 3:00');
+      return storage;
+    }
+    async function theNextDay(storage: ReturnType<typeof memoryStorage>, at = monday()) {
+      await act(async () => screen?.unmount());
+      now = at;
+      await start(storage.data, JSON.parse(storage.data[SETTINGS_KEY]).area);
+    }
+
+    it('gives way to a closer one on the day, which then stays and leads the reminder', async () => {
+      const storage = await theEvening();
+      await theNextDay(storage);
+      expect(pick()).toContain('Next Door');
+      expect(me.shown[WK]).toEqual(['13@Next Door', '10@Far Noodles']);
+      now = monday(9, 31);
+      await wait(30_000);
+      expect(me.distances).toBeNull();
+      expect(pick()).toContain('Next Door');
+    });
+
+    it('the same, when the app was never closed', async () => {
+      await theEvening();
+      now = monday();
+      await front();
+      expect(pick()).toContain('Next Door');
+    });
+
+    it('stays when no position comes, also when one comes later', async () => {
+      const storage = await theEvening();
+      let answer: (f: Fix) => void = () => undefined;
+      mockPosition = () => new Promise((done) => (answer = done));
+      await theNextDay(storage);
+      expect(words()).toContain('One moment');
+      await wait(2500);
+      expect(pick()).toBe('Far Noodles. $18 · till 3:00');
+      await act(async () => answer(await exact()));
+      await calm();
+      expect(me.distances).not.toBeNull();
+      expect(pick()).toContain('Far Noodles');
+    });
+
+    it('stays when its reminder has come, or when the area was picked by hand', async () => {
+      const named = { [ANNOUNCED_KEY]: JSON.stringify({ [WK]: '10@Far Noodles' }) };
+      let storage = await theEvening(FOLLOWING, named);
+      await theNextDay(storage, monday(11, 50));
+      expect(pick()).toContain('Far Noodles');
+      await act(async () => screen?.unmount());
+      storage = await theEvening({ id: DOWNTOWN.id, follow: false });
+      expect(storage.data[EARLY_KEY]).toBeUndefined();
+      await theNextDay(storage);
+      expect(pick()).toBe('Far Noodles. $18 · till 3:00');
+    });
+
+    /** A branch at each side of the border; the one across it is close by. */
+    const chain = (own: number, over: number) => pilot(place('Chain', own, 1.5), place('Chain', over, 0.1, 'burlingame-millbrae'));
+
+    it('a closer branch of the same restaurant stays too, once it was on screen', async () => {
+      now = evening();
+      await start({}, FOLLOWING, chain(10, 10));
+      expect(pick()).toBe('Chain. $18 · till 3:00');
+      now = monday();
+      await front();
+      expect(pick()).toBe('Chain. $18 · till 3:00 · 2 min walk');
+    });
+
+    it('a closer branch with another dish keeps that dish, in the reminder and after a restart too', async () => {
+      const pilotData = chain(10, 11);
+      now = evening();
+      const before = await start({}, FOLLOWING, pilotData);
+      expect(words()).toContain('Alpha Noodle Soup');
+      await act(async () => screen?.unmount());
+      now = monday();
+      const storage = await start(before.data, FOLLOWING, pilotData);
+      expect(words()).toContain('Beta Broth Noodles');
+      const input = { reminder: { enabled: true, hour: 11, minute: 45 }, now, data: dataIn(pilotData, DOWNTOWN.id), seeds: [], events: [], count: 1 };
+      expect(planReminders({ ...input, across: me.across, shown: me.shown })[0].announced).toBe('11@Chain');
+      await act(async () => screen?.unmount());
+      mockPosition = () => new Promise(() => undefined);
+      await start(storage.data, FOLLOWING, pilotData);
+      expect(words()).toContain('Beta Broth Noodles');
+    });
+
+    it('"See the three again" brings back a dish passed the evening before, in its place', async () => {
+      const storage = await theEvening();
+      await press('another');
+      await wait(1000);
+      await theNextDay(storage);
+      expect(pick()).toContain('Next Door');
+      await press('another');
+      await wait(1000);
+      const third = pick();
+      await press('another');
+      await wait(1000);
+      await press('see-again');
+      await wait(1000);
+      expect(pick()).toContain('Far Noodles');
+      await press('another');
+      await wait(1000);
+      expect(pick()).toContain('Next Door');
+      await press('another');
+      await wait(1000);
+      expect(pick()).toBe(third);
+    });
+
+    it('the same when all three were passed the evening before', async () => {
+      const storage = await theEvening();
+      for (let i = 0; i < 3; i += 1) {
+        await press('another');
+        await wait(1000);
+      }
+      await theNextDay(storage);
+      await press('see-again');
+      await wait(1000);
+      expect(pick()).toContain('Far Noodles');
+    });
+
+    it('two picks marked at once are both saved', async () => {
+      const storage = await start({
+        [SHOWN_KEY]: JSON.stringify({ [WK]: ['10@Far Noodles', '11@Close Broth'] }),
+        [EARLY_KEY]: JSON.stringify({ windowKey: WK, picks: ['10@Far Noodles', '11@Close Broth'] }),
+      });
+      await act(async () => {
+        await Promise.all([me.markShown(WK, '11@Close Broth'), me.markShown(WK, '12@Vague Bowl')]);
+      });
+      expect(JSON.parse(storage.data[SHOWN_KEY])).toEqual(me.shown);
+      expect(JSON.parse(storage.data[SHOWN_KEY])[WK]).toContain('12@Vague Bowl');
+    });
+
+    it('stays from midnight on when the app is open and has no position', async () => {
+      await theEvening();
+      now = new Date(2026, 11, 14, 0, 0, 10);
+      await wait(30_000);
+      await wait(2500);
+      expect(pick()).toContain('Far Noodles');
+      now = monday();
+      await front();
+      expect(me.distances).not.toBeNull();
+      expect(pick()).toContain('Far Noodles');
+    });
+
+    it('Erase while it is being saved leaves nothing', async () => {
+      const storage = await theEvening();
+      const write = storage.setItem;
+      let go: () => void = () => undefined;
+      storage.setItem = async (k, v) => {
+        await new Promise<void>((done) => (go = done));
+        await write(k, v);
+      };
+      await act(async () => {
+        const saving = me.markShown(WK, '11@Close Broth');
+        await me.eraseAll();
+        go();
+        await saving;
+      });
+      expect(storage.data[EARLY_KEY]).toBeUndefined();
+      expect(storage.data[SHOWN_KEY]).toBeUndefined();
+    });
+
+    it('is forgotten on Erase', async () => {
+      const storage = await theEvening();
+      expect(storage.data[EARLY_KEY]).toContain('Far Noodles');
+      await act(async () => me.eraseAll());
+      expect(storage.data[EARLY_KEY]).toBeUndefined();
+    });
   });
 
   it('waits again when the app comes back for a lunch it has not shown yet', async () => {

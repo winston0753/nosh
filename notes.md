@@ -2,9 +2,10 @@
 
 ## 2026-12-25 — Picks by walking distance (D070)
 
-Branch `personal/walking-distance`, from `personal/location` (`e1eb3e2`). Personal build only; no API, migration, storage-key, event or dependency change. **Not built or uploaded, and not yet run on an iPhone.**
+Branch `personal/walking-distance`, from `personal/location` (`e1eb3e2`). Personal build only; no API, migration, event or dependency change. **Not built or uploaded, and not yet run on an iPhone.**
 
 - New code: `src/personal/area/nearby.ts` (pure) and `scripts/add_places.py`, which writes each restaurant's point into the private data. Without points the order and the card stay as they were.
+- One new storage key, `nosh.personal.early.v1`: picks shown before the day of their lunch, which may still give way to a closer place on the day (D070, default 10). Erase removes it.
 - `usePersonal()` now has two lists: `data`, the lunch area's restaurants, for reminders, the map and onboarding; and `nearby`, for Today, which can reach across the border. `phone.ts` is still the only file that asks for a position.
 - Today waits up to 2.5 seconds for the position before the first pick of a lunch, because a pick on screen stays. This also applies when the app comes back to the front, not only at launch.
 - A reminder's pick leads from the second the reminder is due, while the app is open too, not at the next half-minute tick.

@@ -360,7 +360,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     <GestureHandlerRootView style={[styles.fill, { backgroundColor: look.flood }]} testID="home">
       <StatusBar style={lightBar ? 'light' : 'dark'} />
       {/* Not while a question covers the pick: after 3 PM it is one the user has not seen yet. */}
-      {pickInFront && tabNow === TODAY && step === null && <ShownMarker windowKey={lunch.key} pick={shownKey(pickInFront)} place={pickInFront.restaurant} />}
+      {pickInFront && tabNow === TODAY && step === null && <ShownMarker key={String(lunch.isToday)} windowKey={lunch.key} pick={shownKey(pickInFront)} place={pickInFront.restaurant} />}
 
       <GestureDetector gesture={makeSwipe(true)}>
         <View style={styles.fill} collapsable={false}>
