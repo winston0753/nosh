@@ -10,7 +10,7 @@ import re
 import uuid
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 from typing import Any, Final
 from zoneinfo import ZoneInfo
@@ -75,6 +75,8 @@ MAX_OPTIONS: Final = 60
 READY_PLACES: Final = 8
 READY_DISHES: Final = 15
 
+# Why a pick made before the day of the meal gave way on that day.
+CLOSER_PICK: Final = "closer_pick"
 # Why the system replaced a pick, for each filter it no longer passes.
 _SUPERSEDED: Final[tuple[tuple[Blocker, str], ...]] = (
     ("unsuitable", "unpublished"),
@@ -227,6 +229,7 @@ def index_settings() -> dict[str, Any]:
 
 
 async def _load_picks(db: AsyncSession, user_id: uuid.UUID) -> list[PastPick]:
+    """The dishes offered so far.  One that gave way to a closer pick never counts (D072)."""
     rows = await db.execute(
         select(
             SuggestionSession.meal_window_key,
@@ -239,7 +242,10 @@ async def _load_picks(db: AsyncSession, user_id: uuid.UUID) -> list[PastPick]:
         .join(Proposal, Proposal.suggestion_session_id == SuggestionSession.id)
         .join(Dish, Dish.id == Proposal.dish_id)
         .outerjoin(ProposalResponse, ProposalResponse.proposal_id == Proposal.id)
-        .where(SuggestionSession.user_id == user_id)
+        .where(
+            SuggestionSession.user_id == user_id,
+            Proposal.superseded_reason.is_distinct_from(CLOSER_PICK),
+        )
         .order_by(SuggestionSession.meal_window_key, Proposal.sequence_number)
     )
     picks = []
@@ -463,6 +469,7 @@ async def refresh(
     *,
     area: str | None = None,
     offering_id: uuid.UUID | None = None,
+    repick: bool = False,
 ) -> None:
     """Make sure the session's open pick can still be eaten, or look for another.
 
@@ -470,6 +477,10 @@ async def refresh(
     not a user response (D037).  A session that found nothing looks again.  With
     ``area`` the session moves there first; a pick that is neither there nor in an area
     around it is replaced.  While the meal is off, the session stays as it is.
+
+    With ``repick``, a pick made before the day of the meal gives way on that day to
+    ``offering_id``, if that is an option (``_may_repick``).  It then counts as never shown.
+    A repeat changes nothing, because the new pick was made on the day itself.
     """
     plan = await _load_enabled_plan(db, session)
     if plan is None:
@@ -482,6 +493,15 @@ async def refresh(
         return
     current = await open_proposal(db, session)
     if current is not None:
+        if repick and offering_id is not None and _may_repick(plan, current, situation):
+            anew = _without_open_pick(situation)
+            found = await _look(db, session, plan, anew, offering_id)
+            if found.is_choice:
+                if offering_id != current.offering_id:
+                    current.superseded_at = datetime.now(UTC)
+                    current.superseded_reason = CLOSER_PICK
+                    await _add_pick(db, session, found)
+                return
         reason = await _stale_reason(db, session, plan, current, situation, moved=moved)
         if reason is None:
             return
@@ -549,6 +569,61 @@ def _answered(situation: Situation) -> int:
     return sum(pick.answered for pick in situation.this_meal)
 
 
+def _may_repick(plan: MealSchedule, current: Proposal, situation: Situation) -> bool:
+    """Whether the open pick may give way to one chosen by distance (D070, D072).
+
+    It is the day of the meal, the pick was made before it, and nothing was answered.
+    """
+    zone = ZoneInfo(plan.time_zone)
+    return (
+        datetime.now(UTC).astimezone(zone).date() == situation.day
+        and current.created_at.astimezone(zone).date() < situation.day
+        and not _answered(situation)
+    )
+
+
+def _without_open_pick(situation: Situation) -> Situation:
+    """Only the last pick of a meal can be open."""
+    last = situation.this_meal[-1:]
+    return replace(situation, picks=[pick for pick in situation.picks if pick not in last])
+
+
+@dataclass(frozen=True)
+class _Found:
+    """What a look for the next pick gave."""
+
+    outcome: Pick | NothingFits
+    offer_count: int
+    position: int = 1  # among the options
+    is_choice: bool = False  # the phone's
+
+
+async def _look(
+    db: AsyncSession,
+    session: SuggestionSession,
+    plan: MealSchedule,
+    situation: Situation,
+    offering_id: uuid.UUID | None,
+) -> _Found:
+    """The phone's choice if it is among the options now, else the policy's first."""
+    offers = await _load_offers(db, session, plan, _in_area(session))
+    outcome = decide(offers, situation)
+    if offering_id is not None:
+        nearby = []
+        if all(offer.offering_id != offering_id for offer in offers):
+            where = _nearby(session)
+            if isinstance(outcome, Pick):
+                # The area itself sets the kind, so the others around do not matter.
+                where = and_(where, DishOffering.id == offering_id)
+            nearby = await _load_offers(db, session, plan, where)
+        ranked = rank(offers, situation, nearby)
+        if not isinstance(ranked, NothingFits):
+            for position, pick in enumerate(ranked, start=1):
+                if pick.offer.offering_id == offering_id:
+                    return _Found(pick, len(offers), position, is_choice=True)
+    return _Found(outcome, len(offers))
+
+
 async def _pick(
     db: AsyncSession,
     session: SuggestionSession,
@@ -556,41 +631,36 @@ async def _pick(
     situation: Situation,
     offering_id: uuid.UUID | None,
 ) -> Proposal | None:
-    """Add the phone's choice if it is among the options now, else the policy's first."""
+    """Add the phone's choice or the policy's first, or close the session."""
     answered = _answered(situation)
-    outcome: Pick | NothingFits | None = None
-    position = 1
-    offers: list[Offer] = []
+    found = None
     if answered < MAX_PICKS:
-        offers = await _load_offers(db, session, plan, _in_area(session))
-        outcome = decide(offers, situation)
-        if offering_id is not None:
-            nearby = []
-            if all(offer.offering_id != offering_id for offer in offers):
-                where = _nearby(session)
-                if isinstance(outcome, Pick):
-                    # The area itself sets the kind, so the others around do not matter.
-                    where = and_(where, DishOffering.id == offering_id)
-                nearby = await _load_offers(db, session, plan, where)
-            ranked = rank(offers, situation, nearby)
-            if not isinstance(ranked, NothingFits):
-                for number, pick in enumerate(ranked, start=1):
-                    if pick.offer.offering_id == offering_id:
-                        outcome, position = pick, number
-    if outcome is None or isinstance(outcome, NothingFits):
-        session.state = "exhausted" if answered else "no_candidates"
-        session.closed_at = datetime.now(UTC)
-        session.nothing_fits = None if outcome is None else asdict(outcome)
-        return None
+        found = await _look(db, session, plan, situation, offering_id)
+        if isinstance(found.outcome, Pick):
+            return await _add_pick(db, session, found)
+    session.state = "exhausted" if answered else "no_candidates"
+    session.closed_at = datetime.now(UTC)
+    session.nothing_fits = None if found is None else asdict(found.outcome)
+    return None
 
+
+async def _add_pick(db: AsyncSession, session: SuggestionSession, found: _Found) -> Proposal:
+    outcome = found.outcome
+    assert isinstance(outcome, Pick)
     session.state, session.closed_at, session.nothing_fits = "active", None, None
+    # Every pick has a number, also those that do not count.
+    last = await db.scalar(
+        select(func.max(Proposal.sequence_number)).where(
+            Proposal.suggestion_session_id == session.id
+        )
+    )
     proposal = Proposal(
         suggestion_session_id=session.id,
         place_id=outcome.offer.place_id,
         dish_id=outcome.offer.dish.dish_id,
         offering_id=outcome.offer.offering_id,
         pick_kind=outcome.kind,
-        sequence_number=len(situation.this_meal) + 1,
+        sequence_number=(last or 0) + 1,
         total_score=outcome.score,
         score_components=outcome.components,
         reason_codes=[],
@@ -598,14 +668,16 @@ async def _pick(
         candidate_snapshot={
             "policy_version": DISH_POLICY_VERSION,
             "loosened": outcome.loosened,
-            "offer_count": len(offers),
+            "offer_count": found.offer_count,
             "held_back": outcome.held_back,
             # Its place among the options.  Over 1: the phone chose it.
-            "position": position,
+            "position": found.position,
             "is_new": outcome.is_new,
             "like_dish_id": outcome.like_dish_id,
             "shared_ingredients": outcome.shared_ingredients,
         },
+        # By the same clock that ``_may_repick`` reads.
+        created_at=datetime.now(UTC),
     )
     db.add(proposal)
     await db.flush()
@@ -619,6 +691,7 @@ async def list_options(
     *,
     nearby: bool,
     after_another: bool,
+    repick: bool = False,
 ) -> list[Option]:
     """What the phone may choose from for the next pick, best first.  Writes nothing.
 
@@ -632,7 +705,9 @@ async def list_options(
     current = await open_proposal(db, stored) if stored is not None else None
     situation = await _load_situation(db, session, plan)
     if current is not None and stored is not None:
-        if after_another:
+        if repick and _may_repick(plan, current, situation):
+            situation = _without_open_pick(situation)
+        elif after_another:
             # Only the last pick of a meal can be open.
             last = situation.this_meal[-1:]
             situation = replace(

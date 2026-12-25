@@ -1771,6 +1771,17 @@ D056, D065, D066, D069 to D071 and another D067 are on app branches that are not
 
 14. **Any date is accepted ahead of time** if the meal is on and the date is one of its active days. So the app can open tomorrow's lunch from 3 PM, and Monday's on Friday. Nothing had to change. The pick is checked against the hours of the lunch's own day, at the window's start.
 
+**A higher price** (added after the first review)
+
+15. **A price raise may carry an `offering_id`,** by the same rules as opening a session. With `price_limit_cents`, the options list what a raise to that amount would give, and refuse the amounts that a raise refuses. An open pick stays, so then the list is empty.
+
+**The evening pick** (added after the first review)
+
+16. **A pick made before the day of its meal may give way on that day.** It was chosen without knowing where the user would be. The app sends `repick` with an `offering_id`. It works only on the day of the meal, in the schedule's time zone, for a pick made on an earlier day, while nothing in the session was answered. Without a valid choice the pick stays.
+17. **The options with `repick` leave the open pick out of the count.** The list is made afresh, so the pick is in it only while its kind still has its turn. `repick` and `after_another` together get `422`.
+18. **The old pick counts as never shown.** Its reason is `closer_pick`. It does not count toward three, does not halve the dish's score for seven days, and does not affect the kind of the next pick. This is an exception to choice 4 of D067. It keeps its sequence number, so the new pick has the next one. The reason is `closer_pick` also when the old pick could no longer be eaten or the session moved, so that the options and the choice agree.
+19. **A repeat changes nothing,** because the new pick was made on the day itself. Choosing the same offering changes nothing either.
+
 ### Alternatives rejected
 
 - **Sending the position, or distances, to the server:** it would hold where people are.

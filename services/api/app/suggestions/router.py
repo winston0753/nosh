@@ -30,6 +30,7 @@ async def create_or_get_session(
         location=location,
         area=body.area,
         offering_id=body.offering_id,
+        repick=body.repick,
     )
     result = await service.session_to_response(db, session)
     return result  # type: ignore[return-value]
@@ -55,6 +56,8 @@ async def list_options(
         body.area,
         nearby=body.nearby,
         after_another=body.after_another,
+        repick=body.repick,
+        price_limit_cents=body.price_limit_cents,
     )
 
 
@@ -83,7 +86,9 @@ async def raise_price_limit(
     db: AsyncSession = Depends(get_db),
 ) -> schemas.SessionResponse:
     """Allow a higher price for this meal only, and look again if there is no pick."""
-    session = await service.raise_price_limit(db, session_id, current_user, body.price_limit_cents)
+    session = await service.raise_price_limit(
+        db, session_id, current_user, body.price_limit_cents, offering_id=body.offering_id
+    )
     result = await service.session_to_response(db, session)
     return result  # type: ignore[return-value]
 

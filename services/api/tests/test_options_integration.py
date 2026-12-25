@@ -537,18 +537,242 @@ async def test_a_lunch_opened_early_uses_the_hours_of_its_day(
 
 
 # ---------------------------------------------------------------------------
+# A higher price
+# ---------------------------------------------------------------------------
+
+
+async def test_a_price_raise_takes_a_choice(user: User, db: AsyncSession) -> None:
+    for slug, dish_id, cents in (("a", 1, 2800), ("b", 2, 2900), ("c", 2, 3900)):
+        await _add(db, slug, dish_id, cents=cents)
+    near = await _add(db, "near", 2, NEXT, cents=2950, exact_point=True)
+    before = await user.options(price_limit_cents=3000, nearby=True)
+    session = await user.open()
+    assert (session["state"], session["nothing_fits"]["price_raise"]["dish_count"]) == (
+        "no_candidates",
+        2,
+    )
+    assert (await user.options(nearby=True))["options"] == []
+    answer = await user.options(price_limit_cents=3000, nearby=True)
+    assert answer["options"] == before["options"]
+    # b and near have the same score, so either may come first.
+    choices = {option["place_name"]: option["offering_id"] for option in answer["options"]}
+    assert choices.keys() == {"Store a", "Store b", "Store near"}
+    # Only a question: the limit is as it was.
+    assert await user.open() == session
+
+    async def raised(cents: int, choice: str) -> dict[str, Any]:
+        body = {"price_limit_cents": cents, "offering_id": choice}
+        path = f"/suggestion-sessions/{session['id']}/price-raise"
+        return await user.ok("POST", path, json=body)
+
+    done = await raised(3000, near)
+    assert (done["state"], done["current_proposal"]["place_name"]) == ("active", "Store near")
+    # A repeat, and a higher raise while a pick is open, leave the pick.
+    other = choices["Store b"]
+    assert await raised(3000, other) == done
+    assert (await raised(4000, other))["current_proposal"] == done["current_proposal"]
+    assert (await user.options(price_limit_cents=5000))["options"] == []
+
+
+async def test_a_price_raise_with_a_stale_choice_gives_the_servers_own(
+    user: User, db: AsyncSession
+) -> None:
+    await _add(db, "a", 1, cents=2800)
+    dear = await _add(db, "b", 2, cents=3900)
+    session = await user.open()
+    body = {"price_limit_cents": 3000, "offering_id": dear}
+    path = f"/suggestion-sessions/{session['id']}/price-raise"
+    done = await user.ok("POST", path, json=body)
+    assert done["current_proposal"]["place_name"] == "Store a"
+    malformed = await user.call("POST", path, json={**body, "offering_id": "soup"})
+    assert error_of(malformed) == (422, "validation_error", "offering_id")
+
+
+async def test_options_refuse_a_price_that_a_raise_refuses(user: User, db: AsyncSession) -> None:
+    await _add(db, "dear", 1, cents=2800)
+    body = {"meal_window_key": KEY, "area": AREA}
+
+    async def refused(cents: int) -> tuple[int, str, str | None]:
+        answer = await user.call(
+            "POST", "/suggestion-options", json={**body, "price_limit_cents": cents}
+        )
+        return error_of(answer)
+
+    for cents in (2500, 2000, 50):
+        assert await refused(cents) == (422, "validation_error", "price_limit_cents")
+    session = await user.open()
+    await user.ok(
+        "POST",
+        f"/suggestion-sessions/{session['id']}/price-raise",
+        json={"price_limit_cents": 2700},
+    )
+    assert await refused(2600) == (422, "validation_error", "price_limit_cents")
+    # The amount in force is what a repeated raise sends.
+    assert (await user.options(price_limit_cents=2700))["options"] == []
+    assert _dishes(await user.options(price_limit_cents=2800)) == [1]
+    await user.schedule(price_limit_cents=None)
+    assert await refused(9000) == (422, "validation_error", "price_limit_cents")
+
+
+# ---------------------------------------------------------------------------
+# A pick opened early gives way on the day
+# ---------------------------------------------------------------------------
+
+EVENING = datetime(2030, 1, 8, 23, 0, tzinfo=UTC)  # 15:00 in San Mateo, the day before KEY
+LATE = datetime(2030, 1, 9, 7, 59, tzinfo=UTC)  # 23:59 of that day
+MORNING = datetime(2030, 1, 9, 17, 0, tzinfo=UTC)  # 9:00 on the day itself
+
+
+def _set_clock(monkeypatch: pytest.MonkeyPatch, moment: datetime) -> None:
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> Any:
+            return moment.astimezone(tz)
+
+    monkeypatch.setattr(dishes, "datetime", Clock)
+
+
+async def test_an_evening_pick_gives_way_on_the_day(
+    user: User, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await fill_area(db)
+    near = await _add(db, "near", 2, NEXT, exact_point=True)
+    _set_clock(monkeypatch, EVENING)
+    fresh = (await user.options(nearby=True))["options"]
+    session = await user.open()
+    old = session["current_proposal"]
+    assert old["dish"]["id"] == 1
+    # Not yet, up to midnight where the user is.
+    for moment in (EVENING, LATE):
+        _set_clock(monkeypatch, moment)
+        assert (await user.options(repick=True, nearby=True))["options"] == []
+        assert await user.open(offering_id=near, repick=True) == session
+
+    _set_clock(monkeypatch, MORNING)
+    assert (await user.options(nearby=True))["options"] == []
+    answer = await user.options(repick=True, nearby=True)
+    assert (answer["picks_left"], answer["options"]) == (3, fresh)
+    assert _dishes(answer) == [1, 2, 2]
+    same = answer["options"][0]["offering_id"]
+    for body in (
+        {},
+        {"repick": True},
+        {"repick": True, "offering_id": str(uuid.uuid4())},
+        {"repick": True, "offering_id": same},
+        {"offering_id": near},
+    ):
+        assert await user.open(**body) == session
+
+    chosen = await user.open(offering_id=near, repick=True)
+    new = chosen["current_proposal"]
+    assert (new["place_name"], new["sequence_number"], chosen["picks_left"]) == ("Store near", 2, 3)
+    # Repeats change nothing, not even with another choice.
+    for choice in (near, same):
+        assert await user.open(offering_id=choice, repick=True) == chosen
+    assert (await user.options(repick=True))["options"] == []
+    stored = await _stored(db, session)
+    assert [p.superseded_reason for p in stored] == ["closer_pick", None]
+    assert error_of(await user.respond(old, "go"))[:2] == (409, "proposal_stale")
+
+    # The old pick was never shown: it keeps its full score on the next familiar day.
+    await user.open("2030-01-10#lunch")
+    later = (await user.options("2030-01-11#lunch"))["options"]
+    assert (later[0]["dish_id"], later[0]["score"]) == (1, fresh[0]["score"])
+
+    # Three picks can still be answered, and the kinds go on from the new one.
+    kinds = []
+    for number in (3, 4):
+        new = (await user.another(new))["next_proposal"]
+        assert new["sequence_number"] == number
+        kinds.append(new["dish"]["pick_kind"])
+    assert kinds[0] == "adjacent"
+    assert (await user.another(new))["session_state"] == "exhausted"
+
+
+async def test_what_does_not_give_way(
+    user: User, http: AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await fill_area(db)
+    _set_clock(monkeypatch, EVENING)
+    answered = await user.open()
+    second = (await user.another(answered["current_proposal"]))["next_proposal"]
+    late = User(http)
+    await late.onboard(1)
+    await late.schedule()
+    choices = (await late.options())["options"]
+
+    _set_clock(monkeypatch, MORNING)
+    # An answer was given.
+    assert (await user.options(repick=True))["options"] == []
+    following = (await user.options(after_another=True))["options"]
+    for choice in (*choices, *following):
+        kept = await user.open(offering_id=choice["offering_id"], repick=True)
+        assert kept["current_proposal"] == second
+    # The pick was made on the day.
+    made = await late.open(repick=True)
+    assert (await late.options(repick=True))["options"] == []
+    assert await late.open(offering_id=choices[1]["offering_id"], repick=True) == made
+    # The meal is over.
+    await late.respond(made["current_proposal"], "not_today")
+    ended = await late.open(offering_id=choices[1]["offering_id"], repick=True)
+    assert (ended["state"], ended["current_proposal"]) == ("skipped", None)
+
+    both = {"meal_window_key": KEY, "area": AREA, "after_another": True, "repick": True}
+    refused = await user.call("POST", "/suggestion-options", json=both)
+    assert error_of(refused) == (422, "validation_error", "repick")
+
+
+async def test_an_evening_pick_that_is_gone_can_give_way(
+    user: User, http: AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await fill_area(db)
+    other = User(http)
+    await other.onboard(1)
+    await other.schedule()
+    _set_clock(monkeypatch, EVENING)
+    session, others = await user.open(), await other.open()
+    await unpublish_offerings(db, store=f"{AREA}/s1")
+    await db.commit()
+    _set_clock(monkeypatch, MORNING)
+    (choice,) = (await user.options(repick=True))["options"]
+    # Without a valid choice it is replaced as always.
+    await other.open(offering_id=str(uuid.uuid4()), repick=True)
+    assert [p.superseded_reason for p in await _stored(db, others)] == ["unpublished", None]
+    chosen = await user.open(offering_id=choice["offering_id"], repick=True)
+    assert chosen["current_proposal"]["dish"]["id"] == 2
+    assert [p.superseded_reason for p in await _stored(db, session)] == ["closer_pick", None]
+
+
+async def test_an_evening_pick_gives_way_in_another_area(
+    user: User, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await fill_area(db)
+    away = await _add(db, "far", 1, FAR)
+    _set_clock(monkeypatch, EVENING)
+    session = await user.open()
+    _set_clock(monkeypatch, MORNING)
+    # The same dish: the old pick does not count as shown.
+    options = (await user.options(area=FAR, repick=True))["options"]
+    assert [option["offering_id"] for option in options] == [away]
+    moved = await user.open(area=FAR, offering_id=away, repick=True)
+    assert (moved["area"], moved["current_proposal"]["place_name"]) == (FAR, "Store far")
+    assert [p.superseded_reason for p in await _stored(db, session)] == ["closer_pick", None]
+
+
+# ---------------------------------------------------------------------------
 # Committed data: several requests at a time, the job and the migration
 # ---------------------------------------------------------------------------
 
 
 async def test_reading_options_and_areas_only_reads(
-    engine: AsyncEngine, committed: uuid.UUID
+    engine: AsyncEngine, committed: uuid.UUID, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with AsyncSession(engine, expire_on_commit=False) as db:
         session = await get_or_create_session(db, committed, KEY, area=AREA)
         await unpublish_offerings(db, store=f"{AREA}/s1")  # so the open pick is stale
         await db.commit()
         before = await _stored(db, {"id": str(session.id)})
+    _set_clock(monkeypatch, MORNING)
     statements: list[str] = []
 
     def note(*arguments: Any) -> None:
@@ -556,10 +780,15 @@ async def test_reading_options_and_areas_only_reads(
 
     event.listen(engine.sync_engine, "before_cursor_execute", note)
     try:
-        for key, after_another in ((KEY, False), (KEY, True), ("2030-01-10#lunch", False)):
+        for key, flags in (
+            (KEY, {}),
+            (KEY, {"after_another": True}),
+            (KEY, {"repick": True}),
+            ("2030-01-10#lunch", {"price_limit_cents": 3000}),
+        ):
             async with AsyncSession(engine, expire_on_commit=False) as db:
                 answer = await list_options(
-                    db, committed, key, AREA, nearby=True, after_another=after_another
+                    db, committed, key, AREA, nearby=True, **{"after_another": False, **flags}
                 )
                 assert answer.options
                 assert not db.new and not db.dirty
@@ -609,6 +838,31 @@ async def test_simultaneous_choices_make_one_pick(
     assert len(set(await asyncio.gather(*(another(number) for number in range(4))))) == 1
     async with AsyncSession(engine) as db:
         assert await _count(db, Proposal) == 2
+
+
+async def test_simultaneous_repicks_replace_the_evening_pick_once(
+    engine: AsyncEngine, committed: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_clock(monkeypatch, EVENING)
+    async with AsyncSession(engine, expire_on_commit=False) as db:
+        choices = [await _add(db, f"more{number}", 2) for number in range(2)]
+        await get_or_create_session(db, committed, KEY, area=AREA)
+    _set_clock(monkeypatch, MORNING)
+
+    async def repick(number: int) -> uuid.UUID:
+        async with AsyncSession(engine, expire_on_commit=False) as db:
+            choice = uuid.UUID(choices[number % 2])
+            session = await get_or_create_session(
+                db, committed, KEY, area=AREA, offering_id=choice, repick=True
+            )
+            return max(session.proposals, key=lambda pick: pick.sequence_number).id
+
+    assert len(set(await asyncio.gather(*(repick(number) for number in range(4))))) == 1
+    async with AsyncSession(engine) as db:
+        reasons = await db.scalars(
+            select(Proposal.superseded_reason).order_by(Proposal.sequence_number)
+        )
+        assert list(reasons) == ["closer_pick", None]
 
 
 async def test_moving_and_answering_at_once(engine: AsyncEngine, committed: uuid.UUID) -> None:
@@ -709,7 +963,7 @@ async def test_the_job_reads_the_new_columns(
 
 
 async def test_migration_0012_downgrades_and_reapplies_with_data(
-    engine: AsyncEngine, committed: uuid.UUID
+    engine: AsyncEngine, committed: uuid.UUID, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def alembic(*arguments: str) -> None:
         result = _run("alembic", *arguments, url=DB_SYNC_URL)
@@ -721,13 +975,19 @@ async def test_migration_0012_downgrades_and_reapplies_with_data(
     try:
         async with AsyncSession(own, expire_on_commit=False) as db:
             await _add(db, "far", 1, FAR)
-            await _add(db, "far2", 2, FAR, exact_point=True, is_chain=True)
+            other = uuid.UUID(await _add(db, "far2", 2, FAR, exact_point=True, is_chain=True))
+            await _add(db, "far3", 2, FAR)
+            _set_clock(monkeypatch, EVENING)
             await get_or_create_session(db, committed, KEY, area=AREA)
             await get_or_create_session(db, committed, KEY, area=FAR)
-            assert list(await db.scalars(reasons)) == ["area_changed", None]
+            _set_clock(monkeypatch, MORNING)
+            await get_or_create_session(
+                db, committed, KEY, area=FAR, offering_id=other, repick=True
+            )
+            assert list(await db.scalars(reasons)) == ["area_changed", "closer_pick", None]
         alembic("downgrade", "0011")
         async with own.connect() as conn:
-            assert list(await conn.scalars(reasons)) == ["place_removed", None]
+            assert list(await conn.scalars(reasons)) == ["place_removed", "place_removed", None]
             columns = await conn.scalars(
                 text(
                     "SELECT column_name FROM information_schema.columns "
@@ -740,7 +1000,7 @@ async def test_migration_0012_downgrades_and_reapplies_with_data(
         async with AsyncSession(own) as db:
             rows = await db.execute(select(PilotPlace.exact_point, PilotPlace.is_chain))
             assert {tuple(row) for row in rows} == {(False, False)}
-            assert list(await db.scalars(reasons)) == ["place_removed", None]
+            assert list(await db.scalars(reasons)) == ["place_removed", "place_removed", None]
         assert "No new upgrade operations" in _run("alembic", "check", url=DB_SYNC_URL).stdout
     finally:
         alembic("upgrade", "head")

@@ -68,6 +68,7 @@ async def get_or_create_session(
     location: tuple[float, float] | None = None,
     area: str | None = None,
     offering_id: uuid.UUID | None = None,
+    repick: bool = False,
 ) -> SuggestionSession:
     """Idempotent: returns the user's session for the window, or creates it.
 
@@ -75,7 +76,8 @@ async def get_or_create_session(
     that exists is checked again first; see ``_refresh_dishes``.  With
     ``location`` it suggests restaurants, as before.  Exactly one must be given.
     ``offering_id`` is the dish the phone chose from the options (D072).  It counts only
-    if this request makes a pick, and only if it is still an option then.
+    if this request makes a pick, and only if it is still an option then.  With ``repick``
+    it may also replace a pick made before the day of the meal; see ``dishes.refresh``.
 
     ``location`` is the device's (longitude, latitude).  It is used once to rank
     candidates and is never stored or logged.
@@ -99,7 +101,7 @@ async def get_or_create_session(
     # Fast path: read without a lock first.
     session = await _find_session(db, user_id, meal_window_key)
     if session is not None:
-        return await _refresh_dishes(db, session, area, offering_id)
+        return await _refresh_dishes(db, session, area, offering_id, repick)
 
     await lock_user(db, user_id)
     plan = await lock_meal_plan(db, user_id, meal_type)
@@ -108,7 +110,7 @@ async def get_or_create_session(
     # Re-check under the lock: a concurrent request may have created it.
     session = await _find_session(db, user_id, meal_window_key)
     if session is not None:
-        return await _refresh_dishes(db, session, area, offering_id)
+        return await _refresh_dishes(db, session, area, offering_id, repick)
     if area is not None:
         await _check_area(db, area)
 
@@ -191,11 +193,15 @@ async def list_options(
     *,
     nearby: bool,
     after_another: bool,
+    repick: bool = False,
+    price_limit_cents: int | None = None,
 ) -> OptionsResponse:
     """What ``get_or_create_session`` with this area could pick now (D072).
 
     Reads only: no session, no lock.  Refuses what opening a session refuses.  Empty
-    while a pick is open that opening would keep, and when no picks are left.
+    while a pick is open that opening would keep, and when no picks are left.  With
+    ``price_limit_cents`` it is what ``raise_price_limit`` could pick, and refuses what
+    that refuses.
     """
     meal_type = _meal_type_of(meal_window_key)
     stored = await _find_session(db, user_id, meal_window_key)
@@ -216,8 +222,10 @@ async def list_options(
             area=area,
             price_limit_override_cents=stored.price_limit_override_cents if stored else None,
         )
+        if price_limit_cents is not None:
+            await _raise_limit(db, opened, price_limit_cents)
         options = await dishes.list_options(
-            db, opened, stored, nearby=nearby, after_another=after_another
+            db, opened, stored, nearby=nearby, after_another=after_another, repick=repick
         )
     return OptionsResponse(
         session_id=stored.id if stored else None, picks_left=picks_left, options=options
@@ -229,6 +237,7 @@ async def _refresh_dishes(
     session: SuggestionSession,
     area: str | None,
     offering_id: uuid.UUID | None,
+    repick: bool,
 ) -> SuggestionSession:
     """Replace a dish pick that can no longer be eaten, or look again after finding none.
 
@@ -246,17 +255,23 @@ async def _refresh_dishes(
     if locked.state not in _FINAL:
         if area is not None and area != locked.area:
             await _check_area(db, area)
-        await dishes.refresh(db, locked, area=area, offering_id=offering_id)
+        await dishes.refresh(db, locked, area=area, offering_id=offering_id, repick=repick)
     await db.commit()
     return await _reload(db, session.id)
 
 
 async def raise_price_limit(
-    db: AsyncSession, session_id: uuid.UUID, user_id: uuid.UUID, price_limit_cents: int
+    db: AsyncSession,
+    session_id: uuid.UUID,
+    user_id: uuid.UUID,
+    price_limit_cents: int,
+    *,
+    offering_id: uuid.UUID | None = None,
 ) -> SuggestionSession:
     """Raise the price limit for this session only (D064), and look for a dish again.
 
-    Repeating the same amount returns the session as it is.
+    Repeating the same amount returns the session as it is.  ``offering_id`` is the dish
+    the phone chose, by the same rules as when opening a session (D072).
     """
     await get_session(db, session_id, user_id)
     await lock_user(db, user_id)
@@ -264,15 +279,22 @@ async def raise_price_limit(
     if session.price_limit_override_cents != price_limit_cents:
         if session.area is None or not _picks_left(session):
             raise InvalidStateError("This session has no more dish picks")
-        limit = await dishes.load_price_limit(db, session)
-        if limit is None or price_limit_cents <= limit:
-            raise ValidationFailedError(
-                "Must be higher than the limit in force", field="price_limit_cents"
-            )
-        session.price_limit_override_cents = price_limit_cents
-        await dishes.refresh(db, session)
+        await _raise_limit(db, session, price_limit_cents)
+        await dishes.refresh(db, session, offering_id=offering_id)
     await db.commit()
     return await _reload(db, session_id)
+
+
+async def _raise_limit(db: AsyncSession, session: SuggestionSession, cents: int) -> None:
+    """Set the session's own price limit.  The amount it already has is no error."""
+    if session.price_limit_override_cents == cents:
+        return
+    limit = await dishes.load_price_limit(db, session)
+    if limit is None or cents <= limit:
+        raise ValidationFailedError(
+            "Must be higher than the limit in force", field="price_limit_cents"
+        )
+    session.price_limit_override_cents = cents
 
 
 async def _lock_session(db: AsyncSession, session_id: uuid.UUID) -> SuggestionSession:

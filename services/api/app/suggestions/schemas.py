@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from app.core.text import NO_NUL
 from app.recommendations.dish_policy import Blocker, Kind
@@ -41,6 +41,11 @@ class SessionCreateRequest(BaseModel):
         description="One of the options, to be the pick. Ignored when it is not among them now, "
         "or when a pick is open already.",
     )
+    repick: bool = Field(
+        default=False,
+        description="On the day of the meal, let `offering_id` replace an open pick that was made "
+        "before that day. Only while nothing in the session was answered",
+    )
 
 
 class OptionsRequest(BaseModel):
@@ -58,6 +63,23 @@ class OptionsRequest(BaseModel):
         default=False,
         description="With a pick open, list what could follow an Another on it instead of nothing",
     )
+    repick: bool = Field(
+        default=False,
+        description="List what opening the session with `repick` could choose, as if there were no "
+        "open pick. Without effect when the open pick may not be replaced",
+    )
+    price_limit_cents: PriceLimitCents | None = Field(
+        default=None,
+        description="List what a price raise to this amount would give. Must be higher than the "
+        "limit in force",
+    )
+
+    @field_validator("repick")
+    @classmethod
+    def _one_question(cls, value: bool, info: ValidationInfo) -> bool:
+        if value and info.data.get("after_another"):
+            raise ValueError("Send either after_another or repick")
+        return value
 
 
 class Option(BaseModel):
@@ -168,6 +190,11 @@ class SessionResponse(BaseModel):
 
 class PriceRaiseRequest(BaseModel):
     price_limit_cents: PriceLimitCents
+    offering_id: uuid.UUID | None = Field(
+        default=None,
+        description="One of the options at this price, to be the pick. Ignored when it is not "
+        "among them now, or when a pick is open already.",
+    )
 
 
 class ResponseRequest(BaseModel):

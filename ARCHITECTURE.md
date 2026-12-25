@@ -312,7 +312,7 @@ All user-owned tables include `user_id`, and `created_at`/`updated_at` where app
 
 ### 7.1 Implemented today (migrations 0001–0012)
 
-Twenty-nine tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers, three for facts about pilot restaurants and two for after-meal answers. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067); 0011 adds after-meal answers (D068); 0012 adds two marks to `pilot_places` and the reason `area_changed` (D072).
+Twenty-nine tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers, three for facts about pilot restaurants and two for after-meal answers. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067); 0011 adds after-meal answers (D068); 0012 adds two marks to `pilot_places` and the reasons `area_changed` and `closer_pick` (D072).
 
 Under the pivot, the restaurant tables below (`user_place_states`, `visits`, and the place-shaped columns of `proposals`) become frozen, read-only history (D036). That is planned; today they are live.
 
@@ -426,7 +426,7 @@ For restaurants, the API at creation ranks every eligible candidate within 1,600
 - `place_id` — NOT NULL
 - `cuisine_id` — set for a restaurant, NULL for a dish
 - `dish_id`, `offering_id`, `pick_kind` (`familiar`, `adjacent`, `broader` or `well_known`) — set for a dish. `offering_id` becomes NULL when the offering is deleted
-- `superseded_at`, `superseded_reason` — the system replaced this unanswered dish (D037): `unpublished`, `closed`, `limits_changed`, `price_changed`, `place_removed` or `area_changed`
+- `superseded_at`, `superseded_reason` — the system replaced this unanswered dish (D037): `unpublished`, `closed`, `limits_changed`, `price_changed`, `place_removed`, `area_changed` or `closer_pick`. One with `closer_pick` never counts as shown (D072)
 - `sequence_number`
 - `total_score`
 - `score_components` JSONB
@@ -692,11 +692,13 @@ There are no device routes. Visit responses are place-shaped. A proposal has `ki
 
 `POST /v1/suggestion-sessions` takes `meal_window_key` and either `area` (the name of a pilot area; gives dishes) or `location` (`{latitude, longitude}`, transient, never logged or stored; gives restaurants). A repeat request for the same user and meal window returns the existing session whichever it carries, always with HTTP 201. If that session suggests dishes, POST first replaces an unanswered dish that can no longer be eaten, and looks again if it had found none; GET never changes anything. `picks_left` and `nothing_fits` (what got in the way, and a price increase that would help) are null for restaurants. Creating a session empties the candidate queues of the user's other sessions.
 
-Three things for picks near the user (D072):
+For picks near the user (D072):
 
 - `GET /v1/areas` gives `areas`, each with `id`, `name`, `group`, `dish_count`, `place_count` and `ready`.
-- `POST /v1/suggestion-options` takes `meal_window_key`, `area`, `nearby` (default false: add places with an exact point in neighboring areas) and `after_another` (default false: with a pick open, list what could follow an Another). It gives `session_id` (null without a session), `picks_left` and `options`: `offering_id`, `place_id`, `place_name`, `area`, `dish_id`, `dish_name`, `pick_kind`, `score` and `place_point` (`[latitude, longitude]`, or null when it is not exact). It refuses what opening a session refuses. The list is empty while a pick is open, and when no picks are left.
-- `POST /v1/suggestion-sessions` and an `another` response take an optional `offering_id`. If it is an option at that moment it becomes the pick, otherwise the server picks. An open pick is never changed by it. With any other response it gets `422 validation_error`.
+- `POST /v1/suggestion-options` takes `meal_window_key`, `area`, `nearby` (default false: add places with an exact point in neighboring areas), `after_another` (default false: with a pick open, list what could follow an Another), `repick` (default false: list what could replace an open pick made before the day of the meal; not together with `after_another`) and `price_limit_cents` (list what a price raise to this amount would give; it must be higher than the limit in force). It gives `session_id` (null without a session), `picks_left` and `options`: `offering_id`, `place_id`, `place_name`, `area`, `dish_id`, `dish_name`, `pick_kind`, `score` and `place_point` (`[latitude, longitude]`, or null when it is not exact). It refuses what opening a session refuses. The list is empty while a pick is open, and when no picks are left.
+- `POST /v1/suggestion-sessions`, a `price-raise` and an `another` response take an optional `offering_id`. If it is an option at that moment it becomes the pick, otherwise the server picks. Except with `repick`, an open pick is never changed by it. With any other response it gets `422 validation_error`.
+- `POST /v1/suggestion-sessions` takes `repick` (default false). On the day of the meal, `offering_id` may then replace an open pick made on an earlier day, while nothing in the session was answered. Otherwise the pick stays. A repeat changes nothing.
+- `GET /v1/meals/pending` items carry the restaurant's `address`, which can be null.
 
 `POST /v1/suggestion-sessions` with another `area` moves an existing dish session there, until Go or Not today. An unanswered pick that is not in the new area or a neighbor of it is replaced. An area without restaurants gets `422`.
 
@@ -740,6 +742,7 @@ A session that suggests dishes uses the same states, with these differences (D03
 - The next dish is ranked when it is needed, from current data. After the third Another the session is `exhausted`.
 - The next dish may be the phone's choice, `offering_id` (D072). It may be in a neighboring area.
 - A POST with another area moves the session (D072).
+- On the day of the meal, a POST with `repick` may replace a pick made before that day. The old one counts as never shown (D072).
 - A repeated POST may mark the unanswered dish superseded and pick again. That is not a response and does not use up a pick.
 - `no_candidates`, and `exhausted` with picks left, become `active` again if a repeated POST or a price increase finds a dish.
 

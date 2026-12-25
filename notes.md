@@ -10,6 +10,7 @@ Branch `server-switch/nearby-options`, from `main` at `1e79d3e`. Migration `0012
 - **Place facts:** `exact_point` and `chain`, optional in `places.csv`. An unknown area id is refused. The job now writes in a few large statements: 5,000 restaurants with 35,000 hours took 4 seconds on a local database.
 - **Next lunch:** opening it early already worked for any active day; there are tests for it now.
 - **Also fixed:** a query with more than 32,767 dishes or offerings would have failed, because PostgreSQL limits the values in one statement.
+- **Added after the first review:** `after_another` lists what could follow an Another. A price raise takes an `offering_id`, and the options take `price_limit_cents`. With `repick`, a pick made the evening before gives way on the day itself to a closer one, with the reason `closer_pick`; it then counts as never shown. Pending meals carry the restaurant's address.
 - **Awaiting the owner:** the choices in D072.
 
 ## 2026-12-25 — The live server updated, and the first real dishes published

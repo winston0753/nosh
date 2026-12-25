@@ -129,6 +129,7 @@ The code is `services/api/app/recommendations/dish_policy.py` and `dish_similari
 - **Loosening**, one step at a time: a shown dish counts in full towards its kind's least score; then the same restaurant may come twice; then any taste match will do.
 - **Eligible dishes** are mains that fit the meal and cost $4 to $80. Food limits, price and hours never loosen.
 - **The phone may choose** (D072). `rank()` gives everything the next pick could be: one kind, one loosening step, best first. The server takes the first. The phone may take another one that is closer; it knows the distance and the server does not. Neighboring areas add restaurants to the list but do not change its kind, unless the area itself has nothing.
+- **A pick made before the day of the meal** may give way on that day to one the phone chose by distance (D072). The old one counts as never shown: not toward three, not in the seven days, and not in the turn of the kinds.
 - **Stored with each pick:** its position in that list (over 1 means that the phone chose it), the kind, the score and its parts, the loosening step, how many offerings each filter alone kept out, and the policy version.
 
 ## 4. Evaluation

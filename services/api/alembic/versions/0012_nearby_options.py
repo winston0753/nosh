@@ -1,4 +1,4 @@
-"""Add the exact point and chain marks, and one more superseded reason (D072).
+"""Add the exact point and chain marks, and two more superseded reasons (D072).
 
 Revision ID: 0012
 Revises: 0011
@@ -10,15 +10,16 @@ Changes
   so a phone may measure the way to it.
 - ``pilot_places.is_chain``: the policy puts independent restaurants first.
 - ``proposals.superseded_reason`` may be ``area_changed``: the user moved to
-  another area.
+  another area, or ``closer_pick``: on the day itself the phone chose another dish
+  than the one picked before that day.
 
 Additive.  Existing rows get false.  New columns keep the grants of their table
 (migration 0002).
 
 Downgrade
 ---------
-Drops both columns.  ``area_changed`` becomes ``place_removed``, the nearest reason
-the old schema knows.
+Drops both columns.  Both reasons become ``place_removed``, the nearest reason the
+old schema knows.
 """
 
 from __future__ import annotations
@@ -54,13 +55,13 @@ def upgrade() -> None:
             "pilot_places",
             sa.Column(column, sa.Boolean, nullable=False, server_default=sa.false()),
         )
-    _replace_reasons(*_REASONS, "area_changed")
+    _replace_reasons(*_REASONS, "area_changed", "closer_pick")
 
 
 def downgrade() -> None:
     op.execute(
         "UPDATE proposals SET superseded_reason = 'place_removed' "
-        "WHERE superseded_reason = 'area_changed'"
+        "WHERE superseded_reason IN ('area_changed', 'closer_pick')"
     )
     _replace_reasons(*_REASONS)
     for column in ("is_chain", "exact_point"):
