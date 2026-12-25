@@ -11,7 +11,7 @@
  * UUID adapter that matches the API's AUTH_LOCAL_DEV=true mode.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import React, {
@@ -29,6 +29,8 @@ import type { AuthMode } from './config';
 import { supabase as defaultSupabase } from './supabase';
 
 const DEV_TOKEN_KEY = 'nosh_dev_token';
+/** Who was signed in last, for `keepOffline`.  Only the account's number. */
+const LAST_USER_KEY = 'nosh_last_user';
 
 export type AuthStatus = 'loading' | 'signed-out' | 'signed-in';
 
@@ -56,9 +58,15 @@ interface Props {
   children: ReactNode;
   /** Injected in tests; defaults to the app's client (null in local-dev mode). */
   supabase?: SupabaseClient | null;
+  /**
+   * Without a connection an old session cannot be renewed, and Supabase then reports none.
+   * With this the user stays signed in and the app can show what it has; requests
+   * fail as offline until the session is renewed (D073).
+   */
+  keepOffline?: boolean;
 }
 
-export function AuthProvider({ children, supabase = defaultSupabase }: Props) {
+export function AuthProvider({ children, supabase = defaultSupabase, keepOffline = false }: Props) {
   const queryClient = useQueryClient();
   const mode: AuthMode = supabase ? 'supabase' : 'local-dev';
   const [status, setStatus] = useState<AuthStatus>('loading');
@@ -73,10 +81,18 @@ export function AuthProvider({ children, supabase = defaultSupabase }: Props) {
   useEffect(() => {
     let active = true;
     if (supabase) {
-      supabase.auth.getSession().then(({ data }) => {
-        if (active) applyUser(data.session?.user.id ?? null);
-      });
-      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const restore = async () => {
+        const last = keepOffline ? await SecureStore.getItemAsync(LAST_USER_KEY).catch(() => null) : null;
+        // At once: finding out that there is no connection takes long.
+        if (last && active) applyUser(last);
+        const { data, error } = await supabase.auth.getSession();
+        if (!active || (last && !data.session && isAuthRetryableFetchError(error))) return;
+        applyUser(data.session?.user.id ?? null);
+      };
+      restore();
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        // The first event cannot tell "no connection" from "signed out"; `restore` can.
+        if (keepOffline && event === 'INITIAL_SESSION' && !session) return;
         if (active) applyUser(session?.user.id ?? null);
       });
       return () => {
@@ -90,7 +106,13 @@ export function AuthProvider({ children, supabase = defaultSupabase }: Props) {
     return () => {
       active = false;
     };
-  }, [supabase, applyUser]);
+  }, [supabase, applyUser, keepOffline]);
+
+  useEffect(() => {
+    if (!keepOffline || !supabase || status === 'loading') return;
+    const save = userId ? SecureStore.setItemAsync(LAST_USER_KEY, userId) : SecureStore.deleteItemAsync(LAST_USER_KEY);
+    save.catch(() => undefined); // only means a wait at the next start without a connection
+  }, [keepOffline, supabase, status, userId]);
 
   // Drop every cached query whenever the signed-in user changes.
   const previousUserId = useRef<string | null>(null);
@@ -108,7 +130,8 @@ export function AuthProvider({ children, supabase = defaultSupabase }: Props) {
     if (supabase) {
       return new NoshClient(async () => {
         const { data } = await supabase.auth.getSession();
-        return data.session?.access_token ?? null;
+        // Never another account's: a request can still run while somebody else signs in.
+        return data.session?.user.id === userId ? data.session.access_token : null;
       });
     }
     return new NoshClient(userId);

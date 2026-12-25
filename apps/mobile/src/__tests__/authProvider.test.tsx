@@ -11,7 +11,7 @@
  *  - local-dev mode stores the UUID token and signs out cleanly
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { AuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React, { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -225,4 +225,59 @@ test('the API client refuses to send a request without a token', async () => {
     status: 401,
   });
   expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+test('a token of another account is never sent', async () => {
+  const fake = fakeSupabase(sessionFor('user-a'));
+  await mount(fake.client);
+  // Somebody else has signed in, and this account's client still has a request to make.
+  fake.auth.getSession.mockResolvedValue({ data: { session: sessionFor('user-b') }, error: null });
+  await expect(latest.client!.getMealSchedule()).rejects.toMatchObject({ status: 401 });
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+describe('staying signed in without a connection (keepOffline)', () => {
+  const mountOffline = async (supabase: SupabaseClient) => {
+    await act(async () => {
+      renderer = create(
+        <QueryClientProvider client={new QueryClient()}>
+          <AuthProvider supabase={supabase} keepOffline>
+            <Probe
+              onValue={(value) => {
+                latest = value;
+              }}
+            />
+          </AuthProvider>
+        </QueryClientProvider>,
+      );
+    });
+  };
+  const noConnection = () => {
+    const fake = fakeSupabase(null);
+    // What Supabase gives when an old session cannot be renewed.
+    fake.auth.getSession.mockResolvedValue({ data: { session: null }, error: new AuthRetryableFetchError('x', 0) } as never);
+    return fake;
+  };
+
+  test('the last user stays, and requests fail as signed in without a token', async () => {
+    await mountOffline(fakeSupabase(sessionFor('user-a')).client);
+    await act(async () => renderer?.unmount());
+    const fake = noConnection();
+    await mountOffline(fake.client);
+    await act(async () => fake.auth.onAuthStateChange.mock.calls[0][0]('INITIAL_SESSION', null));
+    expect(latest).toMatchObject({ status: 'signed-in', userId: 'user-a' });
+    await expect(latest.client!.getMealSchedule()).rejects.toMatchObject({ code: 'unauthenticated' });
+  });
+  test('nobody was signed in: the sign-in shows', async () => {
+    await mountOffline(noConnection().client);
+    expect(latest.status).toBe('signed-out');
+  });
+  test('a session that has ended, and signing out, forget the user', async () => {
+    const fake = fakeSupabase(sessionFor('user-a'));
+    await mountOffline(fake.client);
+    expect([...mockStore.values()]).toEqual(['user-a']);
+    await act(async () => fake.setSession(null));
+    expect(latest.status).toBe('signed-out');
+    expect(mockStore.size).toBe(0);
+  });
 });
