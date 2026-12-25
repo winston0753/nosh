@@ -487,7 +487,91 @@ describe('You', () => {
   });
 });
 
+describe('dishes you love', () => {
+  const enjoyed = () => {
+    server.past('2026-01-03#lunch', 'far', USER);
+    server.account(USER).onboarding.loved = [10, 13];
+  };
+  it('lets a pin be removed in the account, and offers it for no dish enjoyed at lunch', async () => {
+    movedIn();
+    enjoyed();
+    mockParams = { ask: '2026-01-03#lunch' };
+    await open();
+    await pass(1000);
+    await press('ate-pick', 1500);
+    await press('enjoy-yes', 1500);
+    expect(has('loved-90')).toBe(true);
+    expect(has('unlove-90')).toBe(false);
+    expect(words()).toContain('Pinned dishes can be removed.');
+    expect(words()).toContain('3 dishes tried');
+    await press('unlove-13', 1000);
+    expect(has('loved-13')).toBe(false);
+    expect(server.account(USER).onboarding.loved).toEqual([10]);
+    expect(words()).toContain('2 dishes tried');
+    expect(JSON.stringify(server.calls) + JSON.stringify(storage.data)).not.toContain('unlove');
+    expect(storage.data[EVENTS_KEY]).toBeUndefined();
+  });
+  it('keeps a pin, and says so, without a connection', async () => {
+    movedIn();
+    enjoyed();
+    await open();
+    server.offline = true;
+    await press('unlove-13', 5000);
+    expect(alerts).toHaveBeenCalledWith('No connection', expect.any(String));
+    expect(has('loved-13')).toBe(true);
+  });
+  it('does not say that there are none, or show old ones, when they could not be loaded', async () => {
+    movedIn();
+    server.offline = true;
+    await open();
+    await pass(6000);
+    expect(words()).toContain('Your dishes could not be loaded.');
+    expect(words()).not.toContain('None yet');
+    expect(has('loved-list')).toBe(false);
+  });
+  it('never shows one account the pins that another left on the phone', async () => {
+    movedIn();
+    storage.data[MOVED_KEY] = JSON.stringify([USER, OTHER]);
+    server.offline = true;
+    let seeds: number[] | undefined;
+    const Probe = () => {
+      const { settings } = usePersonal();
+      React.useEffect(() => {
+        seeds = settings.seeds;
+      });
+      return null;
+    };
+    await open(<Probe />);
+    expect(seeds).toEqual([]);
+  });
+});
+
+it('closes an open question when its day ends, sends nothing, and asks again from the line', async () => {
+  movedIn();
+  await open();
+  await press('go', 7000);
+  await press('did-you-eat', 1000);
+  expect(has('ate-pick')).toBe(true);
+  await act(async () => jest.setSystemTime(new Date(2026, 0, 5, 15, 0, 5)));
+  await pass(31_000);
+  expect(has('ate-pick')).toBe(false);
+  expect(server.sent('POST', /meals$/)).toHaveLength(0);
+  await press('pending-banner', 1000);
+  await press('ate-pick', 1500);
+  expect(server.account(USER).journal).toMatchObject([{ outcome: 'ate_pick', meal_window_key: '2026-01-05#lunch' }]);
+});
+
 describe('leaving for good', () => {
+  it('comes back to the account when the phone cannot forget the sign-in', async () => {
+    movedIn();
+    await open();
+    const { deleteItemAsync } = jest.requireMock('expo-secure-store') as { deleteItemAsync: jest.Mock };
+    deleteItemAsync.mockRejectedValueOnce(new Error('Keychain'));
+    await press('sign-out');
+    await agree();
+    expect(alerts).toHaveBeenLastCalledWith('Something went wrong', 'Please try again.');
+    expect(has('home')).toBe(true);
+  });
   it('erases the server’s data, then the phone’s, signs out, and the same account can start over', async () => {
     movedIn();
     storage.data[EVENTS_KEY] = JSON.stringify([ate]);

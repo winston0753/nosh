@@ -32,7 +32,7 @@ export interface ServerReminderInput {
 export function pickText(c: Candidate): { title: string; body: string } {
   const text = reminderContent(c);
   // 0: the server could not say when it closes.
-  return c.openUntil > 0 ? text : { ...text, body: `${c.dish.name} at ${c.restaurant.name}. Your pick is waiting.` };
+  return c.openUntil > 0 ? text : { ...text, body: `${c.dish.name} at ${c.restaurant.name}. Open Nosh and slide to go.` };
 }
 
 export function serverReminders({ reminder, now, events, open, count }: ServerReminderInput): PlannedReminder[] {

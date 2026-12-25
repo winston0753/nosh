@@ -13,6 +13,8 @@ import { mapTestEnabled } from '../mapTest/enabled';
 import { syncReminder } from '../notifications';
 import { usePersonal } from '../PersonalProvider';
 import { useAccount } from '../source';
+import { saveProblem } from '../../server/api';
+import type { Account } from '../../server/ServerContext';
 import { AccountLeave, AccountLimits, ABOUT, withMapCredit } from '../../server/AccountSettings';
 import { formatReminderTime, shiftReminder, type ReminderSettings } from '../reminder';
 import DishCut from './DishCut';
@@ -66,8 +68,8 @@ function Credit({ line }: { line: string }) {
   );
 }
 
-/** Every loved dish, pinned or enjoyed at lunch, each with a button to take it off. */
-function LovedList() {
+/** Every loved dish, pinned or enjoyed at lunch, each with a button to take it off.  An account can only take off pins (D074). */
+function LovedList({ account }: { account: Account | null }) {
   const { data, settings, events, removeLoved } = usePersonal();
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -79,13 +81,15 @@ function LovedList() {
     setBusy(true);
     try {
       await removeLoved(id);
-    } catch {
-      Alert.alert('Could not save', 'Nothing was lost. Please try again.');
+    } catch (e) {
+      if (account) Alert.alert(...saveProblem(e));
+      else Alert.alert('Could not save', 'Nothing was lost. Please try again.');
     } finally {
       saving.current = false;
       setBusy(false);
     }
   };
+  if (account && !account.settings.foodLimits) return <Txt style={styles.body}>{account.settings.error ? 'Your dishes could not be loaded.' : 'One moment.'}</Txt>;
   if (!loved.length) return <Txt style={styles.body}>None yet; picks lean on what is popular.</Txt>;
   return (
     <View testID="loved-list">
@@ -101,16 +105,18 @@ function LovedList() {
               </Txt>
               {!d.pinned && <Txt style={styles.hint}>Enjoyed at lunch</Txt>}
             </View>
-            <Pressable
-              onPress={() => remove(d)}
-              disabled={busy}
-              style={styles.remove}
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${name} from dishes you love`}
-              testID={`unlove-${d.id}`}
-            >
-              <Cross color={SOFT} />
-            </Pressable>
+            {(d.pinned || !account) && (
+              <Pressable
+                onPress={() => remove(d)}
+                disabled={busy}
+                style={styles.remove}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${name} from dishes you love`}
+                testID={`unlove-${d.id}`}
+              >
+                <Cross color={SOFT} />
+              </Pressable>
+            )}
           </View>
         );
       })}
@@ -224,9 +230,9 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
       <AreaSheet visible={choosingArea} onClose={() => setChoosingArea(false)} />
 
       <Heading>Dishes you love</Heading>
-      <LovedList />
+      <LovedList account={account} />
       <Txt style={styles.hint}>
-        Dishes you say you enjoyed after lunch are added automatically. Removing one keeps its lunches in your journal.
+        Dishes you say you enjoyed after lunch are added automatically{account ? ' and stay here. Pinned dishes can be removed.' : '. Removing one keeps its lunches in your journal.'}
       </Txt>
       <Button
         label="Change pinned dishes"

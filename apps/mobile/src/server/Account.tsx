@@ -135,12 +135,13 @@ export default function Account({ api, userId, data, storage, areasError, retryA
     locateArea: (find) => (readyAreas.length ? phone.locateArea(find) : Promise.resolve({ kind: 'unknown' })),
     ...(today && {
       events: today.events,
-      // Until the account's own are there, those that this phone moved in with.
-      settings: { ...mine, seeds: settings?.foodLimits ? today.seeds : moved?.[0] === userId ? mine.seeds : NOTHING },
+      // Until the account's own are there, those that this phone moved in with.  After a second account they may be that one's.
+      settings: { ...mine, seeds: settings?.foodLimits ? today.seeds : moved?.length === 1 && moved[0] === userId ? mine.seeds : NOTHING },
       updateSettings: async ({ seeds, ...rest }) => {
         if (seeds) await settings?.saveLoved(seeds);
         return updateSettings(rest);
       },
+      removeLoved: async (dishId) => settings?.removeLoved(dishId),
       append: async (e) => {
         if (e.type === 'handoff') today.handoff(e.mode, e.app);
         return e.type === 'handoff';

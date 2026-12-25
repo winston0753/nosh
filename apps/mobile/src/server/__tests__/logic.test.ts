@@ -285,7 +285,7 @@ describe('reminders', () => {
   });
   it('claims no closing time that is not known', () => {
     const c = toCandidate(proposal(card({ open_until: null })), context);
-    expect(c && pickText(c).body).toBe('Beta Broth Noodles at Alpha Kitchen. Your pick is waiting.');
+    expect(c && pickText(c).body).toBe('Beta Broth Noodles at Alpha Kitchen. Open Nosh and slide to go.');
   });
   it('is quiet about a lunch that is answered or has nothing, and when it is off', () => {
     expect(plan({ windowKey: KEY, pick: null, nothing: true }).map((r) => r.windowKey)).not.toContain(KEY);
