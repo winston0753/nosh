@@ -70,6 +70,8 @@ export interface Atlas {
   places: ReadonlyMap<number, Place>;
   /** How alike two dishes eat, 0 when there is no road between them. */
   likeness: (a: number, b: number) => number;
+  /** Every road that ends at one of these dishes, by the dish at its other end: how alike it eats to each of them. */
+  roadsTo: (ids: ReadonlySet<number>) => ReadonlyMap<number, ReadonlyMap<number, number>>;
   /** Lunch dishes in each region. */
   lunchCounts: Readonly<Record<RegionName, number>>;
 }
@@ -103,15 +105,23 @@ export function buildAtlas(data: PilotData): Atlas {
     if (lunch.has(dishId)) lunchCounts[region] += 1;
   }
 
-  const roads = new Map<number, number>();
-  // Numbers, not text: this runs for thousands of pairs when the app opens.
-  const pair = (a: number, b: number) => Math.min(a, b) * 1_000_000 + Math.max(a, b);
-  for (const [key, list] of Object.entries(data.nb)) {
-    for (const [other, score] of list) {
-      if (score < ROAD_MIN) continue;
-      const k = pair(Number(key), other);
-      roads.set(k, Math.max(roads.get(k) ?? 0, score));
-    }
-  }
-  return { places, likeness: (a, b) => roads.get(pair(a, b)) ?? 0, lunchCounts };
+  // Looked up when asked for: with every dish of the Bay Area there are too many pairs to go through at launch.
+  const nb = data.nb;
+  const oneWay = (a: number, b: number) => nb[a]?.find((n) => n[0] === b)?.[1] ?? 0;
+  const likeness = (a: number, b: number) => {
+    const score = Math.max(oneWay(a, b), oneWay(b, a));
+    return score < ROAD_MIN ? 0 : score;
+  };
+  const roadsTo = (ids: ReadonlySet<number>) => {
+    const out = new Map<number, Map<number, number>>();
+    const add = (from: number, to: number, score: number) => {
+      if (score < ROAD_MIN) return;
+      const roads = out.get(from) ?? new Map<number, number>();
+      out.set(from, roads.set(to, Math.max(roads.get(to) ?? 0, score)));
+    };
+    for (const id of ids) for (const n of nb[id] ?? []) add(n[0], id, n[1]);
+    if (ids.size > 0) for (const key of Object.keys(nb)) for (const n of nb[key]) if (ids.has(n[0])) add(Number(key), n[0], n[1]);
+    return out;
+  };
+  return { places, likeness, roadsTo, lunchCounts };
 }

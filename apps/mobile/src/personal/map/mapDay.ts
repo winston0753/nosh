@@ -54,65 +54,85 @@ export function mapHistory(events: readonly NoshEvent[], seeds: readonly number[
   return { tried: [...new Set([...eaten.slice(0, 1), ...loved, ...eaten])], loved, last };
 }
 
-interface Rules {
-  atlas: Atlas;
-  history: MapHistory;
-  picks: readonly number[];
-  dayKey: string;
-  rank: ReadonlyMap<number, number>;
-  /** Tried dishes that have a place on the map, and the regions they are in. */
-  eatenIn: ReadonlySet<RegionName>;
-  /** A different number for every dish each day, worked out once: scoring runs thousands of times. */
-  turn: ReadonlyMap<number, number>;
+/** A dish with everything `score` needs from it, worked out once: scoring runs thousands of times. */
+interface Rated extends Place {
+  /** One bit for each region. */
+  bit: number;
+  /** Its place among the tried dishes, or -1. */
+  order: number;
+  /** What it adds whatever else is on the map: as a pick, and as a tried dish. */
+  own: number;
+  /** Untried: the tried dishes it eats like, the best of those roads, and what it adds apart from them. */
+  roads: ReadonlyMap<number, number> | undefined;
+  link: number;
+  familiar: number;
+  /** A different number for every dish each day. */
+  turn: number;
 }
 
-function linkToTried(r: Rules, id: number): number {
-  let best = 0;
-  for (const t of r.rank.keys()) best = Math.max(best, r.atlas.likeness(id, t));
-  return best;
+interface Rules {
+  /** How many tried dishes have a place on the map, and the regions they are in, as bits. */
+  tried: number;
+  eatenIn: number;
+}
+
+const bitOf = (region: RegionName) => 1 << REGION_NAMES.indexOf(region);
+
+/** How alike an untried dish eats to the tried one on the map that it follows best. */
+function nearest(t: Rated, towns: readonly Rated[]): number {
+  let near = 0;
+  if (t.roads) for (const h of towns) if (h.order >= 0) near = Math.max(near, t.roads.get(h.dishId) ?? 0);
+  return near;
 }
 
 /** How good a set of towns is.  The weights only encode the order of the rules above. */
-function score(towns: readonly Place[], r: Rules, links: (id: number) => number): number {
+function score(towns: readonly Rated[], r: Rules): number {
   let total = 0;
   let tried = 0;
   let wild = 0;
-  const untriedIn = new Set<RegionName>();
-  const triedIn = new Set<RegionName>();
-  const here = towns.filter((t) => r.rank.has(t.dishId));
+  let untriedIn = 0;
+  let triedIn = 0;
   for (const t of towns) {
-    const pick = r.picks.indexOf(t.dishId);
-    if (pick === 0) total += 1_000_000;
-    else if (pick > 0) total += 4_000 - pick * 200;
-    const order = r.rank.get(t.dishId);
-    if (order !== undefined) {
+    total += t.own;
+    if (t.order >= 0) {
       tried += 1;
-      triedIn.add(t.region);
-      if (t.dishId === r.history.last) total += 1_500;
-      total += Math.max(0, 200 - order * 10);
+      triedIn |= t.bit;
       continue;
     }
-    untriedIn.add(t.region);
-    const link = links(t.dishId);
-    if (link === 0) wild += 1;
+    untriedIn |= t.bit;
+    if (!t.roads) wild += 1;
     // A next step is best when the dish it follows is on the map too.
-    const near = Math.max(0, ...here.map((h) => r.atlas.likeness(h.dishId, t.dishId)));
-    total += near * 1_100 + link * 100 + (5 - t.fam) * 10;
+    total += nearest(t, towns) * 1_100 + t.link * 100 + t.familiar;
     // A different few come forward each day.
-    total += r.turn.get(t.dishId) ?? 0;
+    total += t.turn;
   }
-  for (const region of REGION_NAMES) {
-    if (!untriedIn.has(region)) total -= 100_000;
-    if (r.eatenIn.has(region) && !triedIn.has(region)) total -= 2_500;
+  for (let bit = 1; bit < 1 << REGION_NAMES.length; bit <<= 1) {
+    if (!(untriedIn & bit)) total -= 100_000;
+    if (r.eatenIn & bit && !(triedIn & bit)) total -= 2_500;
   }
-  total -= 1_800 * Math.abs(Math.min(TRIED_TOWNS, r.rank.size) - tried);
+  total -= 1_800 * Math.abs(Math.min(TRIED_TOWNS, r.tried) - tried);
   // With nothing tried yet every town would be a wild card.
-  if (r.rank.size > 0) total -= 1_200 * Math.abs(1 - wild);
+  if (r.tried > 0) total -= 1_200 * Math.abs(1 - wild);
   return total;
 }
 
-const missingRegion = (towns: readonly Place[], r: Rules) =>
-  REGION_NAMES.some((region) => !towns.some((t) => t.region === region && !r.rank.has(t.dishId)));
+/**
+ * The arrivals worth scoring.  Untried dishes for one spot, all with roads or all
+ * without, change the rest of the map in the same way, so one that adds less at best
+ * than another adds at least cannot win.  Far fewer are left, and the answer is the same.
+ */
+function contenders(arrivals: readonly Rated[], current: readonly Rated[]): Rated[] {
+  const open = (p: Rated) => p.order < 0 && p.own === 0;
+  const group = (p: Rated) => (p.roads ? `${p.id}+` : p.id);
+  const least = (p: Rated) => p.link * 100 + p.familiar + p.turn;
+  const sure = new Map<string, number>();
+  for (const p of arrivals) if (open(p)) sure.set(group(p), Math.max(sure.get(group(p)) ?? 0, least(p)));
+  // The dish it follows may be the one that leaves, so `nearest` is only the best case.
+  return arrivals.filter((p) => !open(p) || least(p) + nearest(p, current) * 1_100 > (sure.get(group(p)) ?? 0) - 0.001);
+}
+
+const missingRegion = (towns: readonly Rated[]) =>
+  REGION_NAMES.some((region) => !towns.some((t) => t.region === region && t.order < 0));
 
 export function selectDayMap(
   atlas: Atlas,
@@ -125,30 +145,40 @@ export function selectDayMap(
 ): DaySet {
   const known = history.tried.filter((id) => atlas.places.has(id));
   const rank = new Map(known.map((id, i) => [id, i]));
+  const wanted = picks.filter((id) => atlas.places.has(id));
+  const roads = atlas.roadsTo(new Set(known));
   const rules: Rules = {
-    atlas,
-    history,
-    picks: picks.filter((id) => atlas.places.has(id)),
-    dayKey,
-    rank,
-    eatenIn: new Set(known.map((id) => (atlas.places.get(id) as Place).region)),
-    turn: new Map([...atlas.places.keys()].map((id) => [id, hash(id, dayKey) % 260])),
+    tried: rank.size,
+    eatenIn: known.reduce((bits, id) => bits | bitOf((atlas.places.get(id) as Place).region), 0),
   };
-  const linkCache = new Map<number, number>();
-  const links = (id: number) => {
-    let v = linkCache.get(id);
-    if (v === undefined) linkCache.set(id, (v = linkToTried(rules, id)));
-    return v;
+  const rate = (p: Place): Rated => {
+    const order = rank.get(p.dishId) ?? -1;
+    const pick = wanted.indexOf(p.dishId);
+    const mine = order < 0 ? roads.get(p.dishId) : undefined;
+    return {
+      ...p,
+      bit: bitOf(p.region),
+      order,
+      own:
+        (pick === 0 ? 1_000_000 : pick > 0 ? 4_000 - pick * 200 : 0) +
+        (order < 0 ? 0 : (p.dishId === history.last ? 1_500 : 0) + Math.max(0, 200 - order * 10)),
+      roads: mine,
+      link: mine ? Math.max(...mine.values()) : 0,
+      familiar: (5 - p.fam) * 10,
+      turn: hash(p.dishId, dayKey) % 260,
+    };
   };
   const pool = [...atlas.places.values()]
-    .filter((p) => p.lunch || rank.has(p.dishId) || rules.picks.includes(p.dishId))
-    .sort((a, b) => a.dishId - b.dishId);
+    .filter((p) => p.lunch || rank.has(p.dishId) || wanted.includes(p.dishId))
+    .sort((a, b) => a.dishId - b.dishId)
+    .map(rate);
+  const rated = new Map(pool.map((p) => [p.dishId, p]));
 
-  // The last map, without dishes that have left the data.
+  // The last map, without dishes that have left the data, and untried ones that this area does not serve.
   const seen = new Set<string>();
-  let towns: Place[] = [];
+  let towns: Rated[] = [];
   for (const id of previousSet?.towns ?? []) {
-    const p = atlas.places.get(id);
+    const p = rated.get(id);
     if (p && !seen.has(p.id) && towns.length < TOWNS) {
       seen.add(p.id);
       towns.push(p);
@@ -157,14 +187,13 @@ export function selectDayMap(
   const size = Math.min(TOWNS, new Set(pool.map((p) => p.id)).size);
 
   /** The best map one arrival away: into the arrival's own spot, or an empty one while another town leaves. */
-  const step = (current: Place[], arrivals: readonly Place[], must = false): Place[] => {
+  const step = (current: Rated[], arrivals: readonly Rated[], must = false): Rated[] => {
     let best = current;
-    let bestScore = must || current.length < size ? -Infinity : score(current, rules, links);
+    let bestScore = must || current.length < size ? -Infinity : score(current, rules);
     const shown = new Set(current.map((t) => t.dishId));
-    for (const p of arrivals) {
-      if (shown.has(p.dishId)) continue;
+    for (const p of contenders(arrivals.filter((a) => !shown.has(a.dishId)), current)) {
       const holder = current.findIndex((t) => t.id === p.id);
-      const options: Place[][] =
+      const options: Rated[][] =
         holder >= 0
           ? current.length < size
             ? [] // fill empty spots first
@@ -173,7 +202,7 @@ export function selectDayMap(
             ? [[...current, p]]
             : current.map((_, i) => current.map((t, k) => (k === i ? p : t)));
       for (const option of options) {
-        const s = score(option, rules, links);
+        const s = score(option, rules);
         if (s > bestScore) {
           best = option;
           bestScore = s;
@@ -188,14 +217,14 @@ export function selectDayMap(
     if (next === towns) break;
     towns = next;
   }
-  const first = rules.picks[0];
+  const first = wanted[0];
   if (previousSet?.dayKey === dayKey) {
     if (first !== undefined) towns = step(towns, pool.filter((p) => p.dishId === first));
   } else {
     // A first map may improve until it settles; a later one gets MAX_SWAPS changes,
     // and more only while a region has no untried town.
     const limit = previousSet ? MAX_SWAPS : 60;
-    for (let i = 0; i < limit || (i < 60 && missingRegion(towns, rules)); i += 1) {
+    for (let i = 0; i < limit || (i < 60 && missingRegion(towns)); i += 1) {
       const next = step(towns, pool);
       if (next === towns) break;
       towns = next;
@@ -203,7 +232,7 @@ export function selectDayMap(
   }
   const eaten = justEaten === null ? undefined : atlas.places.get(justEaten);
   if (eaten && !towns.some((t) => t.dishId === justEaten || (t.id === eaten.id && t.dishId === first)))
-    towns = step(towns, [eaten], true);
+    towns = step(towns, [rated.get(eaten.dishId) ?? rate(eaten)], true);
   const order = new Map(SPOTS.map((s, i) => [s.id, i]));
   towns.sort((a, b) => (order.get(a.id) as number) - (order.get(b.id) as number));
   return { dayKey, towns: towns.map((t) => t.dishId) };

@@ -1,5 +1,5 @@
 /**
- * Today's picks in order, as plain functions over the existing ranking (`rankLunch`),
+ * Today's picks in order, as plain functions over the existing ranking (`topPick`),
  * passes (D055) and reminder rules.  Nothing here scores a dish.
  *
  * The screen shows one pick but needs the next ones too, for "Swipe up for …" and
@@ -7,9 +7,9 @@
  * front, so what the pill promises is exactly what the swipe brings.
  */
 
-import { announcedFirst, DECK_SIZE } from './deck';
+import { DECK_SIZE } from './deck';
 import type { MealSession } from './events';
-import { candidateKey, rankLunch, type Candidate, type RankInput } from './rank';
+import { candidateKey, topPick, type Candidate, type RankInput } from './rank';
 import { openPicks, type ShownPicks } from './recent';
 import type { AnnouncedPicks } from './reminder';
 import type { PilotData } from './types';
@@ -36,10 +36,8 @@ export interface LunchPicks {
  * leads, so it does not change under the user; else the one the reminder named.
  */
 function front(i: PicksInput, skip: readonly string[], penalties: Readonly<Record<string, number>>): Candidate | undefined {
-  const { candidates } = rankLunch(i.data, { ...i.rank, skip, penalties });
-  const keys = new Set(candidates.map((c) => candidateKey(c.dishId, c.restaurant.name)));
-  const lead = openPicks(i.shown, i.windowKey, skip).find((k) => keys.has(k)) ?? i.announced[i.windowKey];
-  return announcedFirst(candidates, lead)[0];
+  const named = i.announced[i.windowKey];
+  return topPick(i.data, { ...i.rank, skip, penalties }, [...openPicks(i.shown, i.windowKey, skip), ...(named ? [named] : [])]);
 }
 
 export function lunchPicks(i: PicksInput): LunchPicks {

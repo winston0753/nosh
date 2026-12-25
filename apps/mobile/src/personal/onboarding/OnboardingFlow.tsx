@@ -9,10 +9,11 @@
 
 import { StatusBar } from 'expo-status-bar';
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FindArea } from '../area/phone';
+import SearchField from '../components/SearchField';
 import { searchDishes } from '../data';
 import { dishCut } from '../dishCuts';
 import BigBar from '../home/BigBar';
@@ -31,7 +32,7 @@ import { usePersonal } from '../PersonalProvider';
 import { formatReminderTime, shiftReminder, type ReminderSettings } from '../reminder';
 import { TAB_BAR } from '../taste/layout';
 import { CREAM, INK, MAX_TEXT_SCALE, ORANGE, REGION_FILL, REGION_KEY, RULE, SHEET, SOFT } from '../taste/theme';
-import Txt, { useFace } from '../taste/Txt';
+import Txt from '../taste/Txt';
 import type { PilotData } from '../types';
 import AreaStep from './AreaStep';
 import {
@@ -46,7 +47,8 @@ const SIDE = 20;
 /** The pinning sheet without the home indicator's space.  Fixed, so that the map can be placed without measuring. */
 const PIN_SHEET = 276;
 const NUDGE_SHEET = 322;
-const TILE = 78;
+/** Wide enough for "Cheeseburger" on one line, also in bold. */
+const TILE = 82;
 const ALL_REGIONS: ReadonlySet<RegionName> = new Set(REGION_NAMES);
 const NO_REGIONS: ReadonlySet<RegionName> = new Set();
 const ROAD = [helloRoad()];
@@ -428,28 +430,13 @@ interface SearchProps {
 /** The field is above the list, so the keyboard can only cover the end of the list, which scrolls. */
 function Search({ data, dishes, pins, query, top, bottom, onQuery, onClose, onToggle }: SearchProps) {
   const { area } = usePersonal();
-  const face = useFace('semibold');
   const hits = useMemo(() => searchDishes(data, query, [], OFFERED), [data, query]);
   const q = query.trim();
   return (
     <View style={[styles.search, { paddingTop: top }]} accessibilityViewIsModal testID="search">
       <View style={styles.searchRow}>
-        <View style={styles.field}>
-          <Magnifier color={INK} size={20} />
-          <TextInput
-            value={query}
-            onChangeText={onQuery}
-            autoFocus
-            autoCorrect={false}
-            placeholder="Dish name"
-            placeholderTextColor={SOFT}
-            style={[styles.input, face]}
-            maxFontSizeMultiplier={MAX_TEXT_SCALE}
-            clearButtonMode="while-editing"
-            returnKeyType="search"
-            accessibilityLabel="Find another dish"
-            testID="search-input"
-          />
+        <View style={styles.fill}>
+          <SearchField value={query} onChangeText={onQuery} placeholder="Dish name" label="Find another dish" autoFocus testID="search-input" />
         </View>
         <Pressable onPress={onClose} style={styles.close} accessibilityRole="button" testID="search-done">
           <Txt w="bold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={styles.closeText}>Done</Txt>
@@ -524,7 +511,7 @@ const styles = StyleSheet.create({
     position: 'absolute', right: 5, top: 2, width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#ffffff',
     backgroundColor: ORANGE, alignItems: 'center', justifyContent: 'center',
   },
-  name: { fontSize: 12.5, lineHeight: 15, color: INK, textAlign: 'center', marginTop: 4, width: TILE - 6 },
+  name: { fontSize: 12.5, lineHeight: 15, color: INK, textAlign: 'center', marginTop: 4, width: TILE - 1 },
   under: { height: 44, alignItems: 'center', justifyContent: 'center' },
   underText: { fontSize: 15, color: INK },
   link: { textDecorationLine: 'underline' },
@@ -541,8 +528,6 @@ const styles = StyleSheet.create({
   allow: { fontSize: 14, lineHeight: 18, textAlign: 'center', color: '#5d4c3d', marginTop: 8 },
   search: { ...StyleSheet.absoluteFill, backgroundColor: SHEET, paddingHorizontal: SIDE },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  field: { flex: 1, height: 50, borderRadius: 25, backgroundColor: '#f1e6d4', flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 15 },
-  input: { flex: 1, height: 50, fontSize: 17, color: INK },
   close: { height: 48, paddingLeft: 12, paddingRight: 4, justifyContent: 'center' },
   closeText: { fontSize: 16, color: INK },
   found: { fontSize: 14, lineHeight: 20, color: SOFT, marginTop: 10, marginBottom: 4 },

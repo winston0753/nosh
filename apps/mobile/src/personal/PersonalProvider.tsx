@@ -15,8 +15,8 @@ import React, {
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
-import { AREAS, areaById, dataIn, readyAreas as areasWithDishes, restaurantOf, type Area } from './area/areas';
-import { acrossBorder, placesFor, type Distances } from './area/nearby';
+import { AREAS, areaById, dataIn, picksIn, readyAreas as areasWithDishes, restaurantOf, type Area } from './area/areas';
+import { acrossBorder, leftBehind, placesFor, type Distances } from './area/nearby';
 import type { FindArea, Found } from './area/phone';
 import type { PilotDataResult } from './data';
 import {
@@ -42,6 +42,7 @@ import {
   markEarly,
   parseEarly,
   parseShown,
+  putLast,
   type EarlyPicks,
   type ShownPicks,
 } from './recent';
@@ -63,7 +64,7 @@ export interface PersonalContextValue {
   nearby: PilotDataResult;
   /** How far each restaurant is; null when the phone's position is not used or not known, or lunch is tomorrow. */
   distances: Distances | null;
-  /** Restaurants just outside the area, where a pick already on screen may be; none unless following the phone. */
+  /** Restaurants just outside the area, where a pick already on screen may be; none unless following the phone, and none it has left behind. */
   across: Restaurant[];
   /** Today waits a moment for the phone's position, because a pick on screen no longer changes. */
   holding: boolean;
@@ -151,6 +152,8 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const look = useRef(0);
   /** From the phone's last look.  In memory only: never saved, sent or logged (D070). */
   const [measured, setMeasured] = useState<{ distances: Distances; at: number } | null>(null);
+  /** The restaurants the phone was too far from at that look, to keep a pick made there (D071).  Outlives `measured`, so that such a pick does not come back; in memory only too. */
+  const [behind, setBehind] = useState<readonly Restaurant[]>([]);
   /** The app has just come to the front, and the phone may still be looking. */
   const [waiting, setWaiting] = useState(true);
   /** The branches this lunch's picks were on screen with.  Those from before its day (`ahead`) make room for the ones of the day itself. */
@@ -282,19 +285,6 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     if (epoch !== reminderEpoch()) await storage.removeItem(SHOWN_KEY);
   };
 
-  const markShown = async (windowKey: string, pick: string, place?: Restaurant) => {
-    const ahead = !isDayOf(windowKey);
-    if (place) {
-      setSeen((was) => {
-        const places = was.windowKey === windowKey && was.ahead === ahead ? was.places : [];
-        return places.some((p) => p.name === place.name) ? was : { windowKey, ahead, places: [...places, place] };
-      });
-    }
-    // Not following, there is nothing to wait for: the pick stays put, also when location is turned on later.
-    const nextEarly = ahead && !settingsRef.current.area.follow ? earlyRef.current : markEarly(earlyRef.current, shownRef.current, windowKey, pick, ahead);
-    await saveShown(earlyLast(addShown(shownRef.current, windowKey, pick), nextEarly, windowKey), nextEarly);
-  };
-
   const saveMapSet = async (next: DaySet) => {
     if (sameDaySet(mapSet, next)) return;
     setMapSet(next);
@@ -307,6 +297,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const eraseAll = async () => {
     look.current += 1;
     setMeasured(null);
+    setBehind([]);
     setSeen({ windowKey: '', ahead: false, places: [] });
     bumpReminderEpoch(); // a reschedule in flight must not write its picks back
     await store.clear();
@@ -358,7 +349,10 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     const last = earlyFor(early, wk);
     return distances && last.length ? picks.filter((p) => !last.includes(p)) : picks;
   }, [shown, early, wk, distances]);
-  const across = useMemo(() => (bundled.ok && follow ? acrossBorder(bundled.data, area) : []), [bundled, follow, area]);
+  const across = useMemo(
+    () => (bundled.ok && follow ? acrossBorder(bundled.data, area).filter((r) => !behind.includes(r)) : []),
+    [bundled, follow, area, behind],
+  );
   const nearby = useMemo<PilotDataResult>(() => {
     if (!bundled.ok || !data.ok || !follow || !lunch.isToday) return data;
     const places = placesFor({
@@ -376,6 +370,22 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     waiting && follow && !locationOff && lunch.isToday && !distances && (shown[wk] ?? []).every((p) => earlyFor(early, wk).includes(p)) && !told &&
     sessionFor(events, wk).state === 'pick';
 
+  const markShown = async (windowKey: string, pick: string, place?: Restaurant) => {
+    const ahead = !isDayOf(windowKey);
+    if (place) {
+      setSeen((was) => {
+        const places = was.windowKey === windowKey && was.ahead === ahead ? was.places : [];
+        return places.some((p) => p.name === place.name) ? was : { windowKey, ahead, places: [...places, place] };
+      });
+    }
+    // Not following, there is nothing to wait for: the pick stays put, also when location is turned on later.
+    const nextEarly = ahead && !settingsRef.current.area.follow ? earlyRef.current : markEarly(earlyRef.current, shownRef.current, windowKey, pick, ahead);
+    let next = addShown(shownRef.current, windowKey, pick);
+    // Those of another area go last, so that this one leads, in the reminder and after a restart too.
+    if (nearby.ok) next = putLast(next, windowKey, (next[windowKey] ?? []).filter((p) => !picksIn(nearby.data, [p]).length));
+    await saveShown(earlyLast(next, nextEarly, windowKey), nextEarly);
+  };
+
   const locateArea = async (find: FindArea) => {
     look.current += 1;
     const mine = look.current;
@@ -392,6 +402,10 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     // Together with the area, so that Today never picks with the one and not the other.
     const measure = () => {
       setMeasured(found.distances && { distances: found.distances, at: clock().getTime() });
+      if (found.distances && bundled.ok) {
+        const far = leftBehind(acrossBorder(bundled.data, use ?? area), found.distances);
+        setBehind((had) => (had.length === far.length && far.every((r, i) => r === had[i]) ? had : far)); // the same list plans no reminders again
+      }
       setWaiting(false);
     };
     const was = settingsRef.current.area;
@@ -410,6 +424,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const setArea = async (id: string) => {
     dropLook();
     setMeasured(null);
+    setBehind([]);
     await updateSettings({ area: { id, follow: false } });
     setElsewhere(null);
     setMovedAt(null);

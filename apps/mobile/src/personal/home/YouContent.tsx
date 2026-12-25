@@ -1,5 +1,6 @@
 /** Journal rows and settings, shared by the You tab and their own screens. */
 
+import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Switch, View } from 'react-native';
@@ -52,6 +53,21 @@ export function Heading({ children }: { children: string }) {
     <Txt w="display" style={styles.h2} accessibilityRole="header">
       {children}
     </Txt>
+  );
+}
+
+/** Where data comes from.  An address in the line opens: OpenStreetMap's terms ask for a working link. */
+function Credit({ line }: { line: string }) {
+  const address = /(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:\/[\w/-]*)?$/.exec(line)?.[0];
+  if (!address) return <Txt style={styles.hint}>{line}</Txt>;
+  const open = () => Linking.openURL(address.startsWith('http') ? address : `https://${address}`).catch(() => undefined);
+  return (
+    <Pressable onPress={open} accessibilityRole="link" accessibilityLabel={line} style={styles.credit} testID="credit">
+      <Txt style={styles.hint}>
+        {line.slice(0, -address.length)}
+        <Txt style={[styles.hint, styles.address]}>{address}</Txt>
+      </Txt>
+    </Pressable>
   );
 }
 
@@ -182,11 +198,14 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
 
       <Heading>About this build</Heading>
       <Txt style={styles.body}>
-        Personal build. {data.ok ? `${area.name} data from ${data.data.built}. ` : ''}Menus come from restaurants’
+        Personal build. {data.ok ? `Data from ${data.data.built}. ` : ''}Menus come from restaurants’
         own websites and from delivery apps, whose prices can be higher. Dish matches are generated, and AI agents have
         reviewed only some, so check the menu before you go. Everything you do in Nosh stays on this phone; there is no
         account and no server.
       </Txt>
+      {data.ok && data.data.credits?.map((line) => (
+        <Credit key={line} line={line} />
+      ))}
       <PrivacyPolicyLink textStyle={styles.link} />
       <Pressable onPress={erase} accessibilityRole="button" style={styles.erase} testID="erase">
         <Txt w="bold" style={styles.eraseText}>
@@ -233,6 +252,8 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 21, color: INK },
   hint: { fontSize: 13.5, lineHeight: 18, color: SOFT },
   label: { fontSize: 16, color: INK },
+  credit: { minHeight: 44, justifyContent: 'center' },
+  address: { textDecorationLine: 'underline' },
   link: { fontSize: 15, color: INK, textDecorationLine: 'underline', paddingVertical: 8 },
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14 },
   gapAbove: { marginTop: 10 },

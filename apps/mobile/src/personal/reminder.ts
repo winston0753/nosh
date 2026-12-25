@@ -24,7 +24,7 @@ import { formatMinutes } from './data';
 import { DECK_SIZE } from './deck';
 import { sessionFor, tasteInputs, type NoshEvent } from './events';
 import { LUNCH_WINDOW_END, currentLunchWindow, localDate } from './mealWindow';
-import { candidateKey, rankLunch, type Candidate } from './rank';
+import { candidateKey, topPick, type Candidate } from './rank';
 import { RECENT_DAYS, daysBetween, openPicks, recentDishes, type ShownPicks } from './recent';
 import type { PilotData, Restaurant } from './types';
 
@@ -156,24 +156,26 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
     const skip = data ? picksIn(data, session.skip) : session.skip;
     // Answered, or all three picks passed: nothing left to announce.
     if (session.state !== 'pick' || skip.length >= DECK_SIZE) continue;
-    const ranked = data
-      ? rankLunch(data, {
-          day: lw.day,
-          minute: Math.max(lw.defaultMinute, lw.nowMinute),
-          liked: taste.liked,
-          tried: taste.tried,
-          recent: recentDishes(lw.key, { shown: input.shown ?? {}, announced: named, events }),
-          skip,
-          penalties: session.penalties,
-        }).candidates
-      : [];
     // A pick already on screen for this lunch stays.  If it cannot be ranked at
     // the reminder's time, the text is generic rather than naming another dish.
     const seenPicks = openPicks(input.shown ?? {}, lw.key, skip);
     const open = data ? picksIn(data, seenPicks) : seenPicks;
-    const keyOf = (c: Candidate) => candidateKey(c.dishId, c.restaurant.name);
-    const lead = open.find((k) => ranked.some((c) => keyOf(c) === k));
-    const top = (open.length ? ranked.find((c) => keyOf(c) === lead) : ranked[0]) ?? null;
+    const best = data
+      ? topPick(
+          data,
+          {
+            day: lw.day,
+            minute: Math.max(lw.defaultMinute, lw.nowMinute),
+            liked: taste.liked,
+            tried: taste.tried,
+            recent: recentDishes(lw.key, { shown: input.shown ?? {}, announced: named, events }),
+            skip,
+            penalties: session.penalties,
+          },
+          open,
+        )
+      : undefined;
+    const top = best && (!open.length || open.includes(candidateKey(best.dishId, best.restaurant.name))) ? best : null;
     const announced = top ? candidateKey(top.dishId, top.restaurant.name) : null;
     if (announced) named[lw.key] = announced;
     out.push({

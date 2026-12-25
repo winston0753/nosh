@@ -15,10 +15,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const textList = (value: unknown) => (Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : undefined);
+
 /** Check the top-level shape.  Deep checks would cost startup time for little gain. */
 export function parsePilotData(raw: unknown): PilotDataResult {
   if (!isRecord(raw) || Object.keys(raw).length === 0) return { ok: false, reason: 'missing' };
   const { restaurants, dishes, nb } = raw;
+  const ready = textList(raw.ready);
+  const credits = textList(raw.credits);
   if (!Array.isArray(restaurants) || !isRecord(dishes) || !isRecord(nb)) {
     return { ok: false, reason: 'invalid' };
   }
@@ -33,6 +37,8 @@ export function parsePilotData(raw: unknown): PilotDataResult {
       restaurants: restaurants as PilotData['restaurants'],
       dishes: dishes as PilotData['dishes'],
       nb: nb as PilotData['nb'],
+      ...(ready && { ready }),
+      ...(credits && { credits }),
     },
   };
 }

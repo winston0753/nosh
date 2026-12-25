@@ -12,6 +12,8 @@ export type Distances = Readonly<Record<string, number>>;
 
 /** A restaurant of another area counts when it is this close to the phone. */
 export const ACROSS_KM = 2;
+/** A pick already made in another area stays until the phone is known to be this far from it: not at the first step past ACROSS_KM. */
+export const LEFT_KM = 3;
 /** Farther than this, the card says nothing about the way there. */
 export const FAR_KM = 5;
 /** Streets are longer than the straight line, and people walk 4.8 km an hour. */
@@ -67,6 +69,10 @@ export function acrossBorder(data: PilotData, area: Area): Restaurant[] {
     return distance({ latitude: r.at[0], longitude: r.at[1] }, area) <= EDGE_KM + ACROSS_KM;
   });
 }
+
+/** The restaurants of `acrossBorder` that the phone has left behind, by the last distances known. */
+export const leftBehind = (across: readonly Restaurant[], distances: Distances): Restaurant[] =>
+  across.filter((r) => (kmTo(distances, r) ?? 0) > LEFT_KM);
 
 export interface PlacesInput {
   /** Only the restaurants of the lunch area. */

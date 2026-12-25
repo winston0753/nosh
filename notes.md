@@ -1,5 +1,19 @@
 # Project Notes
 
+## 2026-12-25 — Many areas in one data file (D071)
+
+Branch `personal/walking-distance`, on top of D070. Personal build only; no API, migration, event, storage-key or dependency change. **Not built or uploaded, and not yet run on an iPhone.** The larger data file is made elsewhere and is not in a build yet.
+
+- New optional data fields: `ready`, `credits` and, on a restaurant, `chain`. Old files load unchanged.
+- The list of areas is one component (`AreaPicker`) for You and onboarding. Its search field is the one onboarding used for dishes, now `components/SearchField.tsx`. `Sheet` now stays above the keyboard.
+- A list a sheet is opened from also gets the first tap in that sheet, so the You tab and the settings screen need `keyboardShouldPersistTaps="handled"` too.
+- `__fixtures__/manyAreas.ts` makes invented data at the top of the expected size. Median times in node, inside Jest, for the largest area (246 restaurants, 25 liked dishes), before and after: `buildAtlas` 89 and 6 ms; `lunchPicks` 42 and 8 ms; `planReminders` 85 and 7 ms; the next day's map 99 and 9 ms. A first map took 225 and now 26 ms with a long history, which only happens when the saved map is lost.
+- Old and new code were compared on some 500 maps and 120 rankings of invented data without chains: the same answers.
+- Found while checking moves between areas: a pick made at home stayed in front at work, because D070 keeps picks across a border up to 7 km from the area; and the map kept untried dishes the new area does not serve. Both are fixed (D071, defaults 4 and 5).
+- Found in review, with the larger data: `areas.json` had Mountain View near Martinez and no points in El Cerrito, because the source of the outlines has only other places of those names. Someone in Mountain View was taken to be in Los Altos or Palo Alto. Both now have points placed by hand (`gen_areas.py`).
+- `add_areas.py` now writes the town in an address when it is not the area's first one ("…, Millbrae, CA"). Without it, directions went to that street in Burlingame.
+- Not measured: how long an iPhone needs to load a file this size. Hermes compiles invented data of the full size (8 MB) to 5 MB. The keyboard over the list can only be judged on a phone.
+
 ## 2026-12-25 — Picks by walking distance (D070)
 
 Branch `personal/walking-distance`, from `personal/location` (`e1eb3e2`). Personal build only; no API, migration, event or dependency change. **Not built or uploaded, and not yet run on an iPhone.**

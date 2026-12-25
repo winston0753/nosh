@@ -50,6 +50,8 @@ python3 prototypes/lunch-pick/build_data.py data/pilot san-mateo-downtown /tmp/l
 
 `--hours` (hours gathered later) and `--line-fixes` are optional. The second is a small CSV, also private, with the columns `store`, `dish_id`, `menu_says` and `lunch`: for an approved dish it names another line of the pull to show, written as in the decisions, or says with `no` that the dish is not a lunch there.
 
-It prints any approved dish left without an offering, the earlier matches dropped because their menu line went to another dish, how many earlier matches were not decided on, and the restaurants with no opening hours, which the app never suggests.
+`add_areas.py` adds the restaurants of other areas to a file built this way, with opening hours from the restaurants' own websites, All The Places and OpenStreetMap (D071); its header lists the inputs, all private. It writes the credit lines that the app must show.
+
+The `build_data.py` command prints any approved dish left without an offering, the earlier matches dropped because their menu line went to another dish, how many earlier matches were not decided on, and the restaurants with no opening hours, which the app never suggests.
 
 Both pages fetch their data file, so serve them over HTTP rather than opening `index.html` directly. The generated data files are git-ignored.
