@@ -1,4 +1,4 @@
-"""An invented pilot area with published dishes.  No real restaurant or menu."""
+"""An invented pilot area with published dishes, and a user.  No real restaurant or menu."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from httpx import AsyncClient, Response
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +19,14 @@ from app.places.models import PilotPlace, Place, PlaceHours, PlaceSource
 from tests.catalog_samples import file_bytes, raw_dish
 
 AREA = "north"
+KEY = "2030-01-09#lunch"  # A Wednesday, so the moment is the window's start.
+LUNCH = {
+    "meal_type": "lunch",
+    "enabled": True,
+    "local_window_start": "12:00",
+    "local_window_end": "14:00",
+    "active_days": [0, 1, 2, 3, 4, 5, 6],
+}
 
 # Like the loved dish by its pasta, cheese and pepper.
 _PASTA = [["pasta", "base", 3], ["parmesan", "base", 3], ["black pepper", "seasoning", 2]]
@@ -149,3 +158,63 @@ async def publish(
         )
     await db.flush()
     return offering.id
+
+
+async def fill_area(db: AsyncSession) -> dict[int, uuid.UUID]:
+    """Dish 1 to 6, each at its own restaurant, for $11 to $16.  Returns the places."""
+    places = {}
+    for dish_id in range(1, 7):
+        places[dish_id] = await add_place(db, f"s{dish_id}")
+        await publish(db, places[dish_id], dish_id, (f"Menu {dish_id}", None, 1000 + dish_id * 100))
+    await db.commit()
+    return places
+
+
+class User:
+    """One signed-in person and what the app would send for them."""
+
+    def __init__(self, http: AsyncClient) -> None:
+        self.id = uuid.uuid4()
+        self._http = http
+
+    async def call(self, method: str, path: str, **options: Any) -> Response:
+        headers = {"Authorization": f"Bearer {self.id}", "Content-Type": "application/json"}
+        return await self._http.request(method, f"/v1{path}", headers=headers, **options)
+
+    async def ok(self, method: str, path: str, **options: Any) -> dict[str, Any]:
+        response = await self.call(method, path, **options)
+        assert response.is_success, response.text
+        answer: dict[str, Any] = response.json()
+        return answer
+
+    async def onboard(self, *loved: int, limits: tuple[str, ...] = ()) -> dict[str, Any]:
+        body = {"food_limits": limits, "loved_dish_ids": loved, "completed": True}
+        return await self.ok("PUT", "/me/onboarding", json=body)
+
+    async def schedule(self, **changes: Any) -> dict[str, Any]:
+        body = {"time_zone": "America/Los_Angeles", "meals": [{**LUNCH, **changes}]}
+        return await self.ok("PUT", "/me/meal-schedule", json=body)
+
+    async def open(self, key: str = KEY) -> dict[str, Any]:
+        body = {"meal_window_key": key, "area": AREA}
+        return await self.ok("POST", "/suggestion-sessions", json=body)
+
+    async def respond(
+        self, proposal: dict[str, Any], response: str, event_id: str | None = None
+    ) -> Response:
+        return await self.call(
+            "POST",
+            f"/proposals/{proposal['id']}/responses",
+            json={"response": response, "client_event_id": event_id or str(uuid.uuid4())},
+        )
+
+    async def another(self, proposal: dict[str, Any]) -> dict[str, Any]:
+        response = await self.respond(proposal, "another")
+        assert response.status_code == 201, response.text
+        answer: dict[str, Any] = response.json()
+        return answer
+
+
+def error_of(response: Response) -> tuple[int, str, str | None]:
+    body = response.json()
+    return response.status_code, body["code"], body.get("field")

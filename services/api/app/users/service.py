@@ -164,6 +164,7 @@ async def delete_product_data(db: AsyncSession, user_id: uuid.UUID) -> None:
          SET NULL), but references user_id directly; delete explicitly.
       3. suggestion_sessions — cascades:
            suggestion_sessions → proposals → proposal_responses
+                                           → dish_experiences → dish_experience_events
       3b. meal_schedules, user_food_limits, user_loved_dishes — no cascades.
       4. user_place_states — no cascades.
       5. device_tokens — no cascades.
@@ -187,7 +188,7 @@ async def delete_product_data(db: AsyncSession, user_id: uuid.UUID) -> None:
     # 2. Notification deliveries (not covered by any cascade).
     await db.execute(delete(NotificationDelivery).where(NotificationDelivery.user_id == user_id))
 
-    # 3. Sessions (cascades → proposals → responses), then what the user set.
+    # 3. Sessions (cascades → proposals → responses and meals), then what the user set.
     await db.execute(delete(SuggestionSession).where(SuggestionSession.user_id == user_id))
     await db.execute(delete(MealSchedule).where(MealSchedule.user_id == user_id))
     await db.execute(delete(UserFoodLimit).where(UserFoodLimit.user_id == user_id))

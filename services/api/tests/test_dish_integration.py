@@ -8,14 +8,13 @@ import csv
 import os
 import subprocess
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-import pytest_asyncio
-from httpx import ASGITransport, AsyncClient, Response
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, event, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
@@ -34,104 +33,11 @@ from app.places.service import load_fixture_data
 from app.schedules.models import MealSchedule
 from app.suggestions.models import Proposal, ProposalResponse, SuggestionSession
 from app.suggestions.service import get_or_create_session, record_response
-from app.users.models import Profile
 from app.users.service import delete_product_data
 from tests.conftest import DB_SYNC_URL, DB_URL
-from tests.dish_samples import AREA, add_place, load_dishes, publish
+from tests.dish_samples import AREA, KEY, LUNCH, User, add_place, error_of, fill_area, publish
 
-pytestmark = pytest.mark.integration
-
-KEY = "2030-01-09#lunch"  # A Wednesday, so the moment is the window's start.
-LUNCH = {
-    "meal_type": "lunch",
-    "enabled": True,
-    "local_window_start": "12:00",
-    "local_window_end": "14:00",
-    "active_days": [0, 1, 2, 3, 4, 5, 6],
-}
-
-
-@pytest.fixture(autouse=True)
-def publishable(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setenv("AUTH_LOCAL_DEV", "true")
-    monkeypatch.setenv("APP_ENVIRONMENT", "test")
-    monkeypatch.setenv("OFFERING_PUBLISHABLE_SOURCES", MEALME)
-    get_settings.cache_clear()
-    yield
-    get_settings.cache_clear()
-
-
-class User:
-    """One signed-in person and what the app would send for them."""
-
-    def __init__(self, http: AsyncClient) -> None:
-        self.id = uuid.uuid4()
-        self._http = http
-
-    async def call(self, method: str, path: str, **options: Any) -> Response:
-        headers = {"Authorization": f"Bearer {self.id}"}
-        return await self._http.request(method, f"/v1{path}", headers=headers, **options)
-
-    async def ok(self, method: str, path: str, **options: Any) -> dict[str, Any]:
-        response = await self.call(method, path, **options)
-        assert response.is_success, response.text
-        answer: dict[str, Any] = response.json()
-        return answer
-
-    async def onboard(self, *loved: int, limits: tuple[str, ...] = ()) -> dict[str, Any]:
-        body = {"food_limits": limits, "loved_dish_ids": loved, "completed": True}
-        return await self.ok("PUT", "/me/onboarding", json=body)
-
-    async def schedule(self, **changes: Any) -> dict[str, Any]:
-        body = {"time_zone": "America/Los_Angeles", "meals": [{**LUNCH, **changes}]}
-        return await self.ok("PUT", "/me/meal-schedule", json=body)
-
-    async def open(self, key: str = KEY) -> dict[str, Any]:
-        body = {"meal_window_key": key, "area": AREA}
-        return await self.ok("POST", "/suggestion-sessions", json=body)
-
-    async def respond(
-        self, proposal: dict[str, Any], response: str, event_id: str | None = None
-    ) -> Response:
-        return await self.call(
-            "POST",
-            f"/proposals/{proposal['id']}/responses",
-            json={"response": response, "client_event_id": event_id or str(uuid.uuid4())},
-        )
-
-    async def another(self, proposal: dict[str, Any]) -> dict[str, Any]:
-        response = await self.respond(proposal, "another")
-        assert response.status_code == 201, response.text
-        answer: dict[str, Any] = response.json()
-        return answer
-
-
-@pytest_asyncio.fixture
-async def http(db: AsyncSession) -> AsyncIterator[AsyncClient]:
-    await load_dishes(db)
-    application = create_app()
-    application.dependency_overrides[get_db] = lambda: db
-    async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as ac:
-        yield ac
-
-
-@pytest_asyncio.fixture
-async def user(http: AsyncClient) -> User:
-    """Loves dish 1 and eats lunch for up to $25."""
-    user = User(http)
-    await user.onboard(1)
-    await user.schedule()
-    return user
-
-
-async def _fill_area(db: AsyncSession) -> dict[int, uuid.UUID]:
-    """Dish 1 to 6, each at its own restaurant, for $11 to $16.  Returns the places."""
-    places = {}
-    for dish_id in range(1, 7):
-        places[dish_id] = await add_place(db, f"s{dish_id}")
-        await publish(db, places[dish_id], dish_id, (f"Menu {dish_id}", None, 1000 + dish_id * 100))
-    await db.commit()
-    return places
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("publishable")]
 
 
 async def _proposals(db: AsyncSession, session: dict[str, Any]) -> list[Proposal]:
@@ -142,11 +48,6 @@ async def _proposals(db: AsyncSession, session: dict[str, Any]) -> list[Proposal
         .execution_options(populate_existing=True)
     )
     return list(found)
-
-
-def _error(response: Response) -> tuple[int, str, str | None]:
-    body = response.json()
-    return response.status_code, body["code"], body.get("field")
 
 
 # ---------------------------------------------------------------------------
@@ -203,7 +104,7 @@ async def test_onboarding_refuses_what_it_does_not_know(
     user = User(http)
     body = {"food_limits": ["pork"], "loved_dish_ids": [1], "completed": True, **changes}
     refused = await user.call("PUT", "/me/onboarding", json=body)
-    assert _error(refused) == (422, "validation_error", field)
+    assert error_of(refused) == (422, "validation_error", field)
     assert (await user.ok("GET", "/me/onboarding"))["state"] == "pending"
 
 
@@ -260,7 +161,7 @@ async def test_dish_search_order_length_and_merges(http: AsyncClient, db: AsyncS
     assert await ids("rice bowl") == [5]  # the merged name is now an alias
     for query in ("p", " p ", "x" * 81, "pa\0sta"):
         refused = await user.call("GET", "/dishes/search", params={"q": query})
-        assert _error(refused) == (422, "validation_error", "q")
+        assert error_of(refused) == (422, "validation_error", "q")
 
 
 # ---------------------------------------------------------------------------
@@ -295,7 +196,7 @@ async def test_price_limit_defaults_to_25_dollars_and_bumps_the_version(http: As
 async def test_a_meal_from_the_first_pick_to_the_third_another(
     user: User, db: AsyncSession
 ) -> None:
-    places = await _fill_area(db)
+    places = await fill_area(db)
     await publish(
         db, await add_place(db, "side"), 7, ("Side salad", None, 900)
     )  # never a meal by itself
@@ -353,7 +254,7 @@ async def test_a_meal_from_the_first_pick_to_the_third_another(
 
 
 async def test_go_is_final_and_not_today_ends_the_meal(user: User, db: AsyncSession) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     session = await user.open()
     went = await user.respond(session["current_proposal"], "go")
     assert (went.status_code, went.json()["session_state"]) == (201, "accepted")
@@ -362,31 +263,31 @@ async def test_go_is_final_and_not_today_ends_the_meal(user: User, db: AsyncSess
     again = await user.open()
     assert (again["state"], again["picks_left"], again["current_proposal"]) == ("accepted", 0, None)
     refused = await user.respond(session["current_proposal"], "another")
-    assert _error(refused)[:2] == (409, "conflict")
+    assert error_of(refused)[:2] == (409, "conflict")
 
     other = await user.open("2030-01-10#lunch")
     assert other["state"] == "no_candidates"
 
 
 async def test_a_dish_shown_yesterday_is_not_repeated_today(user: User, db: AsyncSession) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     yesterday = (await user.open("2030-01-08#lunch"))["current_proposal"]["dish"]
     today = (await user.open())["current_proposal"]["dish"]
     assert (yesterday["pick_kind"], today["pick_kind"]) == ("familiar", "adjacent")
 
 
 async def test_been_here_is_not_a_response_to_a_dish(user: User, db: AsyncSession) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     session = await user.open()
     refused = await user.respond(session["current_proposal"], "been_here")
-    assert _error(refused) == (422, "validation_error", "response")
+    assert error_of(refused) == (422, "validation_error", "response")
     assert await user.open() == session
 
 
 async def test_another_user_cannot_see_answer_or_raise(
     user: User, http: AsyncClient, db: AsyncSession
 ) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     session = await user.open()
     path = f"/suggestion-sessions/{session['id']}"
     stranger = User(http)
@@ -397,15 +298,15 @@ async def test_another_user_cannot_see_answer_or_raise(
 
 
 async def test_a_session_needs_an_area_or_a_location(user: User, db: AsyncSession) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     await load_fixture_data(db)
     here = {"latitude": 37.759, "longitude": -122.419}
     path = "/suggestion-sessions"
     for body in ({}, {"area": AREA, "location": here}):
         refused = await user.call("POST", path, json={"meal_window_key": KEY, **body})
-        assert _error(refused) == (422, "validation_error", "location")
+        assert error_of(refused) == (422, "validation_error", "location")
     refused = await user.call("POST", path, json={"meal_window_key": KEY, "area": "elsewhere"})
-    assert _error(refused) == (422, "validation_error", "area")
+    assert error_of(refused) == (422, "validation_error", "area")
 
     # A location still gives a restaurant, and the window keeps its one session.
     located = await user.ok("POST", path, json={"meal_window_key": KEY, "location": here})
@@ -417,17 +318,17 @@ async def test_a_session_needs_an_area_or_a_location(user: User, db: AsyncSessio
     raised = await user.call(
         "POST", f"{path}/{located['id']}/price-raise", json={"price_limit_cents": 3000}
     )
-    assert _error(raised)[:2] == (422, "invalid_state_transition")
+    assert error_of(raised)[:2] == (422, "invalid_state_transition")
 
 
 async def test_a_nul_character_is_refused(user: User, db: AsyncSession) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     first = (await user.open())["current_proposal"]
     body = {"meal_window_key": KEY, "area": f"{AREA}\0"}
     refused = await user.call("POST", "/suggestion-sessions", json=body)
-    assert _error(refused) == (422, "validation_error", "area")
+    assert error_of(refused) == (422, "validation_error", "area")
     refused = await user.respond(first, "go", "event\0")
-    assert _error(refused) == (422, "validation_error", "client_event_id")
+    assert error_of(refused) == (422, "validation_error", "client_event_id")
 
 
 async def test_only_what_is_published_in_the_area_is_served(
@@ -527,7 +428,7 @@ async def test_nothing_of_the_menu_is_copied_to_the_proposal(user: User, db: Asy
 async def test_a_pick_that_no_longer_fits_is_replaced_when_the_app_asks(
     user: User, db: AsyncSession, reason: str
 ) -> None:
-    places = await _fill_area(db)
+    places = await fill_area(db)
     await user.onboard(2)  # so the first pick is dish 2, which has pork
     session = await user.open()
     old = session["current_proposal"]
@@ -552,7 +453,7 @@ async def test_a_pick_that_no_longer_fits_is_replaced_when_the_app_asks(
     # Reading changes nothing.  A Go is refused, and nothing is written.
     read = await user.ok("GET", f"/suggestion-sessions/{session['id']}")
     assert read["current_proposal"]["id"] == old["id"]
-    assert _error(await user.respond(old, "go"))[:2] == (409, "proposal_stale")
+    assert error_of(await user.respond(old, "go"))[:2] == (409, "proposal_stale")
     (stored,) = await _proposals(db, session)
     assert stored.superseded_at is None
     assert await db.scalar(select(func.count()).select_from(ProposalResponse)) == 0
@@ -572,12 +473,12 @@ async def test_a_pick_that_no_longer_fits_is_replaced_when_the_app_asks(
 
     # The replaced pick can no longer be answered; the new one can.
     for response in ("go", "another", "not_today"):
-        assert _error(await user.respond(old, response))[:2] == (409, "proposal_stale")
+        assert error_of(await user.respond(old, response))[:2] == (409, "proposal_stale")
     assert (await user.respond(new, "go")).json()["session_state"] == "accepted"
 
 
 async def test_another_is_accepted_for_a_stale_pick(user: User, db: AsyncSession) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     first = (await user.open())["current_proposal"]
     await unpublish_offerings(db, store=f"{AREA}/s1")
     assert (await user.another(first))["next_proposal"]["dish"]["id"] != 1
@@ -595,14 +496,14 @@ async def test_a_replaced_pick_without_a_successor_closes_the_session(
         None,
         3,
     )
-    assert _error(await user.respond(old, "go"))[:2] == (409, "proposal_stale")
+    assert error_of(await user.respond(old, "go"))[:2] == (409, "proposal_stale")
 
 
 @pytest.mark.parametrize("change", ["removed", "disabled"])
 async def test_a_meal_that_is_off_keeps_its_session_but_picks_nothing(
     user: User, db: AsyncSession, change: str
 ) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     sessions = [await user.open(f"2030-01-{day:02}#lunch") for day in (9, 10, 11)]
     if change == "removed":
         await user.schedule(
@@ -622,7 +523,7 @@ async def test_a_meal_that_is_off_keeps_its_session_but_picks_nothing(
 
     went = await user.respond(going, "go")
     if change == "removed":  # Nothing is left to check the pick against.
-        assert _error(went)[:2] == (409, "proposal_stale")
+        assert error_of(went)[:2] == (409, "proposal_stale")
     else:
         assert went.json()["session_state"] == "accepted"
     ended = await user.another(declined)
@@ -633,10 +534,10 @@ async def test_a_meal_that_is_off_keeps_its_session_but_picks_nothing(
         f"/suggestion-sessions/{sessions[1]['id']}/price-raise",
         json={"price_limit_cents": 3000},
     )
-    assert _error(raised) == (422, "validation_error", "meal_window_key")
+    assert error_of(raised) == (422, "validation_error", "meal_window_key")
     body = {"meal_window_key": "2030-01-14#lunch", "area": AREA}
     new = await user.call("POST", "/suggestion-sessions", json=body)
-    assert _error(new) == (422, "validation_error", "meal_window_key")
+    assert error_of(new) == (422, "validation_error", "meal_window_key")
 
     # Turned on again, the meal goes on where it was.
     await user.schedule()
@@ -646,7 +547,7 @@ async def test_a_meal_that_is_off_keeps_its_session_but_picks_nothing(
 async def test_a_replayed_another_gives_the_pick_that_is_open_now(
     user: User, db: AsyncSession
 ) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     first = (await user.open())["current_proposal"]
     second = (await user.respond(first, "another", "event")).json()["next_proposal"]
     await unpublish_offerings(db, store=f"{AREA}/s{second['dish']['id']}")
@@ -678,7 +579,7 @@ async def test_price_raise_reopens_the_meal_for_that_day_only(user: User, db: As
     path = f"/suggestion-sessions/{session['id']}/price-raise"
     for not_higher in (2000, 2500):
         refused = await user.call("POST", path, json={"price_limit_cents": not_higher})
-        assert _error(refused) == (422, "validation_error", "price_limit_cents")
+        assert error_of(refused) == (422, "validation_error", "price_limit_cents")
 
     raised = await user.ok("POST", path, json={"price_limit_cents": 3000})
     assert (raised["state"], raised["nothing_fits"], raised["picks_left"]) == ("active", None, 3)
@@ -700,14 +601,14 @@ async def test_price_raise_reopens_the_meal_for_that_day_only(user: User, db: As
 
 
 async def test_no_price_raise_after_go_or_three_picks(user: User, db: AsyncSession) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     session = await user.open()
     body = {"price_limit_cents": 3000}
     await user.respond(session["current_proposal"], "go")
     refused = await user.call(
         "POST", f"/suggestion-sessions/{session['id']}/price-raise", json=body
     )
-    assert _error(refused)[:2] == (422, "invalid_state_transition")
+    assert error_of(refused)[:2] == (422, "invalid_state_transition")
 
     session = await user.open("2030-01-10#lunch")
     proposal = session["current_proposal"]
@@ -716,7 +617,7 @@ async def test_no_price_raise_after_go_or_three_picks(user: User, db: AsyncSessi
     refused = await user.call(
         "POST", f"/suggestion-sessions/{session['id']}/price-raise", json=body
     )
-    assert _error(refused)[:2] == (422, "invalid_state_transition")
+    assert error_of(refused)[:2] == (422, "invalid_state_transition")
 
 
 async def test_any_price_shows_a_dish_without_one(user: User, db: AsyncSession) -> None:
@@ -728,7 +629,7 @@ async def test_any_price_shows_a_dish_without_one(user: User, db: AsyncSession) 
 
 
 async def test_a_holiday_has_no_picks(user: User, db: AsyncSession) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     session = await user.open("2030-12-25#lunch")
     assert (session["state"], session["nothing_fits"]) == (
         "no_candidates",
@@ -744,7 +645,7 @@ async def test_a_holiday_has_no_picks(user: User, db: AsyncSession) -> None:
 async def test_product_data_deletion_removes_limits_pins_and_dish_sessions(
     user: User, http: AsyncClient, db: AsyncSession
 ) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     other = User(http)
     await other.onboard(5, limits=("beef",))
     await user.onboard(1, limits=("beef",))
@@ -760,7 +661,7 @@ async def test_product_data_deletion_removes_limits_pins_and_dish_sessions(
 
 
 async def test_purge_keeps_the_place_and_the_dish_of_a_pick(user: User, db: AsyncSession) -> None:
-    places = await _fill_area(db)
+    places = await fill_area(db)
     session = await user.open()
     report = await purge_source(db, MEALME, apply=True)
     assert (report.offerings, report.places, report.places_kept_referenced) == (6, 5, 1)
@@ -782,7 +683,7 @@ async def test_purge_keeps_the_place_and_the_dish_of_a_pick(user: User, db: Asyn
 
 
 async def test_database_rules(user: User, db: AsyncSession) -> None:
-    await _fill_area(db)
+    await fill_area(db)
     (good,) = await _proposals(db, await user.open())
     for changes in (
         {"dish_id": None},
@@ -799,26 +700,6 @@ async def test_database_rules(user: User, db: AsyncSession) -> None:
 # ---------------------------------------------------------------------------
 # Committed data: two requests at a time, the job and the migration
 # ---------------------------------------------------------------------------
-
-
-@pytest_asyncio.fixture
-async def committed(engine: AsyncEngine) -> AsyncIterator[uuid.UUID]:
-    """An area and one user that several connections can see.  Removed afterwards."""
-    user_id = uuid.uuid4()
-    async with AsyncSession(engine) as db:
-        await load_dishes(db)
-        await _fill_area(db)
-        dinner = {"meal_type": "dinner", "local_window_start": "18:00", "local_window_end": "20:00"}
-        for meal in (LUNCH, {**LUNCH, **dinner}):
-            db.add(MealSchedule(user_id=user_id, time_zone="America/Los_Angeles", **meal))
-        await db.commit()
-    yield user_id
-    async with AsyncSession(engine) as db, db.begin():
-        await db.execute(delete(Profile).where(Profile.user_id == user_id))
-        await db.execute(delete(MealSchedule).where(MealSchedule.user_id == user_id))
-        await load_dishes(db)  # empties what refers to a dish, too
-        await db.execute(delete(SuggestionSession).where(SuggestionSession.user_id == user_id))
-        await db.execute(delete(Place).where(Place.metadata_[PULLED_AS].astext.like(f"{AREA}/%")))
 
 
 async def test_simultaneous_requests_make_one_session_and_one_next_pick(

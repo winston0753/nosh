@@ -250,6 +250,24 @@ def test_a_dish_not_enjoyed_never_returns_there_and_rests_elsewhere() -> None:
     assert _seen(disliked(900), place=2)
 
 
+def test_a_meal_without_an_answer_about_enjoyment_is_neutral() -> None:
+    meal = Meal(FAMILIAR, _place(2), _days_ago(7), enjoyed=None)
+    assert not _seen(_situation(meals=[meal]), place=2)
+    offers = [_offer(LOVED), _offer(ADJACENT)]
+    pick = _pick(offers, _situation(pins=[], meals=[replace(meal, dish=LOVED)]))
+    assert (pick.kind, pick.like_dish_id) == ("well_known", None)
+    # It still counts as tried.
+    assert not _pick([_offer(FAMILIAR)], _situation(meals=[meal])).is_new
+
+
+def test_a_dish_in_the_users_words_counts_only_for_its_restaurant() -> None:
+    offers = [_offer(_dish(5, 0.7), 1), _offer(_dish(6, 0.6), 2)]
+    typed = Meal(None, _place(1), _days_ago(1), enjoyed=True)
+    assert _pick(offers, _situation(meals=[typed])).offer.dish.dish_id == 6
+    nobody = _pick(offers[:1], _situation(pins=[], meals=[replace(typed, enjoyed=False)]))
+    assert (nobody.kind, nobody.is_new) == ("well_known", True)
+
+
 def test_another_on_three_days_rests_the_dish_for_sixty() -> None:
     def declined(*days: int) -> Situation:
         return _situation(picks=[_past(2, _days_ago(n)) for n in days])

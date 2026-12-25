@@ -9,7 +9,7 @@ This repository holds the parts that are built today:
 | Part | What it does | Where |
 |---|---|---|
 | **Suggestion API** | Ranks restaurants for a meal window, runs the Go / Another / Not today / Been here session, and records visits, ratings, history and progress | [`services/api/`](services/api/) |
-| **Dish suggestions (server only)** | Onboarding answers, dish search, and one dish at one restaurant in a pilot area. No real dish is published and the app does not use it yet | [`services/api/app/suggestions/dishes.py`](services/api/app/suggestions/dishes.py), [`services/api/app/recommendations/`](services/api/app/recommendations/) |
+| **Dish suggestions (server only)** | Onboarding answers, dish search, one dish at one restaurant in a pilot area, and what the user ate afterwards. No real dish is published and the app does not use it yet | [`services/api/app/suggestions/dishes.py`](services/api/app/suggestions/dishes.py), [`services/api/app/meals/`](services/api/app/meals/), [`services/api/app/recommendations/`](services/api/app/recommendations/) |
 | **Mobile app** | Sign-in, meal-time setup, the suggestion screen, visit confirmation, history and progress | [`apps/mobile/`](apps/mobile/) |
 | **Dish catalog** | Labelling rules, a report on how the catalog was generated and scored, and a 500-dish sample. The API project has its tables, loader and batch scorer | [`catalog/`](catalog/), [`services/api/app/catalog/`](services/api/app/catalog/) |
 | **Dish-first prototypes** | Two web pages: a phone-first lunch pick that suggests one dish at a real San Mateo restaurant, and a catalog explorer | [`prototypes/`](prototypes/) |
@@ -168,6 +168,11 @@ uv run --frozen python -m jobs.review_offerings.review decide offerings.csv
 # 3. Publish what is approved (add --apply). `unpublish` takes it back.
 OFFERING_PUBLISHABLE_SOURCES=mealme \
   uv run --frozen python -m jobs.review_offerings.review publish --store <area>/<slug>
+
+# 4. List the dishes that two people did not enjoy at one restaurant. Nobody gets
+#    them until you resume them (add --apply).
+uv run --frozen python -m jobs.review_offerings.review paused
+uv run --frozen python -m jobs.review_offerings.review resume <offering id>
 ```
 
 - `decision` is `approve` or `reject`; `answer` is a dish number or `none`. Empty rows are skipped, so a sheet can be done in parts.
@@ -175,6 +180,7 @@ OFFERING_PUBLISHABLE_SOURCES=mealme \
 - No source may be published until `OFFERING_PUBLISHABLE_SOURCES` names it, because no source has granted the right.
 - Loading a newer menu withdraws that restaurant's offerings until you map again.
 - After a catalog merge, an offering that moved to another dish waits for your review again and is not published (D057). Lines that a merge joined to an already approved offering appear only on an `--status approved` sheet, so nothing prompts you for them, and they publish nothing until you review that offering again.
+- `resume` records that you looked. It then takes two people's new answers to pause the dish again. To take a paused dish away for good, reject it (`offerings ... --status approved`, then `decide`).
 - The sheets hold menu content from outside sources. Never commit one.
 
 To score the mapping against lines labelled by hand (no database; the format is in `app/offerings/evaluation.py`, with an invented example in `tests/data/`):
@@ -398,7 +404,8 @@ services/api/
     places/           Restaurant data, PostGIS filtering, "been here" state, pilot restaurants' hours
     recommendations/  Ranking (pure functions): policy_v0 for restaurants, dish_v1 for dishes, food limits
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
-    visits/           Confirmation, ratings, history, monthly progress
+    meals/            What was eaten after a Go on a dish: answers, corrections, journal, paused dishes
+    visits/           Restaurants: confirmation, ratings, history, monthly progress
     users/            Profile, onboarding answers, and deletion of product data or the whole account
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors

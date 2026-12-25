@@ -23,6 +23,7 @@ from app.catalog.regions import REGIONS
 from app.catalog.vocab import NONE
 from app.config import get_settings
 from app.core.errors import ValidationFailedError
+from app.meals.answers import current_answers, paused_offerings
 from app.offerings.service import published_lines, published_offerings
 from app.places.models import PilotPlace, PlaceDishExclusion, PlaceHours
 from app.recommendations.dish_policy import (
@@ -30,6 +31,7 @@ from app.recommendations.dish_policy import (
     MAX_PICKS,
     Blocker,
     DishFacts,
+    Meal,
     NothingFits,
     Offer,
     PastPick,
@@ -199,7 +201,7 @@ async def _load_dishes(
 # ---------------------------------------------------------------------------
 
 
-def _index() -> dict[str, Any]:
+def index_settings() -> dict[str, Any]:
     """What may be suggested, from the settings (D057)."""
     settings = get_settings()
     return {
@@ -241,6 +243,22 @@ async def _load_picks(db: AsyncSession, user_id: uuid.UUID) -> list[PastPick]:
     return picks
 
 
+async def _load_eaten(db: AsyncSession, user_id: uuid.UUID) -> list[Any]:
+    """The user's meals as they are now, the oldest first."""
+    meals = current_answers().where(SuggestionSession.user_id == user_id).subquery()
+    return list(
+        await db.execute(
+            select(meals)
+            .where(meals.c.outcome != "didnt_go")
+            # The day, then lunch before dinner.
+            .order_by(
+                func.split_part(meals.c.meal_window_key, "#", 1),
+                meals.c.meal_window_key.desc(),
+            )
+        )
+    )
+
+
 async def _load(
     db: AsyncSession, session: SuggestionSession, plan: MealSchedule
 ) -> tuple[list[Offer], Situation]:
@@ -248,16 +266,28 @@ async def _load(
     day, meal_type = parse_meal_window_key(session.meal_window_key)
     minute = _meal_minute(session, plan)
 
-    index = published_offerings(**_index()).subquery()
+    index = published_offerings(**index_settings()).subquery()
     rows = (
         await db.execute(
             select(index.c.offering_id, index.c.place_id, index.c.dish_id)
             .join(PilotPlace, PilotPlace.place_id == index.c.place_id)
-            .where(PilotPlace.area == session.area, PilotPlace.recommended.is_not(False))
+            .where(
+                PilotPlace.area == session.area,
+                PilotPlace.recommended.is_not(False),
+                index.c.offering_id.not_in(select(paused_offerings().subquery().c.offering_id)),
+            )
         )
     ).all()
     pins = await get_loved_dish_ids(db, session.user_id)
-    dishes = await _load_dishes(db, {*pins, *(row.dish_id for row in rows)})
+    eaten = await _load_eaten(db, session.user_id)
+    dishes = await _load_dishes(
+        db,
+        {
+            *pins,
+            *(row.dish_id for row in rows),
+            *(meal.dish_id for meal in eaten if meal.dish_id is not None),
+        },
+    )
     place_ids = {row.place_id for row in rows}
     hours = await _load_hours(db, place_ids)
     excluded = {
@@ -295,8 +325,15 @@ async def _load(
         meal_type=meal_type,
         price_limit_cents=_price_limit(session, plan),
         pins=[dishes[dish_id][0] for dish_id in pins],
-        # Nothing records what was eaten until Milestone 5 adds dish experiences.
-        meals=[],
+        meals=[
+            Meal(
+                dish=None if meal.dish_id is None else dishes[meal.dish_id][0],
+                place_id=meal.place_id,
+                day=parse_meal_window_key(meal.meal_window_key)[0],
+                enjoyed=meal.enjoyed,
+            )
+            for meal in eaten
+        ],
         picks=await _load_picks(db, session.user_id),
     )
     return offers, situation
@@ -324,7 +361,7 @@ async def _load_lines(
 ) -> dict[uuid.UUID, list[Any]]:
     """The menu lines of each offering, the lowest price first."""
     lines: dict[uuid.UUID, list[Any]] = defaultdict(list)
-    index = published_lines(**_index()).subquery()
+    index = published_lines(**index_settings()).subquery()
     for row in await db.execute(
         select(index)
         .where(index.c.offering_id.in_(offering_ids))

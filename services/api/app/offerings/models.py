@@ -58,6 +58,11 @@ class DishOffering(Base):
     # ``mapping.line_key`` of each menu line the reviewer saw.
     reviewed_lines: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When the owner last looked at it after people did not enjoy it.  Only answers
+    # since then can pause it (D064).
+    pause_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

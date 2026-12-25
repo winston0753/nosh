@@ -1,5 +1,17 @@
 # Project Notes
 
+## 2026-12-24 — After-meal answers on the server, part of Milestone 5 (D068)
+
+Branch `milestone-5/after-meal-answers`, on top of `milestone-3-4/dish-suggestions`. Migration `0011`. Server only: no app change, nothing deployed, and no real offering published.
+
+- **Answers (`app/meals/`):** ate the pick, ate something else (a catalog dish or typed words) or did not go; then enjoyed, not enjoyed or skipped. The first answers stay, and corrections are appended. Lists: the journal, picks still waiting for an answer, and the restaurant's other dishes.
+- **Worked out, never stored:** whether a dish was new, whether it was the first pick, and which dishes are paused.
+- **Suggestions** now use what the user ate and enjoyed. A dish that two people did not enjoy at one restaurant is paused until the owner resumes it with `jobs/review_offerings`.
+- **API contract:** `POST /v1/visits` refuses a dish pick (`422 dish_proposal`).
+- **Deletion** of product data or the account removes the answers. A menu purge keeps them.
+- **Not built:** rewards, cosmetics and the avatar; the change of the older services to one commit per request; storing dine in, takeout or delivery; notifications; app changes.
+- **Awaiting the owner:** the choices in D068, among them how "I ate something else" works for now (question 13). The counting rule for first-pick meals stays open (question 28).
+
 ## 2026-12-24 — Milestones 3 and 4 on the server: dish onboarding and suggestions (D067)
 
 Branch `milestone-3-4/dish-suggestions`, from `main` at `7d54bce`. Migration `0010`. Server only: no app change, nothing deployed, and no real offering published.
