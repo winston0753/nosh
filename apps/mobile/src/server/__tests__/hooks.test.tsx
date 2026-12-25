@@ -1,0 +1,476 @@
+/** Today and the after-lunch questions against the small server: undo, stale picks, no connection, sign-out in the middle. */
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import React from 'react';
+import { Alert, AppState } from 'react-native';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { pilotFixture } from '../../personal/__fixtures__/pilotFixture';
+import { areaById, type Area, type Point } from '../../personal/area/areas';
+import { memoryStorage } from '../../personal/events';
+import { currentLunchWindow, type LunchWindow } from '../../personal/mealWindow';
+import { AREA, FakeServer, HERE, lunchPlan, NEXT_AREA } from '../__fixtures__/fakeServer';
+import type { ServerApi } from '../api';
+import { TODAY_KEY } from '../cache';
+import { useServerCacheGuard } from '../queries';
+import { useServerMeals, type ServerMeals } from '../useServerMeals';
+import { useServerSettings, type ServerSettings } from '../useServerSettings';
+import { REPLACED_NOTE, useServerToday, type ServerToday } from '../useServerToday';
+
+const NOON = new Date(2026, 0, 5, 12, 0); // a Monday
+const KEY = '2026-01-05#lunch';
+const PAST = '2026-01-04#lunch';
+
+interface Props {
+  user: string | null;
+  position: Point | null;
+  area: Area;
+  lunch: LunchWindow;
+  holding: boolean;
+  revealOn: boolean;
+}
+let server: FakeServer;
+let storage: ReturnType<typeof memoryStorage>;
+let client: QueryClient;
+let renderer: ReactTestRenderer | null;
+let props: Props;
+let alerts: jest.SpyInstance;
+let front: ((s: string) => void)[];
+let today: ServerToday;
+let meals: ServerMeals;
+let settings: ServerSettings;
+let gone: boolean;
+
+const apis = new Map<string, ServerApi>();
+const apiOf = (user: string) => {
+  if (!apis.has(user)) apis.set(user, server.api(user));
+  return apis.get(user) as ServerApi;
+};
+const onReveal = jest.fn();
+
+function Probe(p: Props) {
+  const api = p.user === null ? null : apiOf(p.user);
+  useServerCacheGuard(p.user === null ? 'signed-out' : 'signed-in', p.user, storage);
+  const t = useServerToday({
+    api, userId: p.user, data: pilotFixture, area: p.area, lunch: p.lunch, holding: p.holding, position: p.position,
+    reveal: { enabled: p.revealOn, revealedWindow: null }, onReveal, storage,
+  });
+  const m = useServerMeals({
+    api, userId: p.user, events: t?.events ?? [], busy: t?.busy ?? false, run: t?.run ?? (async () => false), toToday: jest.fn(), toMap: jest.fn(),
+  });
+  const s = useServerSettings(api, p.user);
+  React.useEffect(() => {
+    gone = t === null;
+    if (t) today = t;
+    if (s) settings = s;
+    meals = m;
+  });
+  return null;
+}
+const element = () => (
+  <QueryClientProvider client={client}>
+    <Probe {...props} />
+  </QueryClientProvider>
+);
+const pass = (ms = 50) => act(async () => jest.advanceTimersByTimeAsync(ms));
+async function open(more: Partial<Props> = {}) {
+  props = { ...props, ...more };
+  await act(async () => {
+    if (renderer) renderer.update(element());
+    else renderer = create(element());
+  });
+  await pass();
+}
+/** Closes the app; what is in storage stays. */
+async function close() {
+  await act(async () => renderer?.unmount());
+  renderer = null;
+  client.clear();
+  client = new QueryClient();
+}
+const does = async (work: () => unknown, ms = 50) => {
+  await act(async () => {
+    work();
+  });
+  await pass(ms);
+};
+/** The dish on the card. */
+const dish = () => ('pick' in today.view ? today.view.pick?.dishId : undefined);
+const answers = () => server.sent('POST', /responses/).map((c) => c.body?.response);
+
+beforeEach(() => {
+  jest.useFakeTimers({ now: NOON });
+  server = new FakeServer();
+  server.install();
+  apis.clear();
+  storage = memoryStorage();
+  client = new QueryClient();
+  renderer = null;
+  gone = false;
+  props = { user: 'user-a', position: HERE, area: areaById(AREA) as Area, lunch: currentLunchWindow(NOON), holding: false, revealOn: false };
+  alerts = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  front = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_, fn) => {
+    front.push(fn as (s: string) => void);
+    return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>;
+  });
+  onReveal.mockClear();
+});
+afterEach(async () => {
+  await close();
+  jest.restoreAllMocks();
+  jest.useRealTimers();
+});
+
+describe('the pick', () => {
+  it('is the near one, chosen on the phone; no position is sent or saved', async () => {
+    await open();
+    expect(today.view).toMatchObject({ kind: 'pick', next: null, last: false, pick: { dishId: 11, why: 'Something new for you.' } });
+    expect('pick' in today.view && today.view.pick?.km).toBeCloseTo(0.2, 1);
+    expect(today).toMatchObject({ canChangeTime: false, minute: 735, index: 0, deck: [11], problem: null });
+    const everything = JSON.stringify(server.calls) + (await storage.getItem(TODAY_KEY));
+    expect(everything).not.toMatch(/37\.5|122\.3|"km"|latitude|location/);
+  });
+  it('is the server’s own without a position, and asks for no options', async () => {
+    await open({ position: null });
+    expect(dish()).toBe(90);
+    expect(server.sent('POST', /options/)).toHaveLength(0);
+    expect('pick' in today.view && today.view.pick).not.toHaveProperty('km');
+  });
+  it('for tomorrow does not count from where the phone is now', async () => {
+    await open({ lunch: currentLunchWindow(new Date(2026, 0, 5, 16, 0)) });
+    expect(dish()).toBe(90);
+    expect(server.calls.find((c) => /sessions$/.test(c.path))?.body?.meal_window_key).toBe('2026-01-06#lunch');
+  });
+  it('waits while the phone looks for its place', async () => {
+    await open({ holding: true });
+    expect(today.view.kind).toBe('waiting');
+    expect(server.sent('POST', /./)).toHaveLength(0);
+    await open({ holding: false });
+    expect(dish()).toBe(11);
+  });
+  it('still comes when the options fail', async () => {
+    server.faults = [{ path: /options/, how: { status: 500, body: {} } }];
+    await open();
+    expect(dish()).toBe(90);
+  });
+  it('stays face down until it is turned over', async () => {
+    await open({ revealOn: true });
+    expect(today.view.kind).toBe('facedown');
+    await does(() => today.turnOver());
+    expect(today.view.kind).toBe('pick');
+    expect(onReveal).toHaveBeenCalledWith(KEY);
+  });
+  it('follows another area until the lunch is answered', async () => {
+    server.offerings.push({ ...server.offerings[0], id: 'burl', dish: 13, area: NEXT_AREA });
+    await open({ position: null });
+    await open({ area: areaById(NEXT_AREA) as Area });
+    expect(dish()).toBe(13);
+    expect(today.note).toBeNull(); // the user moved it
+  });
+  it('says that the server is waking up', async () => {
+    server.delay = 6000;
+    await open();
+    expect(today).toMatchObject({ slow: false, view: { kind: 'waiting' } });
+    await pass(4000);
+    expect(today).toMatchObject({ slow: true, problem: null });
+    await pass(20_000);
+    expect(today.slow).toBe(false);
+    expect(dish()).toBe(11);
+  });
+});
+
+describe('Another', () => {
+  it('gives three picks and then the end', async () => {
+    await open();
+    await does(() => today.pass());
+    expect(today).toMatchObject({ index: 1, deck: [11, 12], view: { kind: 'pick', last: false } });
+    await does(() => today.pass());
+    expect(today.view).toMatchObject({ kind: 'pick', last: true });
+    await does(() => today.pass());
+    expect(today.view).toEqual({ kind: 'third' });
+    expect(await today.seeAgain()).toBe(false);
+    expect(answers()).toEqual(['another', 'another', 'another']);
+    expect(today.session.anotherCount).toBe(3);
+  });
+  it('is one answer on a double tap, and when the reply is lost', async () => {
+    await open();
+    server.faults = [{ path: /responses/, how: 'lost' }];
+    await does(() => {
+      today.pass();
+      today.pass();
+    }, 5000);
+    expect(server.account().sessions[0].proposals.filter((p) => p.answer)).toHaveLength(1);
+    expect(today.index).toBe(1);
+    expect(alerts).not.toHaveBeenCalled();
+  });
+  it('keeps the pick, and says so, when there is no connection', async () => {
+    await open();
+    server.offline = true;
+    let saved: boolean | null = null;
+    await does(() => today.pass().then((v) => (saved = v)), 5000);
+    expect(saved).toBe(false);
+    expect(dish()).toBe(11);
+    expect(alerts).toHaveBeenCalledWith('No connection', expect.any(String));
+    server.offline = false;
+    await does(() => today.pass());
+    expect(today.index).toBe(1);
+  });
+  it('catches up with an answer given on another device', async () => {
+    await open();
+    const p = server.account().sessions[0].proposals[0];
+    await server.api().respond(p.id, 'another');
+    await does(() => today.go(), 6000);
+    expect(today).toMatchObject({ index: 1, deck: [11, 90], note: null, view: { kind: 'pick' } });
+    expect(alerts).not.toHaveBeenCalled();
+  });
+  it('says what got in the way when nothing is left, and can raise the price for this lunch', async () => {
+    server.offerings = server.offerings.slice(0, 2).map((o) => (o.id === 'far' ? { ...o, cents: 2900 } : o));
+    await open();
+    await does(() => today.pass());
+    expect(today.view).toMatchObject({ kind: 'closed', hasPasses: false, canTryLater: false });
+    expect(today.nothingFits).toEqual({
+      words: 'What got in the way: your price limit and opening hours.', raise: { label: 'Look up to $30, just today', cents: 3000 },
+    });
+    await does(() => today.raisePrice());
+    expect(dish()).toBe(90);
+    expect(today.index).toBe(1);
+  });
+});
+
+describe('Go and Not today', () => {
+  it('waits out the undo, and says Going only when the server does', async () => {
+    await open();
+    server.delay = 1000;
+    await does(() => today.go(), 4900);
+    expect(today.view).toMatchObject({ kind: 'leaving', undoLeft: 1, committing: false });
+    expect(answers()).toEqual([]);
+    await pass(400);
+    expect(today.view).toMatchObject({ kind: 'leaving', committing: true });
+    await pass(1000);
+    expect(today.view).toMatchObject({ kind: 'going', go: { dishId: 11, restaurant: 'near House', address: '1 near House St', price: '15', minute: 735 } });
+    expect(server.sent('POST', /responses/)[0].body).toEqual({ response: 'go', client_event_id: expect.stringMatching(/^proposal-\d+:go$/) });
+  });
+  it('sends nothing after undo, or when the app closes first', async () => {
+    await open();
+    await does(() => today.go(), 2000);
+    await does(() => today.undoGo(), 10_000);
+    expect(dish()).toBe(11);
+    await does(() => today.notToday(), 2000);
+    expect(today.view.kind).toBe('skipped');
+    expect(today.undo).toMatchObject({ action: 'not_today', left: 3, saving: false });
+    await does(() => today.undoNotToday());
+    expect(today.view.kind).toBe('pick');
+    await does(() => today.go(), 1000);
+    await close();
+    await pass(10_000);
+    expect(answers()).toEqual([]);
+  });
+  it('ends the lunch with Not today', async () => {
+    await open();
+    await does(() => today.notToday(), 5500);
+    expect(today).toMatchObject({ view: { kind: 'skipped', pick: null }, undo: null, session: { state: 'skipped' } });
+    let undone = true;
+    await does(() => today.undoNotToday().then((v) => (undone = v)));
+    expect(undone).toBe(false);
+  });
+  it('shows another pick with a line when the dish is gone', async () => {
+    await open();
+    await does(() => today.go(), 1000);
+    server.withdraw('near');
+    await pass(5000);
+    expect(dish()).toBe(12);
+    expect(today).toMatchObject({ note: REPLACED_NOTE, index: 0 });
+    expect(alerts).not.toHaveBeenCalled();
+    await does(() => today.seeNote());
+    expect(today.note).toBeNull();
+  });
+  it('shows no Going without a connection, and finds a Go that did arrive', async () => {
+    await open();
+    server.faults = [{ path: /responses/, times: 3, how: 'lost' }];
+    await does(() => today.go(), 12_000);
+    expect(today.view.kind).toBe('pick');
+    expect(alerts).toHaveBeenCalledTimes(1);
+    await does(() => today.retry(), 200);
+    // With everything the card showed, which the server no longer tells.
+    expect(today.view).toMatchObject({ kind: 'going', go: { dishId: 11, address: '1 near House St', price: '15' } });
+    expect(server.account().sessions[0].proposals.filter((p) => p.answer)).toHaveLength(1);
+  });
+  it('shows a Go from another device with what the server tells', async () => {
+    await open();
+    await close();
+    storage = memoryStorage();
+    const p = server.account().sessions[0].proposals[0];
+    await server.api().respond(p.id, 'go');
+    await open();
+    await pass(200);
+    expect(today.view).toMatchObject({ kind: 'going', go: { dishId: 11, restaurant: 'near House', address: '' } });
+  });
+  it('remembers the way out on this phone', async () => {
+    await open();
+    await does(() => today.go(), 5500);
+    await does(() => today.handoff('takeout'));
+    await close();
+    await open();
+    expect(today.view).toMatchObject({ kind: 'going', go: { price: '15' } });
+    expect(today.session.handoffs).toMatchObject([{ mode: 'takeout' }]);
+  });
+});
+
+describe('without a connection', () => {
+  it('says so and can try again', async () => {
+    server.offline = true;
+    await open();
+    await pass(5000);
+    expect(today).toMatchObject({ view: { kind: 'waiting' }, problem: { kind: 'offline', title: 'No connection' } });
+    server.offline = false;
+    await does(() => today.retry());
+    expect(today.problem).toBeNull();
+    expect(dish()).toBe(11);
+  });
+  it('still shows the last pick, for its own lunch only', async () => {
+    await open();
+    await close();
+    server.offline = true;
+    await open();
+    await pass(5000);
+    expect(dish()).toBe(11);
+    expect(today.problem?.body).toContain('the last pick Nosh loaded');
+    await close();
+    await open({ lunch: currentLunchWindow(new Date(2026, 0, 6, 12, 0)) });
+    await pass(5000);
+    expect(today.view.kind).toBe('waiting');
+  });
+  it('looks again when the app comes back to the front', async () => {
+    await open();
+    await pass(120_000);
+    server.withdraw('near');
+    await does(() => front.forEach((f) => f('active')));
+    expect(dish()).toBe(12);
+    expect(today.note).toBe(REPLACED_NOTE);
+  });
+});
+
+describe('accounts', () => {
+  it('says that the sign-in has ended', async () => {
+    await open();
+    server.expired.add('user-a');
+    await does(() => today.go(), 6000);
+    expect(alerts).toHaveBeenCalledWith('You’re signed out', expect.any(String));
+    expect(today.view.kind).toBe('pick');
+    expect(today.problem?.kind).toBe('signed_out');
+  });
+  it('drops a Go that waits when the user signs out, and the saved lunch', async () => {
+    await open();
+    await does(() => today.go(), 1000);
+    await does(() => client.clear()); // AuthProvider's part
+    await open({ user: null });
+    await pass(10_000);
+    expect(gone).toBe(true);
+    expect(answers()).toEqual([]);
+    expect(await storage.getItem(TODAY_KEY)).toBeNull();
+  });
+  it('keeps an answer that comes back after sign-out out of the cache', async () => {
+    await open();
+    server.delay = 2000;
+    await does(() => today.pass(), 2500);
+    await open({ user: null });
+    client.clear();
+    await pass(10_000);
+    expect(client.getQueryCache().getAll().filter((q) => q.state.data !== undefined)).toEqual([]);
+    expect(await storage.getItem(TODAY_KEY)).toBeNull();
+    expect(alerts).not.toHaveBeenCalled();
+  });
+  it('never shows one account’s lunch to the next', async () => {
+    server.past(PAST, 'far');
+    await open();
+    await does(() => today.pass());
+    await open({ user: 'user-b' });
+    await pass(200);
+    expect(today).toMatchObject({ index: 0, pending: null });
+    expect(today.session.anotherCount).toBe(0);
+    expect(await storage.getItem(TODAY_KEY)).toContain('"userId":"user-b"');
+  });
+});
+
+describe('after lunch', () => {
+  const ask = async () => {
+    server.past(PAST, 'near');
+    await open();
+    expect(today.pending).toMatchObject({ windowKey: PAST, go: { dishId: 11 } });
+    await does(() => meals.open(PAST), 1000);
+  };
+  it('asks, saves both answers and keeps the journal', async () => {
+    await ask();
+    expect(meals.step).toBe('ate');
+    await does(() => meals.ate(), 1000);
+    expect(meals.step).toBe('enjoy');
+    expect(today.pending).toBeNull();
+    await does(() => meals.enjoy(true), 1000);
+    expect(meals.step).toBe('payoff');
+    expect(meals.journal).toMatchObject([{ dishId: 11, outcome: 'ate_pick', isNew: true, enjoyed: true }]);
+    expect(today.taste.liked).toContain(11);
+  });
+  it('takes one answer from a double tap, also across two questions', async () => {
+    await ask();
+    await does(() => {
+      meals.ate();
+      meals.didntGo();
+    });
+    expect(server.sent('POST', /meals$/)).toHaveLength(1);
+    await does(() => meals.enjoy(false), 1000); // the second question has only just appeared
+    expect(meals.step).toBe('enjoy');
+  });
+  it('saves another dish by number or in the user’s words', async () => {
+    await ask();
+    await does(() => meals.chooseOther(), 1000);
+    expect(meals).toMatchObject({ step: 'other', others: [12, 91] });
+    expect(meals.otherDishes.map((d) => d.name)).toEqual(['Gamma Rice Bowl', 'Kappa Stew']);
+    await does(() => meals.type('  Soup of the day '));
+    await does(() => meals.saveTyped(), 1000);
+    expect(server.account().journal).toMatchObject([{ outcome: 'ate_other', dish: null, dish_name: 'Soup of the day' }]);
+    expect(meals.journal).toMatchObject([{ dishId: null, dishName: 'Soup of the day' }]);
+  });
+  it('stays on the question when it could not be saved, and the first answer wins', async () => {
+    await ask();
+    server.offline = true;
+    await does(() => meals.ate(), 5000);
+    expect(alerts).toHaveBeenCalledWith('No connection', expect.any(String));
+    expect(meals.step).toBe('ate');
+    server.offline = false;
+    server.faults = [{ path: /meals$/, method: 'POST', how: 'lost' }];
+    await does(() => meals.didntGo(), 5000);
+    expect(meals.step).toBe('didnt');
+    expect(server.account().journal).toHaveLength(1);
+  });
+  it('corrects the whole answer, with one key for every try', async () => {
+    await ask();
+    await does(() => meals.ate(), 1000);
+    await does(() => meals.enjoy(true), 1000);
+    server.faults = [{ path: /corrections/, times: 3, how: 'lost' }];
+    const fix = () => meals.correct(PAST, { outcome: 'ate_other', dish_id: 12 }, false);
+    await does(fix, 5000);
+    await does(fix, 1000);
+    const keys = server.sent('POST', /corrections/).map((c) => c.body?.key);
+    expect(new Set(keys).size).toBe(1);
+    expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(meals.journal).toMatchObject([{ dishId: 12, enjoyed: false }]);
+    await does(() => meals.correct(PAST, { outcome: 'didnt_go' }, null), 1000);
+    expect(meals.journal).toEqual([]);
+  });
+});
+
+describe('settings', () => {
+  it('changes one thing and keeps the rest', async () => {
+    server.account().onboarding = { state: 'complete', limits: ['pork'], loved: [10] };
+    server.account().meals = [lunchPlan({ local_window_start: '13:00' })];
+    await open();
+    expect(settings).toMatchObject({ onboarded: true, foodLimits: ['pork'], priceLimitCents: 2500 });
+    expect(today).toMatchObject({ minute: 780, seeds: [10] });
+    await does(() => settings.saveFoodLimits(['beef']));
+    await does(() => settings.saveLoved([12, 10]));
+    await does(() => settings.savePrice(null));
+    expect(server.account().onboarding).toEqual({ state: 'complete', limits: ['beef'], loved: [12, 10] });
+    expect(server.account().meals).toMatchObject([{ local_window_start: '13:00', price_limit_cents: null }]);
+    expect(settings).toMatchObject({ foodLimits: ['beef'], priceLimitCents: null });
+  });
+});
