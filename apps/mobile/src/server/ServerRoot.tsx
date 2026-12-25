@@ -58,8 +58,11 @@ export default function ServerRoot({ data, storage, children }: Props) {
       try {
         await work();
       } finally {
-        await signOut();
-        setLeaving(false);
+        try {
+          await signOut();
+        } finally {
+          setLeaving(false);
+        }
       }
     },
     [signOut],
@@ -68,7 +71,8 @@ export default function ServerRoot({ data, storage, children }: Props) {
   if (status === 'signed-out' && !leaving) {
     return mode === 'supabase' ? <SignIn onSend={requestEmailCode} onVerify={verifyEmailCode} /> : <DevSignIn onSignIn={signInLocal} />;
   }
-  if (leaving || !data.ok || !api || userId === null || settled !== userId) return <Wait />;
+  if (leaving) return <Wait words="Signing you out." />;
+  if (!data.ok || !api || userId === null || settled !== userId) return <Wait />;
   return (
     <Areas key={userId} api={api} userId={userId} data={data.data} storage={storage} leave={leave}>
       {children}

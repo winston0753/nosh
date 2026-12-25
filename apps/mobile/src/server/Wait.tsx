@@ -9,7 +9,7 @@ import { sortError } from './api';
 import { WAKING } from './screenToday';
 import { describeProblem, SLOW_MS } from './useServerToday';
 
-export default function Wait() {
+export default function Wait({ words }: { /** Instead of the ones for a wait on the server. */ words?: string }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), SLOW_MS);
@@ -21,7 +21,7 @@ export default function Wait() {
         One moment
       </Txt>
       <Txt style={styles.words} accessibilityLiveRegion="polite">
-        {slow ? WAKING : 'Getting your lunches.'}
+        {words ?? (slow ? WAKING : 'Getting your lunches.')}
       </Txt>
       <ActivityIndicator color={INK} />
     </View>

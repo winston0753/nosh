@@ -32,6 +32,30 @@ const DEV_TOKEN_KEY = 'nosh_dev_token';
 /** Who was signed in last, for `keepOffline`.  Only the account's number. */
 const LAST_USER_KEY = 'nosh_last_user';
 
+/** Signing out waits this long for the network.  Without a connection an old session is tried again for half a minute. */
+export const SIGN_OUT_MS = 4000;
+
+/**
+ * Ends this phone's session.  Supabase tells its server first, and when it cannot renew
+ * an old session for that, it gives up and keeps it: the next start would sign the user
+ * back in.  So whatever comes back, the session is removed here.
+ */
+async function endSession(supabase: SupabaseClient): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<false>((done) => {
+    timer = setTimeout(() => done(false), SIGN_OUT_MS);
+  });
+  // Local scope: end this device's session even if the network is down.
+  const ended = supabase.auth.signOut({ scope: 'local' }).then(
+    ({ error }) => !error,
+    () => false,
+  );
+  const clean = await Promise.race([ended, late]);
+  clearTimeout(timer);
+  // Private, because Supabase has no public way.  It also stops a renewal under way from saving its result.
+  if (!clean) await supabase.auth['_removeSession']();
+}
+
 export type AuthStatus = 'loading' | 'signed-out' | 'signed-in';
 
 export interface AuthContextValue {
@@ -175,8 +199,7 @@ export function AuthProvider({ children, supabase = defaultSupabase, keepOffline
 
   const signOut = useCallback(async () => {
     if (supabase) {
-      // Local scope: end this device's session even if the network is down.
-      await supabase.auth.signOut({ scope: 'local' });
+      await endSession(supabase);
     } else {
       await SecureStore.deleteItemAsync(DEV_TOKEN_KEY);
     }
