@@ -2,7 +2,7 @@
 
     python3 prototypes/lunch-pick/add_areas.py BASE.json OUT.json --catalog catalog.json --loads FOLDER \
         --decisions decisions.csv --lines lines.csv --areas restaurant-areas.csv --points restaurants.csv \
-        --atp m_atp.csv --osm osm_matches.csv [--skip-dishes 12,34] [--report report.csv]
+        --atp m_atp.csv --osm osm_matches.csv [--sites sites.csv] [--skip-dishes 12,34] [--report report.csv]
 
   BASE         the downtown San Mateo file, points included; its restaurants stay as they are
   --loads      the unpacked menu pulls, <area>/restaurants.csv and <area>/menus/<slug>.json
@@ -11,9 +11,10 @@
   --areas      store, area
   --points     store, lat, lon, exact (1 when the street address was geocoded)
   --atp, --osm hours matched to our restaurants, from All The Places (CC0) and OpenStreetMap (ODbL)
+  --sites      store, hours, read from the restaurants' own websites
 
 A restaurant goes in when it has an area, known hours and an approved dish that can be a lunch main.
-All The Places wins where both have hours.  Which source each restaurant's hours came from is in the
+The restaurant's own website wins, then All The Places.  Which source each restaurant's hours came from is in the
 report, so that the OpenStreetMap ones can be taken out or shared under their license.
 Everything read and written here is private: never commit it.
 """
@@ -115,6 +116,8 @@ def fill_weekday(hours):
 def short_address(address, city):
     """The street, and the town only where it is not `city`: the app adds that one to an address without ", CA"."""
     parts = [squash(p) for p in address.split(",")]
+    if len(parts) > 1:
+        parts[0] = re.sub(rf"(?<=[a-z]){re.escape(parts[-2])}$", "", parts[0])  # "2068 Center StreetBerkeley"
     return parts[0] if len(parts) < 3 or parts[-2].lower() == city.lower() else f"{parts[0]}, {parts[-2]}, CA"
 
 
@@ -161,6 +164,7 @@ def main():
     p.add_argument("base"), p.add_argument("out")
     for name in ("catalog", "loads", "decisions", "lines", "areas", "points", "atp", "osm"):
         p.add_argument("--" + name, required=True)
+    p.add_argument("--sites")
     p.add_argument("--skip-dishes", default="")
     p.add_argument("--report")
     args = p.parse_args()
@@ -179,7 +183,7 @@ def main():
             behind[r["store"]].append((int(r["dish_n"]), r["line_id"]))
 
     count, hours, source = collections.Counter(), {}, {}
-    for name, path in (("osm", args.osm), ("atp", args.atp)):  # the second wins
+    for name, path in (("osm", args.osm), ("atp", args.atp)):  # the later one wins
         for r in rows(path):
             if not r["hours"]:
                 continue
@@ -189,6 +193,11 @@ def main():
                 count[name + ": hours not understood"] += 1
             else:
                 hours[r["store"]], source[r["store"]] = fill_weekday(h) if name == "atp" else h, name
+
+    for r in rows(args.sites) if args.sites else ():
+        if (h := parse_hours(r["hours"])) is None:
+            raise SystemExit(f"hours not understood: {r}")
+        hours[r["store"]], source[r["store"]] = h, "own website"
 
     names = collections.Counter()
     info = {}
