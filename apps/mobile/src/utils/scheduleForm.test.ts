@@ -101,3 +101,16 @@ test('prefills from the stored schedule and sorts days', () => {
   });
   expect(f.lunch).toEqual(defaultScheduleForm().lunch);
 });
+
+test('sends the stored price limit back, which this form does not show', () => {
+  const lunch = {
+    meal_type: 'lunch', enabled: true, local_window_start: '12:00', local_window_end: '14:00', time_zone: 'UTC', active_days: [0], price_ceiling: 2,
+    notifications_enabled: true, version: 1, updated_at: '2026-10-20T00:00:00Z',
+  } as const;
+  const limits = (price_limit_cents?: number | null) =>
+    toScheduleUpdate(defaultScheduleForm(), 'UTC', { meals: [{ ...lunch, active_days: [0], ...(price_limit_cents !== undefined && { price_limit_cents }) }] }).meals;
+  expect(limits(4000)[0]).toMatchObject({ meal_type: 'lunch', price_limit_cents: 4000 });
+  expect(limits(null)[0]).toMatchObject({ price_limit_cents: null }); // any price
+  expect(limits(4000)[1]).not.toHaveProperty('price_limit_cents');
+  expect(limits()[0]).not.toHaveProperty('price_limit_cents'); // a server from before D064
+});
