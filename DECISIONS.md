@@ -1893,7 +1893,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 
 - **Status:** Implemented 2026-12-25 behind a build setting that is off by default. The owner asked to connect the app to the server. Every choice under "Defaults" was made by the agent and awaits the owner. Checked against the real API on a developer's machine with invented data, in a browser. It has not run on an iPhone, no build has been made, and it has not talked to the deployed server
 - **Date:** 2026-12-25
-- **Relates to:** gives D051's app the server's dish loop (D063, D064, D067, D068, D072); keeps D037 (what an answer means), D061 (deletion), D065 (the home screen), D069 and D070 (location and walking distance)
+- **Relates to:** gives D051's app the server's dish loop (D063, D064, D067, D068, D072); keeps D037 (what an answer means), D061 (deletion), D065 (the home screen), D069 and D070 (location and walking distance), and D073 except as the table says
 
 ### Decision
 
@@ -1914,6 +1914,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 | Reminders name the pick of each coming day | Only the next lunch's pick can be named, once it exists. Later days get general words |
 | No price limit or food limits | Both; when only the price is in the way, one button raises it for one lunch |
 | Pins from the dishes of the area | Pins from well-known dishes, and a search in the whole catalog |
+| Every loved dish can be removed (D073) | Only pinned ones. The server cannot take back that a dish was enjoyed at lunch, so those have no button |
 
 ### Defaults (the agent's choices, awaiting the owner)
 
@@ -1928,6 +1929,8 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 | 7 | A new phone of an account that is set up asks only where lunch is |
 | 8 | Way out after Go (dine in, takeout, delivery) is remembered on the phone only: the server does not keep it |
 | 9 | The preview of onboarding under Developer is hidden: it has no account to show |
+| 10 | The app itself keeps to D073's rule that no lunch is answered before its own day. The server does not check it |
+| 11 | Signing out waits at most four seconds for the network, then removes the sign-in from this phone |
 
 ### Consequences
 

@@ -10,6 +10,9 @@ Branch `server-switch/app`, on top of D071. App only; no API, migration or depen
 - The older schedule screen reset the price limit, because it left it out. It now sends the stored one back.
 - Checked in a browser against the real API with invented data, at two phone sizes: every step from sign-in to the journal, no connection, a pick that is gone, a price raise, a holiday, a closer pick the next morning, erase and start over. Fixed after looking: the words under "Where's lunch?" were too long for their space, the slow start claimed to know that the server had been asleep, and a holiday told the user to change their limits.
 - Tests stand where `fetch` is (`src/server/__fixtures__/fakeServer.ts`), so the real client is under test. `src/server/__tests__/app.test.tsx` drives the whole app.
+- After joining the small fixes (D073): the questions wait for the lunch's day and close with it, also when a link comes before the server's lunches are loaded. You lists loved dishes from the account; no `unlove` is sent or saved.
+- Fixed in review: signing out without a connection could leave an old Supabase session on the phone, so the next start signed the user back in; two settings changed at once could lose one; an answer to a lunch that was not loaded yet could never be saved; the first account could see another account's pins while its own were loading; a sign-out that failed left "One moment" on screen for good.
+- Signing out uses a private function of `@supabase/auth-js` (`_removeSession`), because there is no public one. `authProvider.test.tsx` runs Supabase's own code, so an update that changes it fails there.
 - Still open: an iPhone run, real email codes, real notifications, and a slide and swipe by hand.
 
 ## 2026-12-25 — Small fixes after the review (D073)
