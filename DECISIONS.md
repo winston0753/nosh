@@ -1781,7 +1781,6 @@ D056, D065, D066, D069 to D071 and another D067 are on app branches that are not
 
 - The place facts file gains `exact_point` and `chain`. Without them no place has a point, and nothing from a neighboring area is offered.
 - The server's list must be made again when the app's list changes.
-- **Known fault in the app's list:** the points of `mountain-view` are those of a place with the same name near Martinez. The server copied them. Fix it in the app, then run the job again.
 - San Francisco with every place around it is the largest list. On invented data of the full size (5,000 places, 75,000 published dishes) it took about 4 seconds and 160 MB, and five at once 270 MB, more than the server's 256 MB. Look at this again before that much is published.
 
 ## Open questions
