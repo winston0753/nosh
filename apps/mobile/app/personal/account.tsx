@@ -1,4 +1,4 @@
-/** Food limits (`edit=food`) or the price limit (`edit=price`), changed from You.  Only with an account (D073). */
+/** Food limits (`edit=food`) or the price limit (`edit=price`), changed from You.  Only with an account (D074). */
 
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import React from 'react';

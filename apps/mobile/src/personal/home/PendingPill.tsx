@@ -1,4 +1,4 @@
-/** An earlier lunch with Go and no after-meal answer yet: one line under the tabs. */
+/** An earlier lunch still without its answer: one line under the tabs. */
 
 import React from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
@@ -15,21 +15,26 @@ const BOWL = require('../../../assets/taste/bowl.png');
 
 /** `today` is the calendar date, "2026-12-24". */
 export default function PendingPill({ session, today, onPress }: { session: MealSession; today: string; onPress: () => void }) {
-  const dish = session.go ? midSentence(session.go.dishName) : 'your pick';
+  const { go, confirm } = session;
+  const name = confirm?.dishName ?? go?.dishName;
+  const dish = name ? midSentence(name) : 'your pick';
+  const id = confirm ? confirm.dishId : (go?.dishId ?? null);
+  // Eaten but not rated only when the day ended with that question open.
+  const ask = confirm ? 'did you enjoy the' : 'did you eat the';
   const day = lunchDay(session.windowKey, today);
   return (
     <Pressable
       style={styles.pill}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${day}: did you eat the ${dish}?`}
+      accessibilityLabel={`${day}: ${ask} ${dish}?`}
       testID="pending-banner"
     >
       <View style={styles.picture}>
-        <Image source={(session.go && dishCut(session.go.dishId)) || BOWL} style={styles.image} />
+        <Image source={(id !== null && dishCut(id)) || BOWL} style={styles.image} />
       </View>
       <Txt numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={styles.text}>
-        {`${day}: did you eat the `}
+        {`${day}: ${ask} `}
         <Txt w="bold">{`${dish}?`}</Txt>
       </Txt>
       <Chevron way="right" color={INK} />

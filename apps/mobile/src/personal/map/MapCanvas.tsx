@@ -24,7 +24,7 @@ import {
   type SkImage,
 } from '@shopify/react-native-skia';
 import { HankenGrotesk_600SemiBold } from '@expo-google-fonts/hanken-grotesk/600SemiBold';
-import React, { memo, useEffect, useState, type ReactNode } from 'react';
+import React, { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { dishImage } from '../dishImages';
@@ -32,7 +32,10 @@ import { MARK, PIN } from '../taste/mark';
 import { INK, ORANGE, REGION_FILL, REGION_KEY, SHEET, SOFT } from '../taste/theme';
 import type { MapPoint } from './atlas';
 import { mapCamera, share, tabAmount, type Camera, type Screen } from './camera';
-import { LABEL_PAD, LABEL_TOP, labelHeight, labelRooms, LINE, TOWN_RADIUS, wrapName, type LabelRoom } from './labels';
+import {
+  DOT, LABEL_PAD, LINE, PIN_SCALE, PIN_X, PIN_Y, placeLabelsOnce, REGION_LINE, TOWN_RADIUS, wordScale, type LabelRegion,
+  type NamePlaces, type PlacedLabel, type PlacedRegion,
+} from './labels';
 import { REGION_NAMES, type RegionName } from './regions';
 import type { Road, Town } from './roads';
 import { REGION_LABELS, REGION_SHAPES, RINGS } from './shapes';
@@ -83,6 +86,8 @@ export interface MapCanvasProps {
   selected: number | null;
   /** While the pick is face down, the map must not give it away. */
   hidePicks: boolean;
+  /** Told where the names are once they are placed, so that a tap on one finds its town. */
+  onNames?: (names: NamePlaces) => void;
 }
 
 export default memo(function MapCanvas(props: MapCanvasProps) {
@@ -96,7 +101,7 @@ export default memo(function MapCanvas(props: MapCanvasProps) {
 
 const styles = StyleSheet.create({ canvas: { flex: 1 } });
 
-function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, selected, hidePicks }: MapCanvasProps) {
+function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, selected, hidePicks, onNames }: MapCanvasProps) {
   const { camera, tab, hop, from, to } = motion;
   const font = useFont(HankenGrotesk_600SemiBold, 13);
   const regionFont = useFont(require('../../../assets/fonts/BricolageGrotesque-ExtraBold.ttf'), 15);
@@ -111,11 +116,27 @@ function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, select
       { translateY: -c.y },
     ];
   });
-  // A small iPhone shows the map smaller; its words shrink a little with it.
-  const words = Math.min(1, 0.55 + (0.45 * (screen.mapBottom - screen.top)) / 574, screen.w / 375);
+  const words = wordScale(screen);
   /** Words keep their size on screen while the map zooms. */
   const labelScale = useDerivedValue(() => words / camera.get().s);
-  const rooms = labelRooms(towns, mapCamera(screen).s / words, screen.w / 2 / words);
+  const labels = useMemo(() => {
+    if (!font || !regionFont || bare) return null;
+    const regions = REGION_NAMES.map((region) => regionWords(region, toTry && toTry[region], regionFont, font));
+    return {
+      regions,
+      placed: placeLabelsOnce({
+        towns: towns.map((t) => ({ ...t, pick: !hidePicks && t.pick >= 0 })),
+        regions,
+        roads: roads.map((r) => r.path),
+        scale: mapCamera(screen).s / words,
+        half: { w: screen.w / 2 / words, h: (screen.mapBottom - screen.top) / 2 / words },
+        measure: (text) => font.measureText(text).width,
+      }),
+    };
+  }, [font, regionFont, bare, towns, roads, toTry, hidePicks, screen, words]);
+  useEffect(() => {
+    if (labels) onNames?.(new Map(towns.map((t, i) => [t.dishId, labels.placed.towns[i]])));
+  }, [labels, towns, onNames]);
   const stops = deck.map((d) => d !== null);
   /** Today hides the other towns, and shows them again mid-hop. */
   const mapShown = useDerivedValue(() => {
@@ -157,16 +178,17 @@ function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, select
           mapShown={mapShown}
         />
       ))}
-      {font && regionFont && !bare && (
+      {towns.map((town) => town.loved && <LovedPin key={town.dishId} town={town} scale={labelScale} shown={mapShown} />)}
+      {font && regionFont && labels && (
         <Group opacity={labelsShown}>
-          {REGION_NAMES.map((region) => (
-            <RegionLabel key={region} region={region} count={toTry && toTry[region]} font={regionFont} small={font} scale={labelScale} />
+          {labels.regions.map((words, i) => (
+            <RegionLabel key={words.region} words={words} off={labels.placed.regions[i]} font={regionFont} small={font} scale={labelScale} />
           ))}
           {towns.map((town, i) => (
             <TownLabel
               key={town.dishId}
               town={town}
-              room={rooms[i]}
+              label={labels.placed.towns[i]}
               pick={!hidePicks && town.pick >= 0}
               selected={selected === town.dishId}
               scale={labelScale}
@@ -175,7 +197,6 @@ function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, select
           ))}
         </Group>
       )}
-      {towns.map((town) => town.loved && <LovedPin key={town.dishId} town={town} scale={labelScale} shown={mapShown} />)}
     </Group>
   );
 }
@@ -330,9 +351,9 @@ function Face({ picture, tried }: { picture: SkImage | null; tried: boolean }) {
 function LovedPin({ town, scale, shown }: { town: Town; scale: SharedValue<number>; shown: SharedValue<number> }) {
   const drop = useArrival();
   const place = useDerivedValue(() => [
-    { translateX: town.x + 62 },
-    { translateY: town.y - 50 - 90 * (1 - drop.get()) },
-    { scale: 0.7 * scale.get() },
+    { translateX: town.x + PIN_X },
+    { translateY: town.y + PIN_Y - 90 * (1 - drop.get()) },
+    { scale: PIN_SCALE * scale.get() },
     { translateX: -20 },
     { translateY: -46.5 },
   ]);
@@ -350,35 +371,35 @@ function LovedPin({ town, scale, shown }: { town: Town; scale: SharedValue<numbe
 
 interface TownLabelProps {
   town: Town;
-  room: LabelRoom;
+  label: PlacedLabel;
   pick: boolean;
   selected: boolean;
   scale: SharedValue<number>;
   font: SkFont;
 }
 
-function TownLabel({ town, room, pick, selected, scale, font }: TownLabelProps) {
-  const measure = (text: string) => font.measureText(text).width;
-  const dot = pick && !selected ? 11 : 0;
-  const lines = wrapName(town.name, room.lines, room.width - dot, measure);
-  const wide = Math.max(...lines.map(measure));
-  const width = wide + dot;
+function TownLabel({ town, label, pick, selected, scale, font }: TownLabelProps) {
+  const { lines, side } = label;
   const place = useDerivedValue(() => [
-    { translateX: town.x },
-    { translateY: town.y + R },
+    { translateX: town.x + side.x * R },
+    { translateY: town.y + side.y * R },
     { scale: scale.get() },
   ]);
-  const box = { x: -width / 2 - LABEL_PAD, y: LABEL_TOP, width: width + 2 * LABEL_PAD, height: labelHeight(lines.length), r: 7 };
+  const { x, y, w, h } = label.box;
+  const box = { x, y, width: w, height: h, r: 7 };
+  // The box keeps its size when the town is selected, without the dot.
+  const dot = pick && !selected ? DOT : 0;
+  const middle = x + (w + dot) / 2;
   return (
     <Group transform={place}>
       <RoundedRect {...box} color={selected ? INK : SHEET} opacity={town.tried || pick || selected ? 0.96 : 0.82} />
       {dot > 0 && <RoundedRect {...box} color={ORANGE} style="stroke" strokeWidth={2} />}
-      {dot > 0 && <Circle cx={-width / 2 + 3.5} cy={LABEL_TOP + box.height / 2} r={3.5} color={ORANGE} />}
+      {dot > 0 && <Circle cx={x + LABEL_PAD + 3.5} cy={y + h / 2} r={3.5} color={ORANGE} />}
       {lines.map((line, i) => (
         <Text
           key={i}
-          x={-width / 2 + dot + (wide - measure(line)) / 2}
-          y={18.5 + i * LINE}
+          x={middle - font.measureText(line).width / 2}
+          y={y + 14.5 + i * LINE}
           text={line}
           font={font}
           color={selected ? SHEET : town.tried || pick ? INK : '#5f4f41'}
@@ -388,27 +409,41 @@ function TownLabel({ town, room, pick, selected, scale, font }: TownLabelProps) 
   );
 }
 
-interface RegionLabelProps {
+interface RegionWords extends LabelRegion {
   region: RegionName;
-  count: number | null;
+  title: string[];
+  under: string | null;
+}
+
+function regionWords(region: RegionName, count: number | null, font: SkFont, small: SkFont): RegionWords {
+  const { x, y } = REGION_LABELS.find((l) => l.region === region) as MapPoint;
+  const words = region.split(' ');
+  const title = words.length > 1 ? [words.slice(0, 2).join(' '), words[2]] : words;
+  const under = count === null ? null : `${count} to try`;
+  const widths = title.map((line) => font.measureText(line).width);
+  if (under) widths.push(small.measureText(under).width);
+  return { region, x, y, title, under, width: Math.max(...widths), lines: widths.length };
+}
+
+interface RegionLabelProps {
+  words: RegionWords;
+  off: PlacedRegion;
   font: SkFont;
   small: SkFont;
   scale: SharedValue<number>;
 }
 
-function RegionLabel({ region, count, font, small, scale }: RegionLabelProps) {
-  const label = REGION_LABELS.find((l) => l.region === region) as MapPoint;
-  const place = useDerivedValue(() => [{ translateX: label.x }, { translateY: label.y }, { scale: scale.get() }]);
-  const words = region.split(' ');
-  const lines = words.length > 1 ? [words.slice(0, 2).join(' '), words[2]] : words;
-  const under = `${count} to try`;
+function RegionLabel({ words: { region, x, y, title, under }, off, font, small, scale }: RegionLabelProps) {
+  const place = useDerivedValue(() => [{ translateX: x }, { translateY: y }, { scale: scale.get() }]);
   const { ink } = REGION_FILL[region];
   return (
     <Group transform={place}>
-      {lines.map((line, i) => (
-        <Text key={line} x={-font.measureText(line).width / 2} y={i * 15} text={line} font={font} color={ink} />
+      {title.map((line, i) => (
+        <Text key={line} x={off.x - font.measureText(line).width / 2} y={off.y + i * REGION_LINE} text={line} font={font} color={ink} />
       ))}
-      {count !== null && <Text x={-small.measureText(under).width / 2} y={lines.length * 15} text={under} font={small} color={ink} />}
+      {under && off.count && (
+        <Text x={off.x - small.measureText(under).width / 2} y={off.y + title.length * REGION_LINE} text={under} font={small} color={ink} />
+      )}
     </Group>
   );
 }

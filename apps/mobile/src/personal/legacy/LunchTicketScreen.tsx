@@ -78,7 +78,7 @@ function ShownMarker({ windowKey, pick }: { windowKey: string; pick: string }) {
 }
 
 export default function LunchTicketScreen() {
-  const { data, settings, events, lunch, announced, shown, append, updateSettings } = usePersonal();
+  const { data, settings, events, now, lunch, announced, shown, append, updateSettings } = usePersonal();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   // The lunch time is set once per window, so the pick does not drift with the
@@ -122,7 +122,7 @@ export default function LunchTicketScreen() {
     const lead = openPicks(shown, wk, session.skip).find((k) => keys.has(k)) ?? announced[wk];
     return announcedFirst(ranked.candidates, lead);
   }, [ranked, shown, announced, wk, session.skip]);
-  const pending = useMemo(() => pendingConfirmations(events, wk)[0] ?? null, [events, wk]);
+  const pending = useMemo(() => pendingConfirmations(events, wk, now)[0] ?? null, [events, wk, now]);
 
   const run = useCallback(
     async (fn: () => Promise<unknown>): Promise<boolean> => {

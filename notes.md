@@ -1,6 +1,6 @@
 # Project Notes
 
-## 2026-12-25 — The app joined to the server, behind a setting (D073)
+## 2026-12-25 — The app joined to the server, behind a setting (D074)
 
 Branch `server-switch/app`, on top of D071. App only; no API, migration or dependency change. Off by default. **Not built or uploaded, not run on an iPhone, and not connected to the deployed server.**
 
@@ -11,6 +11,21 @@ Branch `server-switch/app`, on top of D071. App only; no API, migration or depen
 - Checked in a browser against the real API with invented data, at two phone sizes: every step from sign-in to the journal, no connection, a pick that is gone, a price raise, a holiday, a closer pick the next morning, erase and start over. Fixed after looking: the words under "Where's lunch?" were too long for their space, the slow start claimed to know that the server had been asleep, and a holiday told the user to change their limits.
 - Tests stand where `fetch` is (`src/server/__fixtures__/fakeServer.ts`), so the real client is under test. `src/server/__tests__/app.test.tsx` drives the whole app.
 - Still open: an iPhone run, real email codes, real notifications, and a slide and swipe by hand.
+
+## 2026-12-25 — Small fixes after the review (D073)
+
+Branch `tastemap/small-fixes`, with `personal/walking-distance` (`0ec1cc2`, D071) merged in. Personal build only; no API, migration, ranking, storage-key or dependency change; one new event type, `unlove`. **Not built or uploaded, and not yet run on an iPhone.**
+
+- Names on the map no longer cover pins, towns or each other. `placeLabels` in `map/labels.ts` tries places under, above and beside each town, on one line or two, and cuts a name only when nothing else fits. Region names step aside too.
+- After Not today, the road no longer shows through the faded dish: the painting has a backing in the background's color.
+- The kung pao cut-out has its whole plate again.
+- Tomorrow's lunch can no longer be logged tonight. `canAnswer` in `events.ts` is the one rule: from the start of the lunch's own day, by local date, whatever time was chosen. The event store throws `LunchNotYetError` for an earlier answer, whatever the screen does. A false lunch already on the phone stays there: nothing removes single lunches.
+- `lovedDishes` in `events.ts` is the one list of loved dishes, for You, the ranking, reminders and the map. `tally` in `afterLunch/logic.ts` is the one count, for the payoff and You.
+- The canvas tells the screen where it put the names (`onNames`), and `map/targets.ts` works out the tap areas, also while pinning in onboarding. Until the names are placed, or without a map, the old areas under the bowls stay.
+- A question still open at 3 PM or on a later day closes. "Did you enjoy it?" moves to the reminder pill, in memory only, because the pill otherwise covers only lunches with no answer at all.
+- The map keeps its last four sets of name places (`placeLabelsOnce`), because every saved event makes a new, equal list of towns. Without a JIT, as on the phone, one set takes about 40 ms in Node on a computer, and up to 160 ms; it runs only when the map changes.
+- Existing tests changed: those that answered a lunch before its day now run on that day or later; the one that kept a question open past 3 PM now expects it to close. The tests that compare the old and new after-lunch screens pass unchanged.
+- `npx expo install --check` and `expo-doctor` were not run: this network refuses Expo's servers, and no dependency changed.
 
 ## 2026-12-25 — Many areas in one data file (D071)
 

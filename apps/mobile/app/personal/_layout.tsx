@@ -1,7 +1,7 @@
 /**
  * Personal mode (D051): the owner-only, on-device dish app.  Bundled
  * data, on-device storage, a local reminder; no sign-in, no server.  With
- * EXPO_PUBLIC_NOSH_SOURCE=server the same screens show an account instead (D073).
+ * EXPO_PUBLIC_NOSH_SOURCE=server the same screens show an account instead (D074).
  */
 
 import * as Notifications from 'expo-notifications';

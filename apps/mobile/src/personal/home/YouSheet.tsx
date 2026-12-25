@@ -3,6 +3,7 @@
 import { router } from 'expo-router';
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { tally } from '../afterLunch/logic';
 import { Button } from '../components/Ui';
 import { journal, restaurantVisits } from '../events';
 import { usePersonal } from '../PersonalProvider';
@@ -17,13 +18,15 @@ const LOOK = REGION_KEY.Broth;
 const RECENT = 3;
 
 export default function YouSheet({ bottom, previewed }: { bottom: number; previewed: boolean }) {
-  const { data, events } = usePersonal();
+  const { data, events, settings } = usePersonal();
   const account = useAccount();
   const entries = useMemo(() => journal(events), [events]);
   const places = useMemo(() => restaurantVisits(events), [events]);
-  const countries = new Set(entries.flatMap((e) => (data.ok && e.dishId !== null ? [data.data.dishes[e.dishId]?.country] : []))).size;
+  const { dishes, countries } = useMemo(
+    () => (data.ok ? tally(data.data, events, settings.seeds) : { dishes: 0, countries: 0 }),
+    [data, events, settings.seeds],
+  );
   const empty = entries.length === 0;
-  const fresh = entries.filter((e) => e.isNew).length;
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   return (
@@ -32,10 +35,10 @@ export default function YouSheet({ bottom, previewed }: { bottom: number; previe
         <Txt w="display" allowFontScaling={false} style={styles.title} accessibilityRole="header" testID="you-title">
           {empty && account?.journal === 'missing' ? 'No connection to your lunches' : empty && account?.journal === 'loading' ? 'One moment' : empty ? 'No lunches yet' : count(entries.length, 'lunch so far', 'lunches so far')}
         </Txt>
-        <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={styles.sub}>
+        <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={styles.sub} testID="you-counts">
           {empty
             ? ((account && JOURNAL_WORDS[account.journal]) ?? 'Slide to go on a pick, then tell Nosh what you ate. It shows up here.')
-            : `${count(fresh, 'new dish', 'new dishes')} · ${count(countries, 'country', 'countries')} · ${count(places.length, 'restaurant', 'restaurants')}`}
+            : `${count(dishes, 'dish tried', 'dishes tried')} · ${count(countries, 'country', 'countries')} · ${count(places.length, 'restaurant', 'restaurants')}`}
         </Txt>
       </View>
       {/* "handled": this list also gets the first tap in a sheet opened from it, and would only close the keyboard with it. */}

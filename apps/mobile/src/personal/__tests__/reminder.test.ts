@@ -109,7 +109,7 @@ describe('planReminders', () => {
       .candidates[0];
     expect(monday.title).toBe(`Feeling ${countryAdjective(top.dish.country)} today?`);
     expect(monday.body).toBe(
-      `${top.dish.name} at ${top.restaurant.name}, open till 2:00 PM. Your ticket is waiting.`,
+      `${top.dish.name} at ${top.restaurant.name}, open till 2:00 PM. Open Nosh and slide to go.`,
     );
     expect(monday.announced).toBe(`${top.dishId}@${top.restaurant.name}`);
   });

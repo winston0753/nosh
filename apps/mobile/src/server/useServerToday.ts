@@ -72,6 +72,8 @@ export interface ServerTodayInput {
   data: PilotData;
   area: Area;
   lunch: LunchWindow;
+  /** A lunch on a later day is not asked about yet. */
+  now: Date;
   /** Wait: the phone is still finding out where it is. */
   holding: boolean;
   /** The phone's position, exact enough for a walk; in memory only. */
@@ -111,7 +113,7 @@ export function describeProblem(kind: ServerErrorKind, hasPick: boolean): Server
 
 /** Null without an account. */
 export function useServerToday(input: ServerTodayInput): ServerToday | null {
-  const { api, userId, data, area, lunch, holding, reminded, reveal, onReveal, storage } = input;
+  const { api, userId, data, area, lunch, now, holding, reminded, reveal, onReveal, storage } = input;
   const wk = lunch.key;
   // Where the phone is now says nothing about tomorrow's lunch.
   const position = lunch.isToday ? input.position : null;
@@ -257,7 +259,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   }, [meals.data, pending.data, loved, data, start, day, lunch.date, wk]);
 
   const session = useMemo(() => sessionFor(events, wk), [events, wk]);
-  const asked = useMemo(() => pendingConfirmations(events, wk)[0] ?? null, [events, wk]);
+  const asked = useMemo(() => pendingConfirmations(events, wk, now)[0] ?? null, [events, wk, now]);
   const taste = useMemo(() => tasteInputs(seeds, events), [seeds, events]);
 
   const pick = useMemo(

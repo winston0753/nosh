@@ -15,7 +15,7 @@ const queryClient = new QueryClient({
 export default function RootLayout() {
   // Personal mode (EXPO_PUBLIC_NOSH_MODE=personal) has no sign-in and no
   // backend: the (app) group redirects to /personal, which keeps everything
-  // on the phone.  With EXPO_PUBLIC_NOSH_SOURCE=server it has both (D073).
+  // on the phone.  With EXPO_PUBLIC_NOSH_SOURCE=server it has both (D074).
   // The default mode is unchanged.
   if (isPersonalMode && !isServerSource) {
     return <Stack screenOptions={{ headerShown: false }} />;

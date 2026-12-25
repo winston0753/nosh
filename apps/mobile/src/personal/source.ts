@@ -1,5 +1,5 @@
 /**
- * Where picks, history and settings come from, chosen once when the app is built (D073):
+ * Where picks, history and settings come from, chosen once when the app is built (D074):
  * the phone itself, or the server with EXPO_PUBLIC_NOSH_SOURCE=server.  Screens take these
  * names and do not know which one it is.  What both have in common goes through
  * `usePersonal`, whose values the server source replaces (`server/ServerRoot.tsx`).

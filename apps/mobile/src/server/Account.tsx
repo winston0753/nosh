@@ -68,6 +68,7 @@ export default function Account({ api, userId, data, storage, areasError, retryA
     data,
     area: phone.area,
     lunch,
+    now: phone.now,
     holding: phone.holding,
     position: phone.position,
     reminded: reminderCame(lunch.key, mine.reminder, phone.now),

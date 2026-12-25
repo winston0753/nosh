@@ -27,9 +27,11 @@ import { lunchDay, nextPickLine, payoff } from '../afterLunch/logic';
 import PickInfoSheet from '../components/PickInfoSheet';
 import { TabSlider } from '../components/TabSlider';
 import { DECK_SIZE } from '../deck';
+import { sessionFor } from '../events';
 import { localDate } from '../mealWindow';
 import { placeOf } from '../map/atlas';
 import { cameraAt, mapCamera, mapToScreen, share, tabAmount, type Screen } from '../map/camera';
+import type { NamePlaces } from '../map/labels';
 import { loadMapCanvas } from '../map/loadMapCanvas';
 import type { DeckStop } from '../map/MapCanvas';
 import { regionOf, type RegionName } from '../map/regions';
@@ -107,6 +109,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const insets = useSafeAreaInsets();
   const bottom = Math.max(insets.bottom, 12);
   const { view, deck, index } = today;
+  const today0 = localDate(now);
 
   const [tabNow, setTabNow] = useState(arrive ? 0 : TODAY);
   const [selected, setSelected] = useState<number | null>(null);
@@ -130,6 +133,12 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     data, busy: today.busy, run: today.run, toToday: () => leaveRef.current(TODAY), toMap: () => leaveRef.current(0),
   });
   const { step, session: asked } = after;
+  /** The lunch whose question the day's end closed.  Once eaten it has no pill of its own, so "Did you enjoy it?" would be out of reach. */
+  const [cutOff, setCutOff] = useState<string | null>(null);
+  const pending = useMemo(() => {
+    const s = cutOff === null ? null : sessionFor(events, cutOff);
+    return s?.confirm?.dishName && !s.enjoy ? s : today.pending;
+  }, [events, cutOff, today.pending]);
   const paid = step === 'payoff';
   const asking = step !== null && !paid;
   const go0 = asked?.go ?? null;
@@ -147,6 +156,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const askLook = front ? REGION_KEY[front.region] : CALM_KEY;
 
   // --- The day's map, and where today's picks are on it.
+  const [names, setNames] = useState<NamePlaces | null>(null);
   const map = useDayMap(deck, eaten?.dishId ?? null, view.kind === 'waiting');
   // The map as it was before the answers, so that the town turns to color in front of the user.
   const [held, setHeld] = useState<DayMap | null>(null);
@@ -184,8 +194,8 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   // A pick from across the border is not from the area, so then the note would be wrong.
   const outside = (view.kind === 'pick' || view.kind === 'facedown') && (view.pick.restaurant.area ?? FIRST_AREA) !== area.id;
   const notice = today.notice ?? null;
-  const areaNote = notice !== null || !open || today.pending || outside ? null : elsewhere !== null || moved ? `Picks are from ${area.name}` : null;
-  const pendingRoom = asking ? questionSize * 2 + 8 : today.pending || notice || areaNote ? PENDING_HEIGHT + 10 : 0;
+  const areaNote = notice !== null || !open || pending || outside ? null : elsewhere !== null || moved ? `Picks are from ${area.name}` : null;
+  const pendingRoom = asking ? questionSize * 2 + 8 : pending || notice || areaNote ? PENDING_HEIGHT + 10 : 0;
   const stage = todayStage({ width: w, height: h, top: top + pendingRoom, sheet: sheetHeight, row: hasRow ? ROW : 0 });
   const stageY = useSharedValue(stage.y);
   const stageSize = useSharedValue(stage.size);
@@ -238,10 +248,13 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     setHeld(null);
   }, [closeQuestions]);
   const ask = (windowKey: string) => {
+    if (!openQuestions(windowKey)) {
+      select(TODAY); // a link to a lunch that has not come yet, or that has no pick
+      return;
+    }
     clearTimeout(closing.current);
     setLeaving(false);
     setHeld(map);
-    openQuestions(windowKey);
     if (tabNow !== TODAY) goTo(TODAY);
   };
   /** Off to tab `n`: whatever question is open closes, once it is out of sight. */
@@ -260,11 +273,26 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     leave(n);
     goTo(n);
   };
+  /** A new day, or the next lunch's turn: an open question makes way for the pick, and saves nothing. */
+  const endDay = () => {
+    if (step === null) return;
+    setCutOff(asked?.windowKey ?? null); // also when "I ate it" is still being saved
+    endQuestions();
+  };
   const askRef = useRef(ask);
+  const endDayRef = useRef(endDay);
   useEffect(() => {
     leaveRef.current = select;
     askRef.current = ask;
+    endDayRef.current = endDay;
   });
+  const dayNow = `${today0} ${lunch.key}`;
+  const dayWas = useRef(dayNow);
+  useEffect(() => {
+    if (dayWas.current === dayNow) return;
+    dayWas.current = dayNow;
+    endDayRef.current();
+  }, [dayNow]);
   useEffect(() => () => clearTimeout(closing.current), []);
   const arriveAtTab = (n: number) => {
     if (n !== tabNow) leave(n);
@@ -337,7 +365,11 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const selectedTown = towns?.find((t) => t.dishId === selected) ?? null;
   const pickInFront = view.kind === 'pick' || view.kind === 'leaving' ? view.pick : null;
   const isPick = (t: Town) => !faceDown && t.pick >= 0;
-  const order = (t: Town) => (isPick(t) ? t.pick : t.tried ? 10 : 20);
+  /** Kept while nothing changes: the tap areas are worked out from it. */
+  const inOrder = useMemo(() => {
+    const order = (t: Town) => (!faceDown && t.pick >= 0 ? t.pick : t.tried ? 10 : 20);
+    return towns && [...towns].sort((a, b) => order(a) - order(b));
+  }, [towns, faceDown]);
   const say = (t: Town) => (isPick(t) ? 'today’s pick' : t.tried ? 'yours' : 'still in pencil');
   const todayDish = pickInFront?.dishId ?? (view.kind === 'going' ? view.go.dishId : null);
   const onTab = (n: number) => ({
@@ -349,7 +381,6 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const go = () => {
     if (!isGliding() && Math.abs(Date.now() - closedAt.current) >= DOUBLE_TAP_MS) today.go();
   };
-  const today0 = localDate(now);
   const nextLine = nextPickLine({ windowKey: step === null ? lunch.key : (asked?.windowKey ?? lunch.key), lunch, now, reminder: settings.reminder, events });
   const atlas = map?.atlas ?? null;
   const result = useMemo(
@@ -380,6 +411,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
                     toTry={drawn.toTry}
                     selected={tabNow === 0 && !paid ? selected : null}
                     hidePicks={faceDown}
+                    onNames={setNames}
                   />
                 </Suspense>
               </MapGuard>
@@ -417,10 +449,11 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
               </Txt>
             </Animated.View>
           )}
-          {tabNow === 0 && towns && !paid && (
+          {tabNow === 0 && inOrder && !paid && (
             <TownButtons
               screen={screen}
-              towns={[...towns].sort((a, b) => order(a) - order(b))}
+              towns={inOrder}
+              names={names}
               say={say}
               onSelect={(id) => setSelected((was) => (was === id ? null : id))}
             />
@@ -546,10 +579,10 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
             </View>
           </GestureDetector>
         )}
-        {today.pending && !notice && tabNow === TODAY && step === null && (
+        {pending && !notice && tabNow === TODAY && step === null && (
           <GestureDetector gesture={makeSwipe(true)}>
             <View style={styles.pending} collapsable={false}>
-              <PendingPill session={today.pending} today={today0} onPress={() => today.pending && ask(today.pending.windowKey)} />
+              <PendingPill session={pending} today={today0} onPress={() => ask(pending.windowKey)} />
             </View>
           </GestureDetector>
         )}

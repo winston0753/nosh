@@ -24,6 +24,7 @@ import TownButtons from '../home/TownButtons';
 import { useAtlas } from '../home/useDayMap';
 import { GLIDE } from '../home/useMotion';
 import { mapCamera, mapToScreen, type Screen } from '../map/camera';
+import type { NamePlaces } from '../map/labels';
 import { loadMapCanvas } from '../map/loadMapCanvas';
 import { REGION_NAMES, type RegionName } from '../map/regions';
 import { dayRoads, type Town } from '../map/roads';
@@ -83,6 +84,7 @@ export default function OnboardingFlow({ data: bundled, editing, remind, locate,
   const [query, setQuery] = useState<string | null>(null);
   const [reminder, setReminder] = useState(settings.reminder);
   const [busy, setBusy] = useState(false);
+  const [names, setNames] = useState<NamePlaces | null>(null);
   const { dishes } = data;
 
   // --- The map behind every step.
@@ -175,6 +177,7 @@ export default function OnboardingFlow({ data: bundled, editing, remind, locate,
               bare={welcome}
               selected={null}
               hidePicks
+              onNames={setNames}
             />
           </Suspense>
         </MapGuard>
@@ -183,6 +186,7 @@ export default function OnboardingFlow({ data: bundled, editing, remind, locate,
         <TownButtons
           screen={screen}
           towns={towns}
+          names={names}
           say={(t) => (t.loved ? 'pinned. Tap to take the pin out' : 'tap to pin')}
           onSelect={(id) => {
             if (id !== null) toggle(id);

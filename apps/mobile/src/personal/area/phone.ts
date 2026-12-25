@@ -2,7 +2,7 @@
  * Asks the phone where it is, only while the app is open, and turns the answer
  * into the name of an area and the distance to each restaurant.  The coordinates
  * are never saved, logged or sent (D069, D070).  An exact position stays in memory
- * next to the distances, for picks from the server's list of restaurants (D073).
+ * next to the distances, for picks from the server's list of restaurants (D074).
  */
 
 import * as Location from 'expo-location';

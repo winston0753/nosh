@@ -68,8 +68,9 @@ export function useServerLunch(): Today | null {
 
 export function useServerQuestions(input: { data: PilotData; busy: boolean; run: Today['run']; toToday: () => void; toMap: () => void }): AfterLunch {
   const { api, userId, today, remember } = useServer();
+  const { now } = usePersonal();
   const { data, ...rest } = input;
-  const lunch = useServerMeals({ api: today && api, userId, events: today?.events ?? [], ...rest });
+  const lunch = useServerMeals({ api: today && api, userId, events: today?.events ?? [], now, ...rest });
   const { otherDishes, others } = lunch;
   useEffect(() => remember(otherDishes), [remember, otherDishes]);
   return { ...lunch, others: others.filter((id) => data.dishes[id]) }; // a new dish is there one step later

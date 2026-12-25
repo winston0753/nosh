@@ -52,11 +52,11 @@ function Probe(p: Props) {
   const api = p.user === null ? null : apiOf(p.user);
   useServerCacheGuard(p.user === null ? 'signed-out' : 'signed-in', p.user, storage);
   const t = useServerToday({
-    api, userId: p.user, data: pilotFixture, area: p.area, lunch: p.lunch, holding: p.holding, position: p.position, reminded: p.reminded,
+    api, userId: p.user, data: pilotFixture, area: p.area, lunch: p.lunch, now: new Date(), holding: p.holding, position: p.position, reminded: p.reminded,
     reveal: { enabled: p.revealOn, revealedWindow: null }, onReveal, storage,
   });
   const m = useServerMeals({
-    api, userId: p.user, events: t?.events ?? [], busy: t?.busy ?? false, run: t?.run ?? (async () => false), toToday: jest.fn(), toMap: jest.fn(),
+    api, userId: p.user, events: t?.events ?? [], now: new Date(), busy: t?.busy ?? false, run: t?.run ?? (async () => false), toToday: jest.fn(), toMap: jest.fn(),
   });
   const s = useServerSettings(api, p.user);
   React.useEffect(() => {

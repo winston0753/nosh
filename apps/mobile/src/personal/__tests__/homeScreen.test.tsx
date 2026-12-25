@@ -7,6 +7,7 @@ import PersonalHome from '../../../app/personal/index';
 import { mapFault, type FakePan } from '../__fixtures__/nativeStandIns';
 import { areaById, type Placed } from '../area/areas';
 import { EVENTS_KEY, memoryStorage, type NoshEvent } from '../events';
+import type { NamePlaces, PlacedLabel } from '../map/labels';
 import { MAP_KEY, TOWNS } from '../map/mapDay';
 import type { MapMotion } from '../map/MapCanvas';
 import { PersonalProvider, usePersonal } from '../PersonalProvider';
@@ -347,6 +348,20 @@ describe('Map, Today and You', () => {
     expect(activeTab(r)).toEqual(['today']);
   });
 
+  it('a tap on a name opens its town, wherever the map put the name', async () => {
+    const r = await open({ storage: memoryStorage(settings({ seeds: [LOVED] })) });
+    await tapTab(r, 'Map');
+    expect(byId(r, 'town-name-900011')).toBeUndefined(); // not placed yet: the bowl's target has room for it
+    const above: PlacedLabel = { lines: ['Test tacos'], side: { x: 0, y: -1 }, box: { x: -40, y: -24, w: 80, h: 20 } };
+    await act(async () => (byId(r, 'map-canvas')?.props.onNames as (n: NamePlaces) => void)(new Map([[900_011, above]])));
+    const top = (id: string) => (StyleSheet.flatten(byId(r, id)?.props.style as ViewStyle) as { top: number }).top;
+    expect(top('town-name-900011')).toBeLessThan(top('town-900011'));
+    await press(r, 'town-name-900011');
+    expect(texts(host(r, 'map-layer'))).toContain('Test tacos');
+    await press(r, 'town-900011'); // the bowl is the same button: a second tap closes the card
+    expect(byId(r, 'map-score')).toBeDefined();
+  });
+
   it('works without the map when it cannot be drawn', async () => {
     const quiet = [jest.spyOn(console, 'error'), jest.spyOn(console, 'warn')].map((s) => s.mockImplementation(() => undefined));
     mapFault.on = true;
@@ -394,7 +409,7 @@ describe('a sideways swipe on Today’s card changes tabs', () => {
     ['a pick for tomorrow', () => ({ clock: afternoon }), calm, ['title', 'lunch-time']],
     ['the seconds after Go', () => ({}), (r) => press(r, 'go'), ['title', 'undo-go']],
     ['after Go', () => ({}), goNow, ['title', 'dine-in', 'takeout', 'delivery', 'did-you-eat']],
-    ['after Go for tomorrow', () => ({ clock: afternoon }), goNow, ['title', 'dine-in', 'did-you-eat']],
+    ['after Go for tomorrow', () => ({ clock: afternoon }), goNow, ['title', 'dine-in', 'tell-when']],
     ['face down', () => ({ storage: memoryStorage(settings({ revealPick: true })) }), calm, ['title', 'turn-over']],
     ['skipped', () => ({}), (r) => press(r, 'not-today'), ['title', 'undo-not-today']],
     ['nothing open', () => ({ data: shut() }), calm, ['title', 'lunch-time']],

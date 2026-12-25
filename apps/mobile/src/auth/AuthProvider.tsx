@@ -61,7 +61,7 @@ interface Props {
   /**
    * Without a connection an old session cannot be renewed, and Supabase then reports none.
    * With this the user stays signed in and the app can show what it has; requests
-   * fail as offline until the session is renewed (D073).
+   * fail as offline until the session is renewed (D074).
    */
   keepOffline?: boolean;
 }

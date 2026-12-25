@@ -7,7 +7,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lunchStep } from '../personal/afterLunch/logic';
-import { journal, sessionFor, type JournalEntry, type NoshEvent } from '../personal/events';
+import { canAnswer, journal, sessionFor, type JournalEntry, type NoshEvent } from '../personal/events';
 import { DOUBLE_TAP_MS, type AfterLunch } from '../personal/home/useAfterLunch';
 import { ServerError, type ServerApi } from './api';
 import { keys, QUERY, useMeals, type PendingMeals } from './queries';
@@ -30,6 +30,7 @@ interface Input {
   userId: string | null;
   /** `ServerToday`'s: the server's lunches as events. */
   events: readonly NoshEvent[];
+  now: Date;
   busy: boolean;
   run: (fn: () => Promise<unknown>) => Promise<boolean>;
   toToday: () => void;
@@ -40,10 +41,12 @@ const hex = (n: number) => Math.floor(Math.random() * 16 ** n).toString(16).padS
 /** A version 4 UUID.  It only has to differ from the other corrections of one meal. */
 const newKey = () => `${hex(8)}-${hex(4)}-4${hex(3)}-${'89ab'[Math.floor(Math.random() * 4)]}${hex(3)}-${hex(6)}${hex(6)}`;
 
-export function useServerMeals({ api, userId, events, busy, run, toToday, toMap }: Input): ServerMeals {
+export function useServerMeals({ api, userId, events, now, busy, run, toToday, toMap }: Input): ServerMeals {
   const client = useQueryClient();
   const { pending, meals } = useMeals(api, userId, client);
   const [windowKey, setWindowKey] = useState<string | null>(null);
+  /** A lunch asked for, such as by a link, before the server's lunches were there. */
+  const [wanted, setWanted] = useState<string | null>(null);
   // Kept when the questions close, for the same lunch.
   const [draft, setDraft] = useState({ key: '', choosing: false, typed: '' });
   /** The key of a correction that may not have arrived, for the next try of the same one. */
@@ -53,6 +56,7 @@ export function useServerMeals({ api, userId, events, busy, run, toToday, toMap 
     // Another account: nothing asked or typed before is theirs.
     setOwner(userId);
     setWindowKey(null);
+    setWanted(null);
     setDraft({ key: '', choosing: false, typed: '' });
   }
   /** The account on screen, for answers that come back after it left. */
@@ -64,6 +68,12 @@ export function useServerMeals({ api, userId, events, busy, run, toToday, toMap 
     };
   }, [userId]);
 
+  const loaded = pending.data !== undefined && meals.data !== undefined;
+  const hasGo = (key: string) => sessionFor(events, key).go !== null;
+  if (wanted !== null && loaded) {
+    setWanted(null);
+    if (hasGo(wanted)) setWindowKey(wanted);
+  }
   const session = useMemo(() => {
     const s = windowKey === null ? null : sessionFor(events, windowKey);
     return s?.go ? s : null;
@@ -112,9 +122,14 @@ export function useServerMeals({ api, userId, events, busy, run, toToday, toMap 
   };
 
   const missing = () => new ServerError('server', 'no_meal', null, 'The lunch is not loaded');
+  /** Answers are final and the server takes one for any day, so the phone refuses an early one (D073). */
+  const check = () => {
+    if (windowKey === null || !canAnswer(windowKey, now)) throw new ServerError('validation', 'not_yet', null, 'This lunch has not come yet');
+  };
   const confirm = (what: MealAnswer) =>
     answer(() =>
       run(async () => {
+        check();
         if (!api || !proposalId) throw missing();
         await keep(() => api.confirmMeal(proposalId, what));
       }),
@@ -127,8 +142,17 @@ export function useServerMeals({ api, userId, events, busy, run, toToday, toMap 
     others: otherDishes.map((d) => d.id),
     otherDishes,
     typed: mine.typed,
-    open: setWindowKey,
-    close: () => setWindowKey(null),
+    open: (key) => {
+      if (!canAnswer(key, now)) return false;
+      if (hasGo(key)) setWindowKey(key);
+      else if (!loaded) setWanted(key);
+      else return false;
+      return true;
+    },
+    close: () => {
+      setWindowKey(null);
+      setWanted(null);
+    },
     ate: () => confirm({ outcome: 'ate_pick' }),
     chooseOther: () => answer(() => setDraft({ ...mine, choosing: true })),
     backToAsk: () => setDraft({ ...mine, choosing: false }),
@@ -144,6 +168,7 @@ export function useServerMeals({ api, userId, events, busy, run, toToday, toMap 
       const meal = meals.data?.find((m) => m.meal_window_key === windowKey);
       answer(() =>
         run(async () => {
+          check();
           if (!api || !meal) throw missing();
           await keep(() => api.answerEnjoyment(meal.id, enjoyed));
         }),
