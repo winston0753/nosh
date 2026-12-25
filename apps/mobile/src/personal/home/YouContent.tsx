@@ -2,18 +2,19 @@
 
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Switch, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
 import AreaSheet from '../area/AreaSheet';
 import PrivacyPolicyLink from '../../components/PrivacyPolicyLink';
 import DishVisual from '../components/DishVisual';
 import { Button, Tag } from '../components/Ui';
-import { dishCut } from '../dishCuts';
-import type { JournalEntry } from '../events';
+import { lovedDishes, type JournalEntry, type LovedDish } from '../events';
 import { mapTestEnabled } from '../mapTest/enabled';
 import { syncReminder } from '../notifications';
 import { usePersonal } from '../PersonalProvider';
 import { formatReminderTime, shiftReminder, type ReminderSettings } from '../reminder';
+import DishCut from './DishCut';
+import { Cross } from './icons';
 import { INK, ORANGE, RED_TEXT, RULE, SHEET, SOFT } from '../taste/theme';
 import Txt from '../taste/Txt';
 
@@ -71,6 +72,58 @@ function Credit({ line }: { line: string }) {
   );
 }
 
+/** Every loved dish, pinned or enjoyed at lunch, each with a button to take it off. */
+function LovedList() {
+  const { data, settings, events, removeLoved } = usePersonal();
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const dishes = data.ok ? data.data.dishes : {};
+  const loved = lovedDishes(settings.seeds, events);
+  const remove = async ({ id }: LovedDish) => {
+    if (saving.current) return; // one at a time, also for a double tap
+    saving.current = true;
+    setBusy(true);
+    try {
+      await removeLoved(id);
+    } catch {
+      Alert.alert('Could not save', 'Nothing was lost. Please try again.');
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  };
+  if (!loved.length) return <Txt style={styles.body}>None yet; picks lean on what is popular.</Txt>;
+  return (
+    <View testID="loved-list">
+      {loved.map((d) => {
+        const dish = dishes[d.id];
+        const name = dish?.name ?? d.name ?? `Dish ${d.id}`;
+        return (
+          <View key={d.id} style={styles.loved} testID={`loved-${d.id}`}>
+            <DishCut dishId={d.id} label={name} size={44} shadow={RULE} />
+            <View style={styles.rowText}>
+              <Txt w="bold" numberOfLines={2} style={styles.name}>
+                {name}
+              </Txt>
+              {!d.pinned && <Txt style={styles.hint}>Enjoyed at lunch</Txt>}
+            </View>
+            <Pressable
+              onPress={() => remove(d)}
+              disabled={busy}
+              style={styles.remove}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${name} from dishes you love`}
+              testID={`unlove-${d.id}`}
+            >
+              <Cross color={SOFT} />
+            </Pressable>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /** `previewed`: the onboarding preview has just ended. */
 export function SettingsContent({ previewed = false }: { previewed?: boolean }) {
   const { data, area, elsewhere, locationOff, settings, updateSettings, eraseAll } = usePersonal();
@@ -116,7 +169,6 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
       ],
     );
 
-  const dishes = data.ok ? data.data.dishes : {};
   const [time, half] = formatReminderTime(r).split(' ');
 
   return (
@@ -174,25 +226,13 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
       <Button label="Change area" onPress={() => setChoosingArea(true)} testID="change-area" />
       <AreaSheet visible={choosingArea} onClose={() => setChoosingArea(false)} />
 
-      <Heading>Dishes you enjoy</Heading>
-      {settings.seeds.length > 0 && (
-        <View style={styles.loved} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {settings.seeds
-            .filter((id) => dishCut(id) !== undefined)
-            .slice(0, 6)
-            .map((id) => (
-              <Image key={id} source={dishCut(id)} style={styles.thumb} />
-            ))}
-        </View>
-      )}
-      <Txt style={styles.body}>
-        {settings.seeds.length
-          ? settings.seeds.map((id) => dishes[id]?.name ?? `Dish ${id}`).join(', ')
-          : 'None yet; picks lean on what is popular.'}
+      <Heading>Dishes you love</Heading>
+      <LovedList />
+      <Txt style={styles.hint}>
+        Dishes you say you enjoyed after lunch are added automatically. Removing one keeps its lunches in your journal.
       </Txt>
-      <Txt style={styles.hint}>Dishes you say you enjoyed after lunch are added automatically.</Txt>
       <Button
-        label="Change dishes"
+        label="Change pinned dishes"
         onPress={() => router.push({ pathname: '/personal/onboarding', params: { mode: 'edit' } })}
       />
 
@@ -267,8 +307,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sign: { fontSize: 24, lineHeight: 28, color: INK },
-  loved: { flexDirection: 'row', gap: 6 },
-  thumb: { width: 48, height: 48 },
+  loved: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderBottomWidth: 1, borderBottomColor: RULE },
+  remove: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   erase: { minHeight: 44, justifyContent: 'center' },
   eraseText: { fontSize: 15, color: RED_TEXT },
 });

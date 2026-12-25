@@ -1,5 +1,5 @@
 /**
- * Onboarding (D067): the first run, `mode=edit` for "Change dishes" on You, and
+ * Onboarding (D067): the first run, `mode=edit` for "Change pinned dishes" on You, and
  * `mode=preview` for "Replay onboarding" under Developer, which changes nothing.
  */
 

@@ -22,6 +22,7 @@ import type { PilotDataResult } from './data';
 import {
   EventStore,
   sessionFor,
+  unloveDraft,
   type ConfirmEvent,
   type ConfirmInput,
   type EventDraft,
@@ -112,6 +113,8 @@ export interface PersonalContextValue {
   /** Append an event; false when it already existed (a double tap). */
   append: (draft: EventDraft) => Promise<boolean>;
   confirmMeal: (input: ConfirmInput) => Promise<ConfirmEvent>;
+  /** Takes a dish off the loved ones: its pin, and what lunches said.  The lunches stay in the journal. */
+  removeLoved: (dishId: number) => Promise<void>;
   eraseAll: () => Promise<void>;
 }
 
@@ -218,10 +221,11 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   }, [ready, waiting]);
 
   /** One after another, each on top of the last, so that no two saves lose a change.  `wanted` is asked when its turn comes; `also` changes with it on screen. */
-  const queueSettings = (patch: Partial<PersonalSettings>, wanted: () => boolean = () => true, also: () => void = () => undefined) => {
+  const queueSettings = (patch: Partial<PersonalSettings> | ((was: PersonalSettings) => Partial<PersonalSettings>), wanted: () => boolean = () => true, also: () => void = () => undefined) => {
     const save = settingsQueue.current.then(async () => {
       if (!wanted()) return settingsRef.current;
-      const next = { ...settingsRef.current, ...patch };
+      const was = settingsRef.current;
+      const next = { ...was, ...(typeof patch === 'function' ? patch(was) : patch) };
       await saveSettings(storage, next);
       settingsRef.current = next;
       setSettings(next);
@@ -247,6 +251,12 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     const r = await store.confirmMeal(input, settingsRef.current.seeds);
     setEvents(r.events);
     return r.confirm;
+  };
+
+  const removeLoved = async (dishId: number) => {
+    const draft = unloveDraft(events, dishId);
+    if (draft) await append(draft);
+    if (settingsRef.current.seeds.includes(dishId)) await queueSettings((was) => ({ seeds: was.seeds.filter((id) => id !== dishId) }));
   };
 
   const saveAnnounced = async (next: AnnouncedPicks) => {
@@ -466,6 +476,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     updateSettings,
     append,
     confirmMeal,
+    removeLoved,
     eraseAll,
   };
 

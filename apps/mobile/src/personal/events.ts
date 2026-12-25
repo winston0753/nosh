@@ -70,7 +70,18 @@ export interface EnjoyEvent extends BaseEvent {
   enjoyed: boolean | null;
 }
 
-export type NoshEvent = ResponseEvent | HandoffEvent | ConfirmEvent | EnjoyEvent;
+/**
+ * A dish enjoyed at lunch was taken off the loved dishes (D073).  It corrects what the
+ * earlier answers mean for taste; the answers themselves, and the journal, stay.
+ * Enjoying the dish again later puts it back.
+ */
+export interface UnloveEvent extends BaseEvent {
+  type: 'unlove';
+  /** `windowKey` is the newest lunch it was enjoyed at. */
+  dishId: number;
+}
+
+export type NoshEvent = ResponseEvent | HandoffEvent | ConfirmEvent | EnjoyEvent | UnloveEvent;
 
 // ---------------------------------------------------------------------------
 // Deterministic IDs
@@ -87,6 +98,7 @@ export const eventIds = {
     `${wk}:handoff:${mode}${app ? `:${app}` : ''}`,
   confirm: (wk: string) => `${wk}:confirm`,
   enjoy: (wk: string) => `${wk}:enjoy`,
+  unlove: (wk: string, dishId: number) => `${wk}:unlove:${dishId}`,
 };
 
 // ---------------------------------------------------------------------------
@@ -235,6 +247,46 @@ export function restaurantVisits(events: readonly NoshEvent[]): RestaurantVisit[
   );
 }
 
+/** Lunches with an enjoyed dish that still counts as loved, oldest first. */
+function enjoyedLunches(events: readonly NoshEvent[]): (JournalEntry & { dishId: number })[] {
+  const enjoyedAt = new Map<string, number>();
+  const removedAt = new Map<number, number>();
+  events.forEach((e, i) => {
+    if (e.type === 'enjoy' && !enjoyedAt.has(e.windowKey)) enjoyedAt.set(e.windowKey, i);
+    if (e.type === 'unlove') removedAt.set(e.dishId, i);
+  });
+  return journal(events)
+    .reverse()
+    .flatMap((j) => {
+      const { dishId } = j;
+      if (dishId === null || j.enjoyed !== true) return [];
+      return (enjoyedAt.get(j.windowKey) ?? -1) > (removedAt.get(dishId) ?? -1) ? [{ ...j, dishId }] : [];
+    });
+}
+
+export interface LovedDish {
+  id: number;
+  /** As it was logged, for a dish no longer in the data; null for a pinned one. */
+  name: string | null;
+  pinned: boolean;
+}
+
+/** Dishes the user loves: the pinned ones, then those enjoyed at lunch and not taken off since. */
+export function lovedDishes(seeds: readonly number[], events: readonly NoshEvent[]): LovedDish[] {
+  const out = new Map<number, LovedDish>();
+  for (const id of seeds) out.set(id, { id, name: null, pinned: true });
+  for (const { dishId: id, dishName: name } of enjoyedLunches(events)) if (!out.has(id)) out.set(id, { id, name, pinned: false });
+  return [...out.values()];
+}
+
+/** What to append to take a dish off the loved ones; null when no lunch put it there. */
+export function unloveDraft(events: readonly NoshEvent[], dishId: number): EventDraft | null {
+  const lunches = enjoyedLunches(events).filter((j) => j.dishId === dishId);
+  if (!lunches.length) return null;
+  const { windowKey } = lunches[lunches.length - 1];
+  return { id: eventIds.unlove(windowKey, dishId), type: 'unlove', windowKey, dishId };
+}
+
 /**
  * Ranking inputs from history: enjoyed dishes join the taste seeds (after the
  * seeds, in the order they were enjoyed); every dish eaten counts as tried.
@@ -246,12 +298,7 @@ export function tasteInputs(
   events: readonly NoshEvent[],
 ): { liked: number[]; tried: number[] } {
   const entries = journal(events).slice().reverse(); // oldest first
-  const liked: number[] = [];
-  const add = (id: number) => {
-    if (!liked.includes(id)) liked.push(id);
-  };
-  seeds.forEach(add);
-  for (const j of entries) if (j.enjoyed === true && j.dishId !== null) add(j.dishId);
+  const liked = lovedDishes(seeds, events).map((d) => d.id);
   const tried = [...new Set(entries.filter((j) => j.dishId !== null).map((j) => j.dishId as number))];
   return { liked, tried };
 }

@@ -87,6 +87,25 @@ const ordinal = (n: number) => {
   return `${n}${tail}`;
 };
 
+export interface Tally {
+  /** Dish IDs, the pinned ones too. */
+  tried: readonly number[];
+  /** All of them, with typed dishes that Nosh does not know. */
+  dishes: number;
+  countries: number;
+}
+
+/**
+ * The one way to count "dishes tried" and countries, for the payoff and for You (D073):
+ * every dish eaten at a lunch or loved, each once, as on the map.
+ */
+export function tally(data: PilotData, events: readonly NoshEvent[], seeds: readonly number[]): Tally {
+  const { tried } = mapHistory(events, seeds);
+  const typed = new Set(journal(events).filter((j) => j.dishId === null).map((j) => normalizeDishName(j.dishName)));
+  const countries = new Set(tried.map((id) => data.dishes[id]?.country).filter(Boolean));
+  return { tried, dishes: tried.length + typed.size, countries: countries.size };
+}
+
 export interface Payoff {
   title: string;
   sub: string;
@@ -110,10 +129,8 @@ export function payoff(data: PilotData, atlas: Atlas | null, events: readonly No
   const { dishId, isNew } = confirm;
   const { enjoyed } = enjoy;
   const name = midSentence(confirm.dishName);
-  const tried = mapHistory(events, seeds).tried;
-  const typed = new Set(journal(events).filter((j) => j.dishId === null).map((j) => normalizeDishName(j.dishName)));
+  const { tried, dishes, countries } = tally(data, events, seeds);
   const countryOf = (id: number) => data.dishes[id]?.country;
-  const countries = new Set(tried.map(countryOf).filter(Boolean));
   const country = dishId === null ? undefined : countryOf(dishId);
   const newCountry = isNew && country && !tried.some((id) => id !== dishId && countryOf(id) === country) ? country : null;
   const onMap = dishId !== null && data.dishes[dishId] !== undefined;
@@ -153,7 +170,7 @@ export function payoff(data: PilotData, atlas: Atlas | null, events: readonly No
       road = { before: enjoyed === false ? 'Next door: ' : 'This opens a road to ', dish: midSentence(p.name), after: '.' };
     }
   }
-  return { title, sub, dishes: tried.length + typed.size, countries: countries.size, newCountry, love, road, town, dishId };
+  return { title, sub, dishes, countries, newCountry, love, road, town, dishId };
 }
 
 interface NextInput {
