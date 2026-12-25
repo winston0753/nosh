@@ -30,6 +30,7 @@ import { DECK_SIZE } from '../deck';
 import { localDate } from '../mealWindow';
 import { placeOf } from '../map/atlas';
 import { cameraAt, mapCamera, mapToScreen, share, tabAmount, type Screen } from '../map/camera';
+import type { NamePlaces } from '../map/labels';
 import { loadMapCanvas } from '../map/loadMapCanvas';
 import type { DeckStop } from '../map/MapCanvas';
 import { regionOf, type RegionName } from '../map/regions';
@@ -146,6 +147,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const askLook = front ? REGION_KEY[front.region] : CALM_KEY;
 
   // --- The day's map, and where today's picks are on it.
+  const [names, setNames] = useState<NamePlaces | null>(null);
   const map = useDayMap(deck, eaten?.dishId ?? null, view.kind === 'waiting');
   // The map as it was before the answers, so that the town turns to color in front of the user.
   const [held, setHeld] = useState<DayMap | null>(null);
@@ -378,6 +380,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
                     toTry={drawn.toTry}
                     selected={tabNow === 0 && !paid ? selected : null}
                     hidePicks={faceDown}
+                    onNames={setNames}
                   />
                 </Suspense>
               </MapGuard>
@@ -419,6 +422,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
             <TownButtons
               screen={screen}
               towns={[...towns].sort((a, b) => order(a) - order(b))}
+              names={names}
               say={say}
               onSelect={(id) => setSelected((was) => (was === id ? null : id))}
             />

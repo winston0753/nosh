@@ -33,8 +33,8 @@ import { INK, ORANGE, REGION_FILL, REGION_KEY, SHEET, SOFT } from '../taste/them
 import type { MapPoint } from './atlas';
 import { mapCamera, share, tabAmount, type Camera, type Screen } from './camera';
 import {
-  DOT, LABEL_PAD, LINE, PIN_SCALE, PIN_X, PIN_Y, placeLabels, REGION_LINE, TOWN_RADIUS, type LabelRegion, type PlacedLabel,
-  type PlacedRegion,
+  DOT, LABEL_PAD, LINE, PIN_SCALE, PIN_X, PIN_Y, placeLabels, REGION_LINE, TOWN_RADIUS, wordScale, type LabelRegion,
+  type NamePlaces, type PlacedLabel, type PlacedRegion,
 } from './labels';
 import { REGION_NAMES, type RegionName } from './regions';
 import type { Road, Town } from './roads';
@@ -86,6 +86,8 @@ export interface MapCanvasProps {
   selected: number | null;
   /** While the pick is face down, the map must not give it away. */
   hidePicks: boolean;
+  /** Told where the names are once they are placed, so that a tap on one finds its town. */
+  onNames?: (names: NamePlaces) => void;
 }
 
 export default memo(function MapCanvas(props: MapCanvasProps) {
@@ -99,7 +101,7 @@ export default memo(function MapCanvas(props: MapCanvasProps) {
 
 const styles = StyleSheet.create({ canvas: { flex: 1 } });
 
-function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, selected, hidePicks }: MapCanvasProps) {
+function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, selected, hidePicks, onNames }: MapCanvasProps) {
   const { camera, tab, hop, from, to } = motion;
   const font = useFont(HankenGrotesk_600SemiBold, 13);
   const regionFont = useFont(require('../../../assets/fonts/BricolageGrotesque-ExtraBold.ttf'), 15);
@@ -114,8 +116,7 @@ function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, select
       { translateY: -c.y },
     ];
   });
-  // A small iPhone shows the map smaller; its words shrink a little with it.
-  const words = Math.min(1, 0.55 + (0.45 * (screen.mapBottom - screen.top)) / 574, screen.w / 375);
+  const words = wordScale(screen);
   /** Words keep their size on screen while the map zooms. */
   const labelScale = useDerivedValue(() => words / camera.get().s);
   const labels = useMemo(() => {
@@ -133,6 +134,9 @@ function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, select
       }),
     };
   }, [font, regionFont, bare, towns, roads, toTry, hidePicks, screen, words]);
+  useEffect(() => {
+    if (labels) onNames?.(new Map(towns.map((t, i) => [t.dishId, labels.placed.towns[i]])));
+  }, [labels, towns, onNames]);
   const stops = deck.map((d) => d !== null);
   /** Today hides the other towns, and shows them again mid-hop. */
   const mapShown = useDerivedValue(() => {

@@ -10,6 +10,7 @@
  */
 
 import { at, type MapPoint } from './atlas';
+import type { Screen } from './camera';
 import type { RegionName } from './regions';
 
 /** A town's radius in map units. */
@@ -26,6 +27,10 @@ export const LABEL_PAD = 6;
 /** The orange dot in front of one of today's picks. */
 export const DOT = 11;
 export const labelHeight = (lines: number) => 6 + LINE * lines;
+
+/** Label points to screen points: a small iPhone shows the map smaller, and its words shrink a little with it. */
+export const wordScale = (screen: Screen) =>
+  Math.min(1, 0.55 + (0.45 * (screen.mapBottom - screen.top)) / 574, screen.w / 375);
 
 /** Where a region's name still reads as that region's: well inside its shape (`shapes.ts`). */
 const HOMES: Record<RegionName, { from: MapPoint; to: MapPoint }> = {
@@ -88,6 +93,9 @@ export interface PlacedLabel {
 export interface PlacedRegion extends MapPoint {
   count: boolean;
 }
+
+/** Where the names of the drawn map are, by dish ID. */
+export type NamePlaces = ReadonlyMap<number, PlacedLabel>;
 
 export interface Labels {
   towns: PlacedLabel[];
