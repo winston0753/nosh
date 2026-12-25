@@ -17,7 +17,10 @@
  *    different dishes (D055).
  * 6. While the phone knows how far each restaurant is, a walk of more than ten
  *    minutes counts for less (D070).
- * 7. Ties break by not shown recently, then the nearer place, then dish ID, then restaurant name.
+ * 7. A chain's dishes count for less (×0.4), so independent places come first and a
+ *    chain fills in where little else fits (D071).  It needs a mark in the data.
+ * 8. Ties break by not shown recently, then an independent place, then the nearer
+ *    one, then dish ID, then restaurant name.
  */
 
 import { kmTo, walkFactor, type Distances } from './area/nearby';
@@ -27,6 +30,8 @@ export const LIKED_SCORE = 0.42;
 export const TRIED_FACTOR = 0.7;
 export const RECENT_FACTOR = 0.5;
 export const ANOTHER_PENALTY = 0.8;
+/** An independent place goes before a chain that fits as well. */
+export const CHAIN_FACTOR = 0.4;
 export const MIN_OPEN_MINUTES = 30;
 
 export interface RankInput {
@@ -81,12 +86,26 @@ export function isLunchMain(d: Dish | undefined): d is Dish {
   return !!d && d.role === 'main' && d.meal !== 'dinner' && d.meal !== 'breakfast';
 }
 
-function similarity(data: PilotData, a: number, b: number): [number, string] {
-  const hit = (data.nb[a] ?? []).find((x) => x[0] === b);
-  return hit ? [hit[1], hit[2]] : [0, ''];
+interface Like {
+  score: number;
+  /** What the two dishes share, in words. */
+  shared: string;
+  from: number;
 }
 
-export function rankLunch(data: PilotData, input: RankInput): RankResult {
+/** For each dish that eats like a liked one, the liked dish it eats like most. */
+function bestLikes(data: PilotData, liked: readonly number[]): Map<number, Like> {
+  const best = new Map<number, Like>();
+  for (const from of liked) {
+    for (const [id, score, shared] of data.nb[from] ?? []) {
+      if (score > (best.get(id)?.score ?? 0)) best.set(id, { score, shared, from });
+    }
+  }
+  return best;
+}
+
+/** Every dish that can be suggested, scored but in no order. */
+function scoreLunch(data: PilotData, input: RankInput): { candidates: Candidate[]; openCount: number } {
   const { day, minute: t } = input;
   const open = data.restaurants
     .map((r) => ({ r, until: openUntil(r, day, t) }))
@@ -95,6 +114,7 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
   const liked = new Set(input.liked);
   const recent = new Set(input.recent ?? []);
   const passed = new Set(input.skip.map((k) => Number(k.split('@')[0])));
+  const likes = bestLikes(data, input.liked);
   const cands: Candidate[] = [];
 
   for (const { r, until } of open) {
@@ -112,27 +132,18 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
         s = 0.3 + (4 - (d.fam ?? 3)) * 0.05;
         why = 'Popular nearby. Add dishes you enjoy to tailor this.';
       } else {
-        let best = 0;
-        let shared = '';
-        let from: number | null = null;
-        for (const l of input.liked) {
-          const [v, w] = similarity(data, l, o.d);
-          if (v > best) {
-            best = v;
-            shared = w;
-            from = l;
-          }
-        }
-        s = best;
-        const fromDish = from !== null ? data.dishes[from] : undefined;
+        const like = likes.get(o.d);
+        s = like?.score ?? 0;
+        const fromDish = like && data.dishes[like.from];
         why = fromDish
-          ? `Eats like ${fromDish.name}${shared ? `: both built on ${shared}` : ''}.`
+          ? `Eats like ${fromDish.name}${like.shared ? `: both built on ${like.shared}` : ''}.`
           : 'Something new for you.';
       }
       if (tried.has(o.d)) s *= TRIED_FACTOR;
       if (recent.has(o.d)) s *= RECENT_FACTOR;
       s *= Math.pow(ANOTHER_PENALTY, input.penalties[r.name] ?? 0);
       if (km !== undefined) s *= walkFactor(km);
+      if (r.chain) s *= CHAIN_FACTOR;
       cands.push({
         restaurant: r,
         offer: o,
@@ -147,18 +158,41 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
     }
   }
 
+  return { candidates: cands, openCount: open.length };
+}
+
+/** Which of two candidates goes first. */
+function byRank({ recent }: RankInput) {
+  const rested = new Set(recent ?? []);
   const far = (c: Candidate) => c.km ?? Number.MAX_VALUE;
-  cands.sort(
-    (a, b) =>
-      b.score - a.score ||
-      Number(recent.has(a.dishId)) - Number(recent.has(b.dishId)) ||
-      far(a) - far(b) ||
-      a.dishId - b.dishId ||
-      a.restaurant.name.localeCompare(b.restaurant.name),
-  );
-  return {
-    candidates: cands,
-    openCount: open.length,
-    dishCount: new Set(cands.map((c) => c.dishId)).size,
-  };
+  return (a: Candidate, b: Candidate) =>
+    b.score - a.score ||
+    Number(rested.has(a.dishId)) - Number(rested.has(b.dishId)) ||
+    Number(!!a.restaurant.chain) - Number(!!b.restaurant.chain) ||
+    far(a) - far(b) ||
+    a.dishId - b.dishId ||
+    a.restaurant.name.localeCompare(b.restaurant.name);
+}
+
+export function rankLunch(data: PilotData, input: RankInput): RankResult {
+  const { candidates, openCount } = scoreLunch(data, input);
+  candidates.sort(byRank(input));
+  return { candidates, openCount, dishCount: new Set(candidates.map((c) => c.dishId)).size };
+}
+
+/**
+ * The candidate in front: of the first of `leads` ("dishId@restaurant") that can be
+ * suggested, or else of them all.  The same as the first one `rankLunch` gives, without
+ * sorting the rest, which takes most of its time in an area with many restaurants.
+ */
+export function topPick(data: PilotData, input: RankInput, leads: readonly string[] = []): Candidate | undefined {
+  const { candidates } = scoreLunch(data, input);
+  const order = byRank(input);
+  const first = (list: readonly Candidate[]) =>
+    list.reduce<Candidate | undefined>((best, c) => (best && order(best, c) <= 0 ? best : c), undefined);
+  for (const lead of leads) {
+    const found = first(candidates.filter((c) => candidateKey(c.dishId, c.restaurant.name) === lead));
+    if (found) return found;
+  }
+  return first(candidates);
 }

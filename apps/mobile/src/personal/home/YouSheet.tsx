@@ -34,7 +34,8 @@ export default function YouSheet({ bottom, previewed }: { bottom: number; previe
             : `${count(fresh, 'new dish', 'new dishes')} · ${count(countries, 'country', 'countries')} · ${count(places.length, 'restaurant', 'restaurants')}`}
         </Txt>
       </View>
-      <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: bottom + 24 }]}>
+      {/* "handled": this list also gets the first tap in a sheet opened from it, and would only close the keyboard with it. */}
+      <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: bottom + 24 }]} keyboardShouldPersistTaps="handled">
         <JournalRows entries={entries.slice(0, RECENT)} />
         {entries.length > 0 && <Button label="See the whole journal" onPress={() => router.push('/personal/history')} testID="see-journal" />}
         <SettingsContent previewed={previewed} />

@@ -1,5 +1,5 @@
 /**
- * Personal mode (D051): the owner-only, on-device dish app.  Bundled San Mateo
+ * Personal mode (D051): the owner-only, on-device dish app.  Bundled
  * data, on-device storage, a local reminder; no sign-in, no server.
  */
 
@@ -89,7 +89,7 @@ function MissingData({ reason }: { reason: 'missing' | 'invalid' }) {
         {reason === 'missing' ? 'No dish data in this build' : 'The dish data looks wrong'}
       </Txt>
       <Txt style={styles.body}>
-        Personal mode needs the San Mateo data file at apps/mobile/assets/pilot/data.json.
+        Personal mode needs the dish data file at apps/mobile/assets/pilot/data.json.
       </Txt>
       <Txt style={styles.body}>
         Run `npm run copy-pilot-data` in apps/mobile, then restart with `npx expo start -c`.

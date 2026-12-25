@@ -2,12 +2,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import { AreaRows, explain } from '../area/AreaSheet';
+import { AreaPicker, explain } from '../area/AreaSheet';
 import type { FindArea } from '../area/phone';
-import Sheet from '../components/Sheet';
 import BigBar from '../home/BigBar';
 import { usePersonal } from '../PersonalProvider';
-import { CREAM, INK, MAX_TEXT_SCALE, SHEET, SOFT } from '../taste/theme';
+import { CREAM, INK, MAX_TEXT_SCALE, SHEET } from '../taste/theme';
 import Txt from '../taste/Txt';
 
 interface Props {
@@ -67,21 +66,21 @@ export default function AreaStep({ height, locate, onNext }: Props) {
           {found ? 'Pick another area' : 'Pick my area'}
         </Txt>
       </Pressable>
-      <Sheet visible={listing} title="Pick your area" onClose={() => setListing(false)}>
-        <AreaRows
-          areas={readyAreas}
-          selected={area.id}
-          disabled={busy}
-          onPick={(a) =>
-            save(async () => {
-              await setArea(a.id);
-              setListing(false);
-              onNext();
-            })
-          }
-        />
-        <Txt style={styles.note}>Other Bay Area towns are listed once Nosh has dishes there.</Txt>
-      </Sheet>
+      <AreaPicker
+        visible={listing}
+        title="Pick your area"
+        onClose={() => setListing(false)}
+        areas={readyAreas}
+        selected={area.id}
+        disabled={busy}
+        onPick={(a) =>
+          save(async () => {
+            await setArea(a.id);
+            setListing(false);
+            onNext();
+          })
+        }
+      />
     </View>
   );
 }
@@ -93,7 +92,6 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 29, lineHeight: 35, letterSpacing: -1, color: INK },
   words: { fontSize: 16, lineHeight: 22, color: INK, marginTop: 6, height: 92 },
-  note: { fontSize: 13.5, lineHeight: 18, color: SOFT },
   under: { height: 44, alignItems: 'center', justifyContent: 'center' },
   link: { fontSize: 15, color: INK, textDecorationLine: 'underline' },
 });

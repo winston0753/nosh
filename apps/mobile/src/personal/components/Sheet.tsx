@@ -1,7 +1,7 @@
 /** A plain bottom sheet: a cream panel over a dimmed screen; tap outside to close. */
 
 import React, { type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { INK, SHEET, SOFT } from '../taste/theme';
 import Txt from '../taste/Txt';
 
@@ -9,15 +9,18 @@ interface Props {
   visible: boolean;
   title: string;
   onClose: () => void;
+  /** Keeps its full height whatever is in it, and leaves the scrolling to `children`. */
+  tall?: boolean;
   children: ReactNode;
 }
 
-export default function Sheet({ visible, title, onClose, children }: Props) {
+export default function Sheet({ visible, title, onClose, tall = false, children }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.wrap}>
+      {/* A sheet with a text field stays above the keyboard. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
-        <View style={styles.sheet} accessibilityViewIsModal>
+        <View style={[styles.sheet, tall && styles.tall]} accessibilityViewIsModal>
           <View style={styles.head}>
             <Txt w="display" style={styles.title} accessibilityRole="header" numberOfLines={2}>
               {title}
@@ -27,11 +30,15 @@ export default function Sheet({ visible, title, onClose, children }: Props) {
             </TouchableOpacity>
           </View>
           {/* Large text: the sheet grows, then scrolls. */}
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false}>
-            {children}
-          </ScrollView>
+          {tall ? (
+            children
+          ) : (
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false}>
+              {children}
+            </ScrollView>
+          )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -47,6 +54,7 @@ const styles = StyleSheet.create({
     gap: 10,
     maxHeight: '88%',
   },
+  tall: { height: '88%' },
   scroll: { flexGrow: 0 },
   content: { gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

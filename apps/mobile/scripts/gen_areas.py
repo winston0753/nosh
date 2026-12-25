@@ -29,6 +29,16 @@ HOODS = "https://raw.githubusercontent.com/codeforgermany/click_that_hood/main/p
 OUT = os.path.join(os.path.dirname(__file__), "..", "src", "personal", "area", "areas.json")
 # Some cities share a name with a place elsewhere in California: longitudes, then latitudes, of the Bay Area.
 BAY = (-123.7, -121.2), (36.8, 39.0)
+# For some names the source has only another place: Mountain View near Martinez, El Cerrito in Riverside County.
+# These points were placed by hand, from the towns' streets and parks.
+WRONG_OUTLINE = {"mountain-view"}
+BY_HAND = {
+    "mountain-view": [
+        [37.394, -122.079], [37.402, -122.11], [37.422, -122.084], [37.409, -122.101], [37.401, -122.06], [37.369, -122.08], [37.362, -122.075],
+        [37.427, -122.074], [37.383, -122.092], [37.425, -122.097], [37.38, -122.073], [37.405, -122.078], [37.392, -122.096],
+    ],
+    "albany-el-cerrito": [[37.925, -122.317], [37.915, -122.308], [37.904, -122.301], [37.918, -122.296]],
+}
 KX, KY = 88.2, 111.0  # km per degree of longitude and latitude near 37.6 N
 
 # id, name, [cities]. The first city is the one written in an address link.
@@ -219,6 +229,7 @@ def main():
         c, _ = kmeans2(pts, k, seed=2, minit="++")
         points = [[round(y / KY, 3), round(x / KX, 3)] for x, y in c]
         points = [p for p in points if BAY[0][0] < p[1] < BAY[0][1] and BAY[1][0] < p[0] < BAY[1][1]]
+        points = ([] if slug in WRONG_OUTLINE else points) + BY_HAND.get(slug, [])
         out.append({"id": slug, "name": name, "group": group, "city": city, "cities": cities, "points": points})
         seeds += [(lon * KX, lat * KY) for lat, lon in out[-1]["points"]]
         owner += [i] * len(points)

@@ -44,7 +44,7 @@ export function pickClue(data: PilotData, c: Candidate, liked: readonly number[]
   const like = eatsLike(data, liked, c.dishId);
   return like
     ? `One clue: it eats like your ${midSentence(data.dishes[like.id].name)}.`
-    : 'One dish, one restaurant downtown.';
+    : 'One dish at one restaurant.';
 }
 
 /** The sticker on the painting: only for a dish neither eaten nor named as one the user enjoys. */

@@ -7,7 +7,8 @@ import { C } from '../../src/personal/theme';
 
 export default function PersonalSettingsScreen() {
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="automatic">
+    // "handled": as on the You tab, for the sheets opened from here.
+    <ScrollView style={styles.screen} contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled">
       <SettingsContent />
     </ScrollView>
   );

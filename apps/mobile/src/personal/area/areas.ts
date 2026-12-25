@@ -76,14 +76,37 @@ export function placeAt(p: Point, ready: readonly Area[]): Placed {
   return { here, use };
 }
 
-/** Areas with at least one restaurant that can be suggested: it has dishes and hours. */
+/** Areas with at least one restaurant that can be suggested (it has dishes and hours), and only those the data calls ready when it says so. */
 export function readyAreas(data: PilotData): Area[] {
   const ids = new Set(
     data.restaurants
       .filter((r) => r.offers.length > 0 && Object.values(r.hours).some((spans) => spans.length > 0))
       .map((r) => r.area ?? FIRST_AREA),
   );
-  return AREAS.filter((a) => ids.has(a.id));
+  return AREAS.filter((a) => ids.has(a.id) && (!data.ready || data.ready.includes(a.id)));
+}
+
+export interface AreaHit {
+  area: Area;
+  /** The city that was meant, when neither the area's name nor its heading says it. */
+  city: string | null;
+}
+
+/** For comparing: no case, accents or punctuation. */
+const simple = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** The areas whose name, cities or heading contain the words, those with them in the name first; all of them without any. */
+export function searchAreas(areas: readonly Area[], query: string): AreaHit[] {
+  const q = simple(query);
+  const has = (text: string) => simple(text).includes(q);
+  const short = (area: Area) => q === 'sf' && area.city === 'San Francisco';
+  const hits = areas.flatMap((area): AreaHit[] => {
+    if (short(area) || has(area.name) || has(area.group)) return [{ area, city: null }];
+    const city = area.cities.find(has);
+    return city ? [{ area, city }] : [];
+  });
+  // "Santa Clara" is a city and its county: the city must not be somewhere down the county's list.
+  return [...hits.filter((h) => has(h.area.name)), ...hits.filter((h) => !has(h.area.name))];
 }
 
 /** The restaurant's name in a pick ("dishId@restaurant"). */

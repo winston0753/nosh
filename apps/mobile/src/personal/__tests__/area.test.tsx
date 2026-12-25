@@ -62,6 +62,13 @@ describe('naming a position', () => {
     expect(name(0, 0)).toBeNull();
   });
 
+  it('knows towns whose name another place in California shares', () => {
+    expect(name(37.3894, -122.0819)).toBe('mountain-view'); // its downtown
+    expect(name(37.4133, -122.0925)).toBe('mountain-view');
+    expect(name(38.0098, -122.118)).toBe('martinez'); // beside another Mountain View
+    expect(name(37.9161, -122.3108)).toBe('albany-el-cerrito'); // El Cerrito
+  });
+
   it('has one permanent id and a city for each area', () => {
     expect(new Set(AREAS.map((a) => a.id)).size).toBe(AREAS.length);
     for (const a of AREAS) {

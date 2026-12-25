@@ -82,8 +82,11 @@ export function bringBack(shown: ShownPicks, early: EarlyPicks, windowKey: strin
 }
 
 /** With the early picks of this lunch last: a pick shown on the day itself leads them, in the reminder too. */
-export function earlyLast(shown: ShownPicks, early: EarlyPicks, windowKey: string): ShownPicks {
-  const last = earlyFor(early, windowKey);
+export const earlyLast = (shown: ShownPicks, early: EarlyPicks, windowKey: string): ShownPicks =>
+  putLast(shown, windowKey, earlyFor(early, windowKey));
+
+/** With these picks after the others of this lunch.  The same object when they already are. */
+export function putLast(shown: ShownPicks, windowKey: string, last: readonly string[]): ShownPicks {
   const picks = shown[windowKey] ?? [];
   const next = [...picks.filter((p) => !last.includes(p)), ...picks.filter((p) => last.includes(p))];
   return next.every((p, i) => p === picks[i]) ? shown : { ...shown, [windowKey]: next };

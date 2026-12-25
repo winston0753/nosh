@@ -1754,7 +1754,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 
 ## D069 — Personal mode: the lunch area, from the phone's location or picked by hand
 
-- **Status:** Implemented 2026-12-25, for the personal build only (D051). Amended by D070: Today also uses the distance to each restaurant, and can pick across the area's border. The owner asked for both ways ("let's do both for location"). Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). Amended by D070: Today also uses the distance to each restaurant, and can pick across the area's border. D071 adds many areas and a search in the list. The owner asked for both ways ("let's do both for location"). Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
 - **Date:** 2026-12-25
 - **Relates to:** first use of D035's coarse meal area, as named areas; answers part of open question 11; keeps D010 (no background location) and D061 (no exact points); D068 is used by the server's after-meal answers
 
@@ -1782,7 +1782,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 ### Consequences
 
 - The app gains `expo-location` and one iOS permission text, so it needs a new build. It asks for location only while the app is in use, never in the background; the iOS prompt lets the user turn Precise off, and then the app asks them to pick an area.
-- Restaurants in the bundled data may carry an `area`; one without is in downtown San Mateo. Today only that area has dishes.
+- Restaurants in the bundled data may carry an `area`; one without is in downtown San Mateo. The areas with dishes are those in the data file of the build (D071).
 - Area names must match the server's. When the app switches to the server, the list of areas with dishes should come from it.
 - The privacy policy must mention location use before outside testers.
 
@@ -1812,7 +1812,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 | 6 | Distances need a position that is exact to 200 m and, when it is a stored one, at most 2 minutes old. A worse one still names the area, by D069's limits |
 | 7 | Distances are forgotten when location is turned off or refused, when the area is picked by hand, on Erase, when a newer position is too rough for them, and after 30 minutes without a new look |
 | 8 | When the app comes to the front and this lunch has no pick yet, Today waits for the position for up to 2.5 seconds ("One moment"). It does not wait when a pick was shown for this lunch on its own day or its reminder has come, or after Go or Not today |
-| 9 | A pick already shown at a restaurant just across the border stays available for that lunch without a position, and the lunch's reminder names it |
+| 9 | A pick already shown at a restaurant just across the border stays available for that lunch without a position, and the lunch's reminder names it. (D071: until the phone knows it is more than 3 km away) |
 | 10 | After 3 PM Today shows tomorrow's pick, chosen without distance. While the app follows the phone, that pick may change once the day has come and distances are known: Today then picks by distance, and a reminder still ahead names the new pick. Go, Not today, passes and a reminder that has already come stay as they are. "See the three again" brings back the same three, also those passed the evening before. The app keeps a list of these early picks on the phone until the next evening's list takes its place; it holds dish numbers and restaurant names, never a distance |
 
 ### Consequences
@@ -1821,6 +1821,40 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - Reminders name a pick for each coming lunch in advance. Once a reminder has come, its pick leads Today (D052). Before that, with distances known, Today picks by distance, and the reminder then names the pick that was on screen.
 - The app remembers which branch was on screen only while it runs. After a restart, a pick at a chain can show another branch of the same name.
 - The iOS permission text changed, so it needs a new build.
+
+## D071 — Personal mode: many areas in one data file
+
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). The owner asked for all the Bay Area counties we have, not only downtown San Mateo. Every number and rule under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet, and no build has the larger data yet
+- **Date:** 2026-12-25
+- **Relates to:** builds on D069 (areas) and D070 (distance), and amends D070's default 9; keeps D010, D052 and D055
+
+### Decision
+
+- **The app takes one data file with many areas.** It is sized for up to 4,000 restaurants in 75 areas with 2,500 dishes. Files made before this still load and behave as before.
+- **The data can say which areas are ready.** Only those can be picked. A restaurant in another area can still be picked across a border (D070).
+- **Independent places come before chains.** The data marks a chain; without marks nothing changes.
+- **A long list of areas can be searched,** by area, city or county.
+- **The sources are named in You,** when the data lists them.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A chain's dishes count × 0.4, so a chain is picked mostly where no independent place fits reasonably. With equal scores an independent place goes first, also before a nearer chain |
+| 2 | With more than 12 areas, the list has a search field and shows the area in use on top. With 12 or fewer it is as before |
+| 3 | A search ignores case, accents and punctuation. When it matches a city that neither the area's name nor its heading says, the row shows that city. Areas with the words in their own name come first |
+| 4 | A pick or pass made in an area the phone has since left stops counting once the phone knows that the restaurant is more than 3 km away in a straight line. Until then it stays, as in D070. The same goes for a pick that a reminder has named |
+| 5 | After a move, the day's map drops untried dishes that the new area does not serve and fills their places. Dishes you have tried stay |
+| 6 | Picks and passes are still kept by dish and restaurant name. A dish passed at a chain therefore stays passed at another branch of it, also in another area, for that lunch. Go saves the address of the branch on screen. |
+
+### Consequences
+
+- Some opening hours come from OpenStreetMap, under the Open Database License. You shows its credit with a working link. Before outside testers, check whether the license also requires sharing the table of hours.
+- An address in the data names its town when that is not the first one of its area ("…, Millbrae, CA"), so that directions go to the right town.
+- The data file's new fields are `ready` (area IDs), `credits` (lines of text) and, on a restaurant, `chain: true`. All are optional.
+- Roads between dishes are looked up when needed, not all at launch, and the pick in front is found without sorting every candidate. The picks and the map come out the same.
+- The app keeps in memory which restaurants the phone has left behind, until the next exact position, an area picked by hand, or Erase. Like the distances, it is never saved. After a restart, passes from the area just left count again until the phone has said where it is.
+- A larger file makes the app larger and its first start slower. How much can only be measured on an iPhone.
 
 ## Open questions
 
