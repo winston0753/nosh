@@ -10,6 +10,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { mapToScreen, PAINTING, share, tabAmount, type Screen } from '../map/camera';
 import type { DeckStop, MapMotion } from '../map/MapCanvas';
 import type { RegionKey } from '../taste/theme';
+import { dishCut } from '../dishCuts';
 import { RULE, SHEET, SOFT } from '../taste/theme';
 import Txt from '../taste/Txt';
 import DishCut from './DishCut';
@@ -74,8 +75,11 @@ export default function Hero({ screen, motion, index, stop, name, look, sticker,
         </View>
       ) : (
         <>
-          <Animated.View style={[faded && styles.faded, grow]}>
-            <DishCut dishId={stop.dishId} label={name} size={BASE} shadow={look.shadow} />
+          <Animated.View style={grow}>
+            {faded && <Backing dishId={stop.dishId} color={look.flood} />}
+            <View style={faded && styles.faded}>
+              <DishCut dishId={stop.dishId} label={name} size={BASE} shadow={look.shadow} />
+            </View>
           </Animated.View>
           {sticker && (
             <View style={styles.sticker}>
@@ -89,10 +93,33 @@ export default function Hero({ screen, motion, index, stop, name, look, sticker,
   );
 }
 
+/**
+ * The outline of the painting and its shadow (`DishCut`) in the flood's own
+ * color.  Under the faded painting it cannot be seen, but it keeps the road and
+ * the rings on the map from showing through.
+ */
+function Backing({ dishId, color }: { dishId: number; color: string }) {
+  const source = dishCut(dishId);
+  return [
+    { left: 0, top: 0 },
+    { left: BASE * 0.038, top: BASE * 0.05 },
+  ].map((at, i) =>
+    source ? (
+      <Image key={i} source={source} style={[styles.backing, at, { tintColor: color }]} testID="hero-backing" />
+    ) : (
+      <View key={i} style={[styles.backing, at]} testID="hero-backing">
+        <View style={[styles.backingDisc, { backgroundColor: color }]} />
+      </View>
+    ),
+  );
+}
+
 const styles = StyleSheet.create({
   box: { position: 'absolute', left: 0, top: 0, width: BASE, height: BASE },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   faded: { opacity: 0.45 },
+  backing: { position: 'absolute', width: BASE, height: BASE },
+  backingDisc: { margin: BASE * 0.1, width: BASE * 0.8, height: BASE * 0.8, borderRadius: BASE * 0.4 },
   sticker: { position: 'absolute', left: BASE / 2 + 68, top: BASE / 2 + 48 },
   pin: { position: 'absolute', left: BASE / 2 - 40, top: BASE / 2 - 98, width: 80, height: 96 },
   disc: {
