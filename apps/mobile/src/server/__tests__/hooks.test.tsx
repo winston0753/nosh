@@ -1,15 +1,17 @@
 /** Today and the after-lunch questions against the small server: undo, stale picks, no connection, sign-out in the middle. */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import * as SecureStore from 'expo-secure-store';
 import React from 'react';
 import { Alert, AppState } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { AuthProvider, useAuth } from '../../auth/AuthProvider';
 import { pilotFixture } from '../../personal/__fixtures__/pilotFixture';
 import { areaById, type Area, type Point } from '../../personal/area/areas';
 import { memoryStorage } from '../../personal/events';
 import { currentLunchWindow, type LunchWindow } from '../../personal/mealWindow';
-import { AREA, FakeServer, HERE, lunchPlan, NEXT_AREA } from '../__fixtures__/fakeServer';
-import type { ServerApi } from '../api';
+import { AREA, FakeServer, FAR_AREA, HERE, lunchPlan, NEXT_AREA } from '../__fixtures__/fakeServer';
+import { ServerApi } from '../api';
 import { TODAY_KEY } from '../cache';
 import { useServerCacheGuard } from '../queries';
 import { useServerMeals, type ServerMeals } from '../useServerMeals';
@@ -106,6 +108,7 @@ beforeEach(() => {
   client = new QueryClient();
   renderer = null;
   gone = false;
+  settings = undefined as unknown as ServerSettings;
   props = { user: 'user-a', position: HERE, area: areaById(AREA) as Area, lunch: currentLunchWindow(NOON), holding: false, revealOn: false };
   alerts = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   front = [];
@@ -160,10 +163,13 @@ describe('the pick', () => {
     expect(today.view.kind).toBe('pick');
     expect(onReveal).toHaveBeenCalledWith(KEY);
   });
-  it('follows another area until the lunch is answered', async () => {
-    server.offerings.push({ ...server.offerings[0], id: 'burl', dish: 13, area: NEXT_AREA });
+  it('follows a move to another area until the lunch is answered, and stays for one next door', async () => {
+    server.offerings.push({ ...server.offerings[0], id: 'burl', dish: 13, area: NEXT_AREA }, { ...server.offerings[0], id: 'far-off', dish: 13, area: FAR_AREA });
     await open({ position: null });
     await open({ area: areaById(NEXT_AREA) as Area });
+    expect(server.account().sessions[0].area).toBe(NEXT_AREA);
+    expect(dish()).toBe(90);
+    await open({ area: areaById(FAR_AREA) as Area });
     expect(dish()).toBe(13);
     expect(today.note).toBeNull(); // the user moved it
   });
@@ -235,6 +241,17 @@ describe('Another', () => {
     expect(dish()).toBe(90);
     expect(today.index).toBe(1);
   });
+  it('does not call a pick from a price raise a replacement', async () => {
+    server.offerings = server.offerings.map((o) => ({ ...o, cents: 2900 }));
+    server.offerings.push({ ...server.offerings[0], id: 'cheap', dish: 13, cents: 1500 });
+    await open();
+    expect(dish()).toBe(13);
+    server.withdraw('cheap');
+    await does(() => today.retry());
+    expect(today.view.kind).toBe('closed');
+    await does(() => today.raisePrice());
+    expect(today).toMatchObject({ note: null, view: { kind: 'pick' } });
+  });
 });
 
 describe('Go and Not today', () => {
@@ -263,6 +280,27 @@ describe('Go and Not today', () => {
     await does(() => today.go(), 1000);
     await close();
     await pass(10_000);
+    expect(answers()).toEqual([]);
+  });
+  it('takes the first of two answers tapped at once', async () => {
+    await open();
+    await does(() => {
+      today.go();
+      today.notToday();
+      today.pass();
+    }, 6000);
+    expect(answers()).toEqual(['go']);
+    expect(today.view.kind).toBe('going');
+  });
+  it('looks again later when the lunch changed during the undo', async () => {
+    await open();
+    await does(() => today.go(), 1000);
+    await open({ lunch: currentLunchWindow(new Date(2026, 0, 5, 16, 0)) });
+    expect(dish()).toBe(90);
+    await pass(120_000);
+    server.withdraw('far');
+    await does(() => front.forEach((f) => f('active')));
+    expect(dish()).toBe(11);
     expect(answers()).toEqual([]);
   });
   it('ends the lunch with Not today', async () => {
@@ -472,5 +510,31 @@ describe('settings', () => {
     expect(server.account().onboarding).toEqual({ state: 'complete', limits: ['beef'], loved: [12, 10] });
     expect(server.account().meals).toMatchObject([{ local_window_start: '13:00', price_limit_cents: null }]);
     expect(settings).toMatchObject({ foodLimits: ['beef'], priceLimitCents: null });
+  });
+});
+
+describe('under AuthProvider, which empties the query cache when somebody signs in', () => {
+  function Gate() {
+    const { client: noshClient, userId } = useAuth();
+    const api = React.useMemo(() => noshClient && new ServerApi(noshClient), [noshClient]);
+    const s = useServerSettings(api, userId);
+    React.useEffect(() => {
+      if (s) settings = s;
+    });
+    return null;
+  }
+  it('still loads the settings', async () => {
+    jest.spyOn(SecureStore, 'getItemAsync').mockResolvedValue('user-a');
+    await act(async () => {
+      renderer = create(
+        <QueryClientProvider client={client}>
+          <AuthProvider supabase={null}>
+            <Gate />
+          </AuthProvider>
+        </QueryClientProvider>,
+      );
+    });
+    await pass(1000);
+    expect(settings).toMatchObject({ onboarded: true, priceLimitCents: 2500 });
   });
 });

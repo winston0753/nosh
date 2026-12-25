@@ -42,6 +42,10 @@ export const DISHES: Record<number, DishSummary> = Object.fromEntries(
 
 export const AREA = 'san-mateo-downtown';
 export const NEXT_AREA = 'burlingame-millbrae';
+/** Around no other area here. */
+export const FAR_AREA = 'sonoma';
+const AROUND: Record<string, string[]> = { [AREA]: [NEXT_AREA], [NEXT_AREA]: [AREA] };
+const reach = (area: string) => [area, ...(AROUND[area] ?? [])];
 /** In downtown San Mateo. */
 export const HERE = { latitude: 37.5655, longitude: -122.3235 };
 export const north = (km: number): [number, number] => [HERE.latitude + km / 111.2, HERE.longitude];
@@ -61,7 +65,6 @@ interface Proposal {
   id: string;
   offering: Offering;
   answer: DishResponse | null;
-  result: DishResponseResult | null;
   /** The system took it back. */
   replaced: boolean;
 }
@@ -87,6 +90,8 @@ export type Fault = { path: RegExp; method?: string; times?: number; how: 'offli
 
 const refuse = (status: number, code: string, message: string): Reply => ({ status, body: { code, message } });
 const MAX = 3;
+const PRICE_STEPS = [1500, 2000, 2500, 3000, 4000, 5000, 6000, 7000, 8000];
+const isFinal = (s: Session) => s.state === 'accepted' || s.state === 'skipped';
 
 export class FakeServer {
   offerings = OFFERINGS();
@@ -173,28 +178,41 @@ export class FakeServer {
       case 'PUT /me/meal-schedule':
         a.meals = (b.meals as Plan[]).map((m) => ({ ...lunchPlan(), ...m, time_zone: b.time_zone as string }));
         return ok({ meals: a.meals });
+      case 'DELETE /me/product-data':
+        Object.assign(a, { onboarding: { state: 'pending', limits: [], loved: [] }, meals: [], sessions: [], journal: [], corrections: new Set() });
+        return { status: 204, body: null };
       case 'GET /areas':
         return ok({ areas: [{ id: AREA, name: 'Downtown', group: 'San Mateo', dish_count: 4, place_count: 4, ready: true }] });
       case 'GET /onboarding':
       case 'GET /dishes/search':
         return ok({ dishes: Object.values(DISHES) });
       case 'POST /suggestion-options':
-        return ok(this.options(a, b));
+        return this.options(a, b);
       case 'POST /suggestion-sessions':
         return this.open(a, b);
       case 'POST /suggestion-sessions/:id/price-raise': {
         const s = a.sessions.find((x) => x.id === third);
         if (!s) return refuse(404, 'not_found', 'Session not found');
-        s.limit = b.price_limit_cents as number;
-        this.refresh(a, s);
+        const cents = b.price_limit_cents as number;
+        if (s.limit !== cents) {
+          const limit = this.limit(a, s);
+          if (this.left(s) === 0) return refuse(422, 'invalid_state_transition', 'This session has no more dish picks');
+          if (limit === null || cents <= limit) return refuse(422, 'validation_error', 'Must be higher than the limit in force');
+          s.limit = cents;
+          this.refresh(a, s);
+        }
         return ok(this.session(a, s));
       }
       case 'POST /proposals/:id/responses':
         return this.respond(a, third, b);
       case 'GET /meals/pending':
         return ok(this.pending(a));
-      case 'GET /meals':
-        return ok([...a.journal].sort((x, y) => y.meal_window_key.localeCompare(x.meal_window_key)));
+      case 'GET /meals': {
+        const query = new URLSearchParams(path.split('?')[1]);
+        const all = [...a.journal].sort((x, y) => y.meal_window_key.localeCompare(x.meal_window_key));
+        const from = all.findIndex((m) => m.id === query.get('cursor')) + 1;
+        return ok(all.slice(from, from + Number(query.get('limit') ?? 20)));
+      }
       case 'GET /meals/options':
         return ok({ dishes: [DISHES[12], DISHES[91]] });
       case 'POST /meals':
@@ -202,6 +220,7 @@ export class FakeServer {
       case 'POST /meals/:id/enjoyment': {
         const m = a.journal.find((x) => x.id === third);
         if (!m) return refuse(404, 'not_found', 'Meal not found');
+        if (m.outcome === 'didnt_go') return refuse(422, 'invalid_state_transition', 'Nothing was eaten at this meal');
         if (!m.enjoyment_answered) Object.assign(m, { enjoyment_answered: true, enjoyed: b.enjoyed });
         return ok(m);
       }
@@ -211,7 +230,9 @@ export class FakeServer {
         if (!a.corrections.has(b.key as string)) {
           a.corrections.add(b.key as string);
           const p = this.find(a, m.proposal_id) as { p: Proposal; s: Session };
-          Object.assign(m, this.meal(a, p.s, p.p, b), { id: m.id, corrected: true, enjoyment_answered: true, enjoyed: b.enjoyed });
+          Object.assign(m, this.meal(a, p.s, p.p, b), {
+            id: m.id, corrected: true, confirmed_at: m.confirmed_at, enjoyment_answered: b.outcome !== 'didnt_go', enjoyed: b.enjoyed,
+          });
         }
         return ok(m);
       }
@@ -227,25 +248,43 @@ export class FakeServer {
 
   // --- Sessions
 
-  private isGone = (p: Proposal) => this.offerings.find((o) => o.id === p.offering.id)?.gone === true;
+  private lunch = (a: Account) => a.meals.find((m) => m.meal_type === 'lunch' && m.enabled) ?? null;
+  /** null: any price.  Only the session's own raise can go over the schedule's. */
+  private limit(a: Account, s: Session | null): number | null {
+    const usual = this.lunch(a)?.price_limit_cents ?? null;
+    return usual === null ? null : Math.max(usual, s?.limit ?? 0);
+  }
+  private affords = (o: Offering, limit: number | null) => limit === null || (o.cents !== null && o.cents <= limit);
+  /** Withdrawn, over the price limit now, or neither in the area nor in one around it. */
+  private isGone = (a: Account, s: Session, p: Proposal, area = s.area) =>
+    this.offerings.find((o) => o.id === p.offering.id)?.gone === true || !this.affords(p.offering, this.limit(a, s)) || !reach(area).includes(p.offering.area);
   private openPick = (s: Session) => s.proposals.find((p) => !p.answer && !p.replaced) ?? null;
   private left = (s: Session) =>
-    s.state === 'accepted' || s.state === 'skipped' ? 0 : MAX - s.proposals.filter((p) => p.answer).length;
+    isFinal(s) ? 0 : MAX - s.proposals.filter((p) => p.answer).length;
 
   private fits(a: Account, s: Session | null, area: string, nearby: boolean): Offering[] {
-    const limit = s?.limit ?? a.meals[0]?.price_limit_cents ?? null;
+    const limit = this.limit(a, s);
     const used = new Set(s?.proposals.map((p) => p.offering.dish));
     return this.offerings
-      .filter((o) => !o.gone && !used.has(o.dish) && (o.area === area || (nearby && o.point)) && (limit === null || (o.cents ?? 0) <= limit))
+      .filter((o) => !o.gone && !used.has(o.dish) && (o.area === area || (nearby && o.point && reach(area).includes(o.area))) && this.affords(o, limit))
       .sort((x, y) => y.score - x.score);
   }
 
-  private options(a: Account, b: Record<string, unknown>) {
+  /** What opening, moving and listing options refuse alike. */
+  private refusal(a: Account, s: Session | null, area: unknown): Reply | null {
+    if (!s && !this.lunch(a)) return refuse(422, 'validation_error', 'lunch is not enabled in your meal schedule');
+    if (s && (isFinal(s) || s.area === area)) return null;
+    return this.offerings.some((o) => o.area === area) ? null : refuse(422, 'validation_error', `'${String(area)}' is not a pilot area`);
+  }
+
+  private options(a: Account, b: Record<string, unknown>): Reply {
     const s = a.sessions.find((x) => x.key === b.meal_window_key) ?? null;
+    const refused = this.refusal(a, s, b.area);
+    if (refused) return refused;
     const now = s && this.openPick(s);
-    const closed = s !== null && (['accepted', 'skipped'].includes(s.state) || this.left(s) === 0);
-    const none = closed || (now && !this.isGone(now) && s?.area === b.area && !b.after_another);
-    return {
+    const closed = !this.lunch(a) || (s !== null && this.left(s) === 0);
+    const none = closed || (s && now && !this.isGone(a, s, now, b.area as string) && !b.after_another);
+    const body = {
       session_id: s?.id ?? null,
       picks_left: s ? this.left(s) : MAX,
       options: none
@@ -255,46 +294,45 @@ export class FakeServer {
             pick_kind: o.kind, score: o.score, place_point: o.point,
           })),
     };
+    return { status: 200, body };
   }
 
   /** The chosen offering when it is among the options, else the best of the area. */
   private pick(a: Account, s: Session, wanted?: unknown): Proposal | null {
     const o = this.fits(a, s, s.area, true).find((x) => x.id === wanted) ?? this.fits(a, s, s.area, false)[0];
     if (!o) return null;
-    const p: Proposal = { id: `proposal-${(this.count += 1)}`, offering: o, answer: null, result: null, replaced: false };
+    const p: Proposal = { id: `proposal-${(this.count += 1)}`, offering: o, answer: null, replaced: false };
     s.proposals.push(p);
     return p;
   }
 
   /** Takes back a pick that can no longer be eaten, and looks again when nothing was found. */
   private refresh(a: Account, s: Session, wanted?: unknown) {
-    if (s.state === 'accepted' || s.state === 'skipped' || this.left(s) === 0) return;
+    if (!this.lunch(a) || this.left(s) === 0) return;
     const now = this.openPick(s);
-    if (now && !this.isGone(now)) return;
+    if (now && !this.isGone(a, s, now)) return;
     if (now) now.replaced = true;
     s.state = this.pick(a, s, wanted) ? 'active' : s.proposals.some((p) => p.answer) ? 'exhausted' : 'no_candidates';
   }
 
   private open(a: Account, b: Record<string, unknown>): Reply {
-    if (!a.meals.length) return refuse(422, 'validation_error', 'No lunch in the schedule');
-    let s = a.sessions.find((x) => x.key === b.meal_window_key);
+    let s = a.sessions.find((x) => x.key === b.meal_window_key) ?? null;
+    const refused = this.refusal(a, s, b.area);
+    if (refused) return refused;
     if (!s) {
       s = { id: `session-${(this.count += 1)}`, key: b.meal_window_key as string, area: b.area as string, state: 'active', proposals: [], limit: null };
       a.sessions.push(s);
-    } else if (s.area !== b.area && (s.state === 'active' || s.state === 'no_candidates')) {
-      s.area = b.area as string;
-      const now = this.openPick(s);
-      if (now) now.replaced = true;
-    }
+    } else if (!isFinal(s) && this.lunch(a)) s.area = b.area as string;
     this.refresh(a, s, b.offering_id);
-    return { status: 200, body: this.session(a, s) };
+    return { status: 201, body: this.session(a, s) };
   }
 
   private session(a: Account, s: Session): ServerSession {
     const now = this.openPick(s);
-    const closed = !now && this.left(s) > 0 && s.state !== 'accepted' && s.state !== 'skipped';
+    const closed = !now && this.left(s) > 0;
     const dearer = this.offerings.filter((o) => !o.gone && o.area === s.area && !s.proposals.some((p) => p.offering.dish === o.dish) && o.cents !== null);
     const least = Math.min(...dearer.map((o) => o.cents as number));
+    const raise = PRICE_STEPS.find((step) => step >= least) ?? 8000;
     return {
       id: s.id,
       meal_window_key: s.key,
@@ -303,7 +341,7 @@ export class FakeServer {
       area: s.area,
       picks_left: this.left(s),
       nothing_fits: closed
-        ? { blocked_by: this.blocked, price_raise: dearer.length ? { price_limit_cents: Math.ceil(least / 500) * 500, dish_count: dearer.length } : null }
+        ? { blocked_by: this.blocked, price_raise: dearer.length ? { price_limit_cents: raise, dish_count: dearer.filter((o) => this.affords(o, raise)).length } : null }
         : null,
     };
   }
@@ -338,19 +376,25 @@ export class FakeServer {
     const { s, p } = found;
     const response = b.response as DishResponse;
     if (b.offering_id && response !== 'another') return refuse(422, 'validation_error', 'offering_id is only for another');
-    if (p.answer) return p.answer === response ? { status: 200, body: p.result } : refuse(409, 'conflict', 'Already answered');
+    if (p.answer) {
+      if (p.answer !== response) return refuse(409, 'conflict', 'Already answered');
+      // A repeated Another gives what is open now, not what it gave then.
+      return this.answered(a, s, response);
+    }
     if (p.replaced) return refuse(409, 'proposal_stale', 'Replaced');
-    if (response === 'go' && this.isGone(p)) return refuse(409, 'proposal_stale', 'No longer available');
+    if (response === 'go' && this.isGone(a, s, p)) return refuse(409, 'proposal_stale', 'No longer available');
     p.answer = response;
-    let next: Proposal | null = null;
     if (response === 'go') s.state = 'accepted';
     else if (response === 'not_today') s.state = 'skipped';
-    else {
-      next = this.left(s) > 0 ? this.pick(a, s, b.offering_id) : null;
-      s.state = next ? 'active' : 'exhausted';
-    }
-    p.result = { response, session_state: s.state, next_proposal: next && this.proposal(a, s, next), no_candidates: response === 'another' && !next };
-    return { status: 200, body: p.result };
+    else s.state = this.lunch(a) && this.left(s) > 0 && this.pick(a, s, b.offering_id) ? 'active' : 'exhausted';
+    return this.answered(a, s, response);
+  }
+
+  private answered(a: Account, s: Session, response: DishResponse): Reply {
+    const state: SessionState = response === 'go' ? 'accepted' : response === 'not_today' ? 'skipped' : s.state;
+    const next = state === 'active' ? this.openPick(s) : null;
+    const body: DishResponseResult = { response, session_state: state, next_proposal: next && this.proposal(a, s, next), no_candidates: state === 'exhausted' };
+    return { status: 201, body };
   }
 
   // --- Meals
@@ -367,21 +411,25 @@ export class FakeServer {
   }
 
   private meal(a: Account, s: Session, p: Proposal, b: Record<string, unknown>): Omit<ServerMeal, 'id'> {
-    const outcome = b.outcome as ServerMeal['outcome'];
-    const dish =
-      outcome === 'didnt_go' ? null : outcome === 'ate_pick' ? DISHES[p.offering.dish] : b.dish_id !== undefined ? DISHES[b.dish_id as number] : null;
+    const named = Object.values(DISHES).find((d) => d.name.toLowerCase() === String(b.dish_name).toLowerCase()) ?? null;
+    const picked = DISHES[p.offering.dish];
+    const dish = b.outcome === 'didnt_go' ? null : b.outcome === 'ate_pick' ? picked : b.dish_id !== undefined ? DISHES[b.dish_id as number] : named;
+    // Another dish that turns out to be the pick counts as the pick.
+    const outcome = dish === picked ? 'ate_pick' : (b.outcome as ServerMeal['outcome']);
+    const answeredBefore = s.proposals.slice(0, s.proposals.indexOf(p)).some((x) => x.answer);
     return {
       proposal_id: p.id, session_id: s.id, meal_window_key: s.key, place_id: `place-${p.offering.id}`, place_name: p.offering.place, outcome, dish,
       dish_name: outcome === 'didnt_go' ? null : (dish?.name ?? String(b.dish_name)), enjoyment_answered: false, enjoyed: null,
       is_new: dish !== null && !a.onboarding.loved.includes(dish.id) && !a.journal.some((m) => m.dish?.id === dish.id && m.proposal_id !== p.id),
-      is_first_pick: s.proposals[0] === p, corrected: false, confirmed_at: `${s.key.slice(0, 10)}T20:00:00.000Z`,
+      is_first_pick: outcome === 'ate_pick' && !answeredBefore, corrected: false, confirmed_at: `${s.key.slice(0, 10)}T20:00:00.000Z`,
     };
   }
 
   /** The first answer stays. */
   private confirm(a: Account, b: Record<string, unknown>): Reply {
     const found = this.find(a, b.proposal_id as string);
-    if (!found || found.p.answer !== 'go') return refuse(404, 'not_found', 'Proposal not found');
+    if (!found) return refuse(404, 'not_found', 'Proposal not found');
+    if (found.p.answer !== 'go') return refuse(422, 'proposal_not_accepted', 'This suggestion was not accepted with Go');
     const before = a.journal.find((m) => m.proposal_id === found.p.id);
     if (before) return { status: 200, body: before };
     const meal = { id: `meal-${(this.count += 1)}`, ...this.meal(a, found.s, found.p, b) };
@@ -392,7 +440,7 @@ export class FakeServer {
   /** A lunch from before: its pick, Go, and no answer yet. */
   past(key: string, offeringId: string, user = 'user-a'): Proposal {
     const p: Proposal = {
-      id: `proposal-${(this.count += 1)}`, offering: this.offerings.find((o) => o.id === offeringId) as Offering, answer: 'go', result: null, replaced: false,
+      id: `proposal-${(this.count += 1)}`, offering: this.offerings.find((o) => o.id === offeringId) as Offering, answer: 'go', replaced: false,
     };
     this.account(user).sessions.push({ id: `session-${(this.count += 1)}`, key, area: AREA, state: 'accepted', proposals: [p], limit: null });
     return p;

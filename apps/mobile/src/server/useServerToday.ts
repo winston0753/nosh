@@ -118,6 +118,11 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
+  /** The same, for a second tap that comes before the screen has drawn the first. */
+  const leavingRef = useRef<Leaving | null>(null);
+  useEffect(() => {
+    leavingRef.current = leaving;
+  }, [leaving]);
   const [clock, setClock] = useState(() => Date.now());
   const [revealedHere, setRevealedHere] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
@@ -199,7 +204,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   const wake = useRef<() => void>(() => undefined);
   useEffect(() => {
     wake.current = () => {
-      if (!canOpen || leaving || busyRef.current) return;
+      if (!canOpen || leaving?.windowKey === wk || busyRef.current) return;
       if (query.isError || Date.now() - query.dataUpdatedAt > QUERY.staleTime) client.invalidateQueries({ queryKey: keys.all(userId) });
     };
   });
@@ -393,10 +398,12 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   const failed = query.error ?? (accepted && !go ? (pending.error ?? meals.error) : null);
   const raise = day?.session.nothing_fits?.price_raise ?? null;
   const leave = (action: Leaving['action']): boolean => {
-    if (view.kind !== 'pick' || !current || !pick || busyRef.current) return false;
+    if (view.kind !== 'pick' || !current || !pick || busyRef.current || leavingRef.current?.windowKey === wk) return false;
     const now = Date.now();
     setClock(now);
-    setLeaving({ action, windowKey: wk, proposal: current, candidate: pick, index, minute, startedAt: now, committing: false });
+    const next: Leaving = { action, windowKey: wk, proposal: current, candidate: pick, index, minute, startedAt: now, committing: false };
+    leavingRef.current = next;
+    setLeaving(next);
     return true;
   };
   const undo = (action: Leaving['action']): boolean => {
@@ -418,7 +425,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     setMinute: () => undefined,
     run,
     pass: async () => {
-      if (view.kind !== 'pick' || !current) return false;
+      if (view.kind !== 'pick' || !current || leavingRef.current?.windowKey === wk) return false;
       let saved = false;
       await run(async () => {
         saved = await answer(current, 'another', null);
@@ -460,7 +467,8 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
             await client.cancelQueries({ queryKey: dayKey });
             try {
               const next = await api.raisePrice(day.session.id, raise.price_limit_cents);
-              write((was) => mergeDay(was, next, was.area, []));
+              // The user asked for this one: it stands in for nothing.
+              write((was) => ({ ...mergeDay(was, next, was.area, []), replaced: false }));
             } catch (e) {
               if (sortError(e).kind !== 'offline') refetch();
               throw e;

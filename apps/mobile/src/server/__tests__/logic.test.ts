@@ -1,5 +1,6 @@
 /** The parts without a screen: choosing, the shapes for the screens, the saved lunch, moving in, reminders. */
 
+import { NoshClient } from '../../api/client';
 import { pilotFixture } from '../../personal/__fixtures__/pilotFixture';
 import { AREAS } from '../../personal/area/areas';
 import { journal, memoryStorage, type NoshEvent } from '../../personal/events';
@@ -206,6 +207,18 @@ describe('moving in', () => {
     server.account('user-b').onboarding.state = 'pending';
     expect(await moveIn(server.api('user-b'), 'user-b', plan, storage)).toBe('moved');
     expect(await moveIn(server.api(), 'user-a', plan, storage)).toBe('already');
+  });
+  it('sends nothing by itself after the data was deleted, and starts again when asked to', async () => {
+    const storage = memoryStorage();
+    await moveIn(server.api(), 'user-a', planMoveIn(input()), storage);
+    await new NoshClient('user-a').deleteMyProductData();
+    expect(await moveIn(server.api(), 'user-a', planMoveIn(input()), storage)).toBe('already');
+    expect(server.account()).toMatchObject({ onboarding: { state: 'pending' }, meals: [] });
+    const answers = planMoveIn(input({ settings: { ...DEFAULT_SETTINGS, seeds: [12] }, events: [], priceLimitCents: 3000 }));
+    expect(await moveIn(server.api(), 'user-a', answers, storage, true)).toBe('moved');
+    expect(server.account()).toMatchObject({ onboarding: { state: 'complete', loved: [12] }, meals: [{ price_limit_cents: 3000 }] });
+    expect(await moveIn(server.api(), 'user-a', planMoveIn(input()), storage, true)).toBe('finished');
+    expect(await storage.getItem(MOVED_KEY)).toBe('["user-a"]');
   });
   it('never changes an account that finished elsewhere', async () => {
     server.account().onboarding = { state: 'complete', limits: ['beef'], loved: [90] };

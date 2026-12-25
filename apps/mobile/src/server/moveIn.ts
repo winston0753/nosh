@@ -121,7 +121,7 @@ async function movedAccounts(storage: KeyValueStorage): Promise<string[]> {
 
 export type MoveInResult =
   | 'moved'
-  /** This phone moved in before.  Also after the account's data was deleted: it must not come back. */
+  /** This phone moved in before.  Also after the account's data was deleted: it must not come back by itself. */
   | 'already'
   /** The account finished onboarding elsewhere.  Nothing was changed. */
   | 'finished';
@@ -129,16 +129,20 @@ export type MoveInResult =
 /**
  * Runs once for each account.  Safe to repeat after a failure: "finished" is the last
  * thing the server is told, so until then everything is sent again.
+ *
+ * `again`: this account moved in before and is `pending` once more, because its data was
+ * deleted, and the user has just gone through the questions again.  Make the plan from
+ * those answers.  Without it the account would stay without a lunch schedule for good.
  */
-export async function moveIn(api: ServerApi, userId: string, plan: MoveInPlan, storage: KeyValueStorage): Promise<MoveInResult> {
+export async function moveIn(api: ServerApi, userId: string, plan: MoveInPlan, storage: KeyValueStorage, again = false): Promise<MoveInResult> {
   const moved = await movedAccounts(storage);
-  if (moved.includes(userId)) return 'already';
+  if (moved.includes(userId) && !again) return 'already';
   const { state } = await api.getOnboarding();
   if (state === 'pending') {
     await api.putSchedule(withLunch(await api.getSchedule(), plan.lunch, plan.timeZone));
     await putOnboarding(api, plan.onboarding);
   }
-  await storage.setItem(MOVED_KEY, JSON.stringify([...(await movedAccounts(storage)), userId]));
+  await storage.setItem(MOVED_KEY, JSON.stringify([...new Set([...(await movedAccounts(storage)), userId])]));
   return state === 'pending' ? 'moved' : 'finished';
 }
 

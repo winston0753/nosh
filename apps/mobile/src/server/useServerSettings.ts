@@ -1,7 +1,7 @@
 /** What You shows and changes on the server: food limits, loved dishes and the price limit. */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ServerApi } from './api';
 import { savePriceLimit } from './moveIn';
 import { keys, QUERY } from './queries';
@@ -24,7 +24,17 @@ export interface ServerSettings {
 /** Null without an account. */
 export function useServerSettings(api: ServerApi | null, userId: string | null): ServerSettings | null {
   const client = useQueryClient();
-  const enabled = api !== null && userId !== null;
+  // AuthProvider empties the query cache right after a sign-in is drawn.  What was asked for
+  // before that would never be answered, so this asks one step later.
+  const [settled, setSettled] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => active && setSettled(userId));
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+  const enabled = api !== null && userId !== null && settled === userId;
   const onboarding = useQuery({ ...QUERY, queryKey: keys.onboarding(userId), enabled, queryFn: ({ signal }) => (api as ServerApi).getOnboarding(signal) });
   const schedule = useQuery({ ...QUERY, queryKey: keys.schedule(userId), enabled, queryFn: ({ signal }) => (api as ServerApi).getSchedule(signal) });
   const account = useRef<string | null>(null);
