@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -138,6 +139,14 @@ class PilotPlace(Base):
     # answered, which does not: only publishing an offering opens the gate.
     recommended: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Whether ``places.location`` is the restaurant's own address, so that a phone may
+    # measure the way to it (D072).
+    exact_point: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    is_chain: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
 
     __table_args__ = (
         CheckConstraint(

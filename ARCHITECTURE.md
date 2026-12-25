@@ -4,7 +4,7 @@
 - **Version:** 0.2
 - **Last updated:** 2026-12-24
 
-> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055, D057–D064, D067 and D068). **Everything this document labels "Planned" does not exist yet.** Of the dish-first product, the server has the shared dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4; D067), and after-meal answers (part of Milestone 5; D068). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but the app calls none of the dish routes. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The app still gets restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
+> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055, D057–D064, D067, D068 and D072). **Everything this document labels "Planned" does not exist yet.** Of the dish-first product, the server has the shared dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4; D067), and after-meal answers (part of Milestone 5; D068). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but the app calls none of the dish routes. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The app still gets restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
 >
 > This document keeps three things apart:
 >
@@ -48,7 +48,7 @@ Nosh Meals and social features are possible later extensions. Nothing in this do
 │ Meal schedule               │
 │ Suggestion sessions         │
 │ policy_v0 (restaurants)     │
-│ dish_v1 (dishes; no app yet)│
+│ dish_v2 (dishes; no app yet)│
 │ Dish onboarding and search  │
 │ Visits, history, progress   │
 │ Data and account deletion   │
@@ -157,18 +157,19 @@ nosh/
 │       │   ├── catalog/         # dish catalog: tables, checks, loading, merges, scoring; browsing and search
 │       │   ├── menus/           # provider menu items: table, reading a pull, loading, purge (no routes)
 │       │   ├── offerings/       # dish offerings: mapping, review, publishing, scoring (no routes)
-│       │   ├── recommendations/ # policy_v0 (restaurants); dish_v1, similarity and food limits
+│       │   ├── recommendations/ # policy_v0 (restaurants); dish_v2, similarity and food limits
 │       │   ├── suggestions/
 │       │   ├── meals/           # after-meal answers, the journal, and the two-people pause
 │       │   ├── visits/
 │       │   └── notifications/   # table models only
-│       ├── alembic/versions/    # migrations 0001–0011
+│       ├── alembic/versions/    # migrations 0001–0012
 │       ├── tests/
 │       └── jobs/                # same uv project and `app` package as the API
 │           ├── ingest_places/
 │           ├── load_catalog/     # loads a catalog release
 │           ├── load_menus/       # loads a MealMe pull; purges a source
 │           ├── load_place_facts/ # pilot restaurants: area, hours, the owner's yes or no
+│           ├── build_area_list/  # copies the app's list of areas
 │           ├── map_menus/        # maps stored menus to catalog dishes
 │           ├── review_offerings/ # review sheets; publish, unpublish; paused dishes
 │           ├── evaluate_menu_mapping/ # scores the menu mapping
@@ -248,10 +249,13 @@ The pilot starts with a nudge about 15 minutes before the scheduled eating time,
 
 Restaurants (`policy_v0`): load eligible fixture places within a fixed 1,600 m radius, apply hard filters, score cuisines and places, persist score components and the policy version, and return a proposal with factual reason codes. It has no network or LLM dependency. The stored `price_ceiling` is not used.
 
-Dishes (`dish_v1`; D063, D064, D067): used when a session is opened with a pilot `area`. RECOMMENDATIONS.md describes the rules.
+Dishes (`dish_v2`; D063, D064, D067, D072): used when a session is opened with a pilot `area`. RECOMMENDATIONS.md describes the rules.
 
 - `dish_policy.py` decides, from facts it is given: what is eligible, which pick comes next, or what got in the way. `dish_similarity.py` compares two dishes and `food_limits.py` finds limited foods in catalog facts and menu text. All three are pure: no database, no clock, no LLM.
 - `app/suggestions/dishes.py` loads the facts and stores the pick. It reads only `published_offerings()`, from restaurants in the area that the owner has not said no to, and leaves out paused dishes. What the user ate comes from `current_answers()` (below). Dish frequencies for the similarity are counted once per catalog release and kept in the process.
+- `rank()` lists everything the next pick could be, best first. The server's own pick is the first of it, and `POST /v1/suggestion-options` returns the list, so the two always agree (D072).
+- The position never leaves the phone. The phone sends an area's name, measures the way to each option itself, and sends back its choice. The chosen restaurant hints at where the user is.
+- `app/places/areas.py` has the list of areas, from the app, and which are neighbors. Pure.
 - The lasting familiar/new balance is open (open question 6).
 
 ### Dish catalog (implemented)
@@ -306,9 +310,9 @@ Adapters for further sources (flow 1 in section 8); today there is only the Meal
 
 All user-owned tables include `user_id`, and `created_at`/`updated_at` where applicable. Timestamps are stored in UTC. Meal schedules also store an IANA time-zone name.
 
-### 7.1 Implemented today (migrations 0001–0011)
+### 7.1 Implemented today (migrations 0001–0012)
 
-Twenty-nine tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers, three for facts about pilot restaurants and two for after-meal answers. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067); 0011 adds after-meal answers (D068).
+Twenty-nine tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers, three for facts about pilot restaurants and two for after-meal answers. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067); 0011 adds after-meal answers (D068); 0012 adds two marks to `pilot_places` and the reason `area_changed` (D072).
 
 Under the pivot, the restaurant tables below (`user_place_states`, `visits`, and the place-shaped columns of `proposals`) become frozen, read-only history (D036). That is planned; today they are live.
 
@@ -401,7 +405,7 @@ Today candidate building hard-excludes any place in state `visited` or `not_inte
 - `user_id`
 - `meal_window_key`
 - `schedule_version` — the meal's `meal_schedules.version` at creation
-- `area` — the pilot area of a session that suggests dishes; NULL for restaurants
+- `area` — the pilot area of a session that suggests dishes, which can change until Go or Not today (D072); NULL for restaurants
 - `price_limit_override_cents` — a higher price limit the user accepted for this meal only
 - `nothing_fits` JSONB — for dishes, what got in the way when nothing was left
 - `anchor_source` — `area` or `device`; older sessions may say `home` or `work` (saved spots, removed by D061) or `legacy_context`; the coordinate itself is never stored
@@ -422,7 +426,7 @@ For restaurants, the API at creation ranks every eligible candidate within 1,600
 - `place_id` — NOT NULL
 - `cuisine_id` — set for a restaurant, NULL for a dish
 - `dish_id`, `offering_id`, `pick_kind` (`familiar`, `adjacent`, `broader` or `well_known`) — set for a dish. `offering_id` becomes NULL when the offering is deleted
-- `superseded_at`, `superseded_reason` — the system replaced this unanswered dish (D037): `unpublished`, `closed`, `limits_changed`, `price_changed` or `place_removed`
+- `superseded_at`, `superseded_reason` — the system replaced this unanswered dish (D037): `unpublished`, `closed`, `limits_changed`, `price_changed`, `place_removed` or `area_changed`
 - `sequence_number`
 - `total_score`
 - `score_components` JSONB
@@ -525,11 +529,11 @@ Personal data; both product-data and account deletion remove it.
 - **`user_food_limits`** — `user_id` and `food_limit`: `meat_and_fish`, `pork`, `beef`, `fish`, `shellfish`, `dairy` or `spicy` (D063).
 - **`user_loved_dishes`** — `user_id`, `dish_id`, `created_at`. A pin follows its dish through a merge.
 
-#### Pilot restaurants (migration 0010)
+#### Pilot restaurants (migrations 0010 and 0012)
 
 Filled only by `jobs/load_place_facts`. Gathered from restaurants' own sites, or decided by the owner. Rows go when their place is deleted.
 
-- **`pilot_places`** — `place_id`, `area`, `recommended` (the owner's yes or no; NULL is no answer yet and does not block) and `decided_at`.
+- **`pilot_places`** — `place_id`, `area`, `recommended` (the owner's yes or no; NULL is no answer yet and does not block), `decided_at`, `exact_point` (the place's location is its own address, so a phone may measure the way to it) and `is_chain` (ranks lower). `area` is an id from `app/places/areas.json`.
 - **`place_hours`** — `place_id`, `weekday` (0 = Monday), `open_minute`, `close_minute` (over 1440 when it is past midnight; read in the user's schedule time zone, which the pilot assumes is the restaurant's too), `source_url`, `checked_on`. A place without rows is never suggested.
 - **`place_dish_exclusions`** — `place_id`, `dish_id`, `meal_type`: a dish that is only a starter there, or only on another meal's menu.
 
@@ -661,6 +665,8 @@ PUT    /v1/me/meal-schedule            # full replacement; idempotent
 
 PUT    /v1/places/{place_id}/state     # manual settings edit
 
+GET    /v1/areas                       # areas with a dish for lunch
+POST   /v1/suggestion-options          # what the next dish could be; reads only
 POST   /v1/suggestion-sessions
 GET    /v1/suggestion-sessions/{session_id}
 POST   /v1/suggestion-sessions/{session_id}/price-raise   # dishes; this meal only
@@ -685,6 +691,16 @@ GET    /health/ready
 There are no device routes. Visit responses are place-shaped. A proposal has `kind_of_proposal`: for a `dish` it carries `dish` (the card's facts, with the price and menu wording read live), an empty `cuisine_name` and a null `distance_meters`. `GET /v1/progress` reports the superseded D002 restaurant metric.
 
 `POST /v1/suggestion-sessions` takes `meal_window_key` and either `area` (the name of a pilot area; gives dishes) or `location` (`{latitude, longitude}`, transient, never logged or stored; gives restaurants). A repeat request for the same user and meal window returns the existing session whichever it carries, always with HTTP 201. If that session suggests dishes, POST first replaces an unanswered dish that can no longer be eaten, and looks again if it had found none; GET never changes anything. `picks_left` and `nothing_fits` (what got in the way, and a price increase that would help) are null for restaurants. Creating a session empties the candidate queues of the user's other sessions.
+
+Three things for picks near the user (D072):
+
+- `GET /v1/areas` gives `areas`, each with `id`, `name`, `group`, `dish_count`, `place_count` and `ready`.
+- `POST /v1/suggestion-options` takes `meal_window_key`, `area`, `nearby` (default false: add places with an exact point in neighboring areas) and `after_another` (default false: with a pick open, list what could follow an Another). It gives `session_id` (null without a session), `picks_left` and `options`: `offering_id`, `place_id`, `place_name`, `area`, `dish_id`, `dish_name`, `pick_kind`, `score` and `place_point` (`[latitude, longitude]`, or null when it is not exact). It refuses what opening a session refuses. The list is empty while a pick is open, and when no picks are left.
+- `POST /v1/suggestion-sessions` and an `another` response take an optional `offering_id`. If it is an option at that moment it becomes the pick, otherwise the server picks. An open pick is never changed by it. With any other response it gets `422 validation_error`.
+
+`POST /v1/suggestion-sessions` with another `area` moves an existing dish session there, until Go or Not today. An unanswered pick that is not in the new area or a neighbor of it is replaced. An area without restaurants gets `422`.
+
+A window key is accepted for any date, also far ahead, if the meal is on and the date's weekday is one of its active days. So tomorrow's lunch, or Monday's on a Friday, can be opened early. The pick is checked against the restaurant's hours on the lunch's own day, at the window's start; opening the session again checks it again.
 
 `POST /v1/proposals/{proposal_id}/responses` accepts `go`, `another`, `not_today`, and `been_here`. Been here already (D025) marks the place visited before Nosh and advances to the next proposal like Another; it is stored as its own response. A dish refuses `been_here` (D064).
 
@@ -722,6 +738,8 @@ no candidates at creation ─► no_candidates
 A session that suggests dishes uses the same states, with these differences (D037, D064, D067):
 
 - The next dish is ranked when it is needed, from current data. After the third Another the session is `exhausted`.
+- The next dish may be the phone's choice, `offering_id` (D072). It may be in a neighboring area.
+- A POST with another area moves the session (D072).
 - A repeated POST may mark the unanswered dish superseded and pick again. That is not a response and does not use up a pick.
 - `no_candidates`, and `exhausted` with picks left, become `active` again if a repeated POST or a price increase finds a dish.
 

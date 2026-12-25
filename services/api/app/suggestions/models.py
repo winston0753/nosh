@@ -120,7 +120,8 @@ class Proposal(Base):
         ),
         CheckConstraint(
             "(superseded_at IS NULL) = (superseded_reason IS NULL) AND superseded_reason IN "
-            "('unpublished', 'closed', 'limits_changed', 'price_changed', 'place_removed')",
+            "('unpublished', 'closed', 'limits_changed', 'price_changed', 'place_removed', "
+            "'area_changed')",
             name="ck_proposals_superseded",
         ),
         # For the purge, which clears this for each offering it deletes.

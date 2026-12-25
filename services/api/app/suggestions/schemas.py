@@ -26,6 +26,7 @@ class SessionCreateRequest(BaseModel):
     Once a session exists, later requests for the same window return it, whichever
     they send.  One that suggests dishes is checked first: an unanswered pick that
     can no longer be eaten is replaced, and a session that found nothing looks again.
+    Another ``area`` moves it there, until Go or Not today ends it.
     If the meal was since removed from the schedule or turned off, it is returned as it is.
     """
 
@@ -35,6 +36,61 @@ class SessionCreateRequest(BaseModel):
     )
     location: Coordinate | None = None
     area: str | None = Field(default=None, min_length=1, max_length=100, pattern=NO_NUL)
+    offering_id: uuid.UUID | None = Field(
+        default=None,
+        description="One of the options, to be the pick. Ignored when it is not among them now, "
+        "or when a pick is open already.",
+    )
+
+
+class OptionsRequest(BaseModel):
+    """Ask what the next dish pick could be, so that the phone can choose by distance.
+
+    The phone sends an area's name, never its position.
+    """
+
+    meal_window_key: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}#(lunch|dinner)$")
+    area: str = Field(min_length=1, max_length=100, pattern=NO_NUL)
+    nearby: bool = Field(
+        default=False, description="Add places with an exact point in the areas around"
+    )
+    after_another: bool = Field(
+        default=False,
+        description="With a pick open, list what could follow an Another on it instead of nothing",
+    )
+
+
+class Option(BaseModel):
+    offering_id: uuid.UUID
+    place_id: uuid.UUID
+    place_name: str
+    area: str
+    dish_id: int
+    dish_name: str
+    pick_kind: Kind
+    score: float
+    place_point: tuple[float, float] | None = Field(
+        description="[latitude, longitude] of the restaurant, or null when it is not exact"
+    )
+
+
+class OptionsResponse(BaseModel):
+    session_id: uuid.UUID | None
+    picks_left: int
+    options: list[Option]
+
+
+class AreaSummary(BaseModel):
+    id: str
+    name: str
+    group: str
+    dish_count: int
+    place_count: int
+    ready: bool
+
+
+class AreasResponse(BaseModel):
+    areas: list[AreaSummary]
 
 
 class LikeDish(BaseModel):
@@ -117,6 +173,11 @@ class PriceRaiseRequest(BaseModel):
 class ResponseRequest(BaseModel):
     response: Literal["go", "another", "not_today", "been_here"]
     client_event_id: str = Field(min_length=1, max_length=255, pattern=NO_NUL)
+    offering_id: uuid.UUID | None = Field(
+        default=None,
+        description="With another on a dish: one of the options, to be the next pick. Ignored "
+        "when it is not among them now.",
+    )
 
 
 class ResponseResult(BaseModel):

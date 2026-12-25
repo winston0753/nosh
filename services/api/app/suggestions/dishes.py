@@ -10,13 +10,16 @@ import re
 import uuid
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime, time, timedelta
 from typing import Any, Final
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, func, select
+from geoalchemy2 import Geometry
+from sqlalchemy import ColumnElement, and_, cast, exists, func, or_, select, tuple_
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from app.catalog.models import CatalogRelease, Dish, DishIngredient
 from app.catalog.regions import REGIONS
@@ -24,10 +27,15 @@ from app.catalog.vocab import NONE
 from app.config import get_settings
 from app.core.errors import ValidationFailedError
 from app.meals.answers import current_answers, paused_offerings
+from app.menus.models import MenuItem
+from app.offerings.models import DishOffering
 from app.offerings.service import published_lines, published_offerings
-from app.places.models import PilotPlace, PlaceDishExclusion, PlaceHours
+from app.places.areas import AREAS, neighbors_of
+from app.places.models import PilotPlace, Place, PlaceDishExclusion, PlaceHours
 from app.recommendations.dish_policy import (
     DISH_POLICY_VERSION,
+    HIGHEST_PRICE_CENTS,
+    LOWEST_PRICE_CENTS,
     MAX_PICKS,
     Blocker,
     DishFacts,
@@ -35,10 +43,12 @@ from app.recommendations.dish_policy import (
     NothingFits,
     Offer,
     PastPick,
+    Pick,
     Situation,
     blockers,
     closing_minute,
     decide,
+    rank,
     stays_open,
 )
 from app.recommendations.dish_similarity import Frequencies, build_vector
@@ -46,7 +56,7 @@ from app.recommendations.food_limits import CatalogFacts, FoodLimit, shows_limit
 from app.schedules.models import MealSchedule
 from app.schedules.validation import parse_local_time, parse_meal_window_key
 from app.suggestions.models import Proposal, ProposalResponse, SuggestionSession
-from app.suggestions.schemas import DishCard, LikeDish
+from app.suggestions.schemas import AreaSummary, DishCard, LikeDish, Option
 from app.users.service import get_food_limits, get_loved_dish_ids
 
 # The dish columns whose values are tags for similarity.
@@ -58,6 +68,12 @@ _TAG_VALUES: Final = (Dish.format, Dish.role, Dish.starch, Dish.temperature)
 _OTHER_PORTION: Final = re.compile(
     r"\b(cater(ing|ed)?|party|trays?|kids?|child(ren)?|(1/2|half|full) pan)\b", re.IGNORECASE
 )
+
+# The most options one request returns.
+MAX_OPTIONS: Final = 60
+# An area is worth opening in the app from this many places and different mains.
+READY_PLACES: Final = 8
+READY_DISHES: Final = 15
 
 # Why the system replaced a pick, for each filter it no longer passes.
 _SUPERSEDED: Final[tuple[tuple[Blocker, str], ...]] = (
@@ -160,12 +176,12 @@ async def _load_dishes(
     ingredients: dict[int, list[tuple[str, int]]] = defaultdict(list)
     for dish_id, name, centrality in await db.execute(
         select(DishIngredient.dish_id, DishIngredient.name, DishIngredient.centrality)
-        .where(DishIngredient.dish_id.in_(dish_ids))
+        .where(_among(DishIngredient.dish_id, dish_ids))
         .order_by(DishIngredient.dish_id, DishIngredient.position)
     ):
         ingredients[dish_id].append((name, centrality))
     found = {}
-    for dish in await db.scalars(select(Dish).where(Dish.id.in_(dish_ids))):
+    for dish in await db.scalars(select(Dish).where(_among(Dish.id, dish_ids))):
         tags = [
             *(f"{column.key}:{tag}" for column in _TAG_LISTS for tag in getattr(dish, column.key)),
             *(f"{column.key}:{getattr(dish, column.key)}" for column in _TAG_VALUES),
@@ -259,35 +275,59 @@ async def _load_eaten(db: AsyncSession, user_id: uuid.UUID) -> list[Any]:
     )
 
 
-async def _load(
+async def _load_situation(
     db: AsyncSession, session: SuggestionSession, plan: MealSchedule
-) -> tuple[list[Offer], Situation]:
-    """Load the area's published offerings and all the policy needs to judge them."""
+) -> Situation:
+    """What the policy needs to know of the user and the meal."""
     day, meal_type = parse_meal_window_key(session.meal_window_key)
-    minute = _meal_minute(session, plan)
-
-    index = published_offerings(**index_settings()).subquery()
-    rows = (
-        await db.execute(
-            select(index.c.offering_id, index.c.place_id, index.c.dish_id)
-            .join(PilotPlace, PilotPlace.place_id == index.c.place_id)
-            .where(
-                PilotPlace.area == session.area,
-                PilotPlace.recommended.is_not(False),
-                index.c.offering_id.not_in(select(paused_offerings().subquery().c.offering_id)),
-            )
-        )
-    ).all()
     pins = await get_loved_dish_ids(db, session.user_id)
     eaten = await _load_eaten(db, session.user_id)
     dishes = await _load_dishes(
-        db,
-        {
-            *pins,
-            *(row.dish_id for row in rows),
-            *(meal.dish_id for meal in eaten if meal.dish_id is not None),
-        },
+        db, {*pins, *(meal.dish_id for meal in eaten if meal.dish_id is not None)}
     )
+    return Situation(
+        day=day,
+        meal_type=meal_type,
+        price_limit_cents=_price_limit(session, plan),
+        pins=[dishes[dish_id][0] for dish_id in pins],
+        meals=[
+            Meal(
+                dish=None if meal.dish_id is None else dishes[meal.dish_id][0],
+                place_id=meal.place_id,
+                day=parse_meal_window_key(meal.meal_window_key)[0],
+                enjoyed=meal.enjoyed,
+            )
+            for meal in eaten
+        ],
+        picks=await _load_picks(db, session.user_id),
+    )
+
+
+async def _load_offers(
+    db: AsyncSession,
+    session: SuggestionSession,
+    plan: MealSchedule,
+    where: ColumnElement[bool],
+) -> list[Offer]:
+    """Load the published offerings that ``where``, a condition on ``PilotPlace``,
+    ``DishOffering`` or ``Dish``, selects."""
+    day, meal_type = parse_meal_window_key(session.meal_window_key)
+    minute = _meal_minute(session, plan)
+
+    index = (
+        published_offerings(**index_settings())
+        .join(PilotPlace, PilotPlace.place_id == DishOffering.place_id)
+        .where(where, PilotPlace.recommended.is_not(False))
+        .subquery()
+    )
+    rows = (
+        await db.execute(
+            select(index.c.offering_id, index.c.place_id, index.c.dish_id, PilotPlace.is_chain)
+            .join(PilotPlace, PilotPlace.place_id == index.c.place_id)
+            .where(index.c.offering_id.not_in(select(paused_offerings().subquery().c.offering_id)))
+        )
+    ).all()
+    dishes = await _load_dishes(db, {row.dish_id for row in rows})
     place_ids = {row.place_id for row in rows}
     hours = await _load_hours(db, place_ids)
     excluded = {
@@ -296,7 +336,7 @@ async def _load(
             select(PlaceDishExclusion.place_id, func.coalesce(Dish.merged_into_id, Dish.id))
             .join(Dish, Dish.id == PlaceDishExclusion.dish_id)
             .where(
-                PlaceDishExclusion.place_id.in_(place_ids),
+                _among(PlaceDishExclusion.place_id, place_ids),
                 PlaceDishExclusion.meal_type == meal_type,
             )
         )
@@ -318,25 +358,38 @@ async def _load(
                 is_open=stays_open(hours[row.place_id], day.weekday(), minute),
                 excluded=not portions or (row.place_id, row.dish_id) in excluded,
                 shows_limited_food=_hidden(limits, catalog, lines[row.offering_id]),
+                is_chain=row.is_chain,
             )
         )
-    situation = Situation(
-        day=day,
-        meal_type=meal_type,
-        price_limit_cents=_price_limit(session, plan),
-        pins=[dishes[dish_id][0] for dish_id in pins],
-        meals=[
-            Meal(
-                dish=None if meal.dish_id is None else dishes[meal.dish_id][0],
-                place_id=meal.place_id,
-                day=parse_meal_window_key(meal.meal_window_key)[0],
-                enjoyed=meal.enjoyed,
-            )
-            for meal in eaten
-        ],
-        picks=await _load_picks(db, session.user_id),
+    return offers
+
+
+def _in_area(session: SuggestionSession) -> ColumnElement[bool]:
+    return PilotPlace.area == session.area
+
+
+def _nearby(session: SuggestionSession) -> ColumnElement[bool]:
+    """Meals at places the phone can measure the way to, in the areas around the session's.
+
+    There can be many thousands, so dishes that ``blockers`` always refuses are left out
+    here already.
+    """
+    _, meal_type = parse_meal_window_key(session.meal_window_key)
+    return and_(
+        PilotPlace.area.in_(_areas_around(session)),
+        PilotPlace.exact_point,
+        Dish.role == "main",
+        Dish.meal_fit.in_(("either", meal_type)),
     )
-    return offers, situation
+
+
+def _areas_around(session: SuggestionSession) -> tuple[str, ...]:
+    return neighbors_of(session.area) if session.area is not None else ()
+
+
+def _among(column: ColumnElement[Any] | InstrumentedAttribute[Any], values: Collection[Any]) -> Any:
+    """``column IN values`` as one parameter: PostgreSQL takes at most 32,767 of them."""
+    return column == func.any(cast(list(values), ARRAY(column.type)))
 
 
 async def _load_hours(
@@ -349,7 +402,7 @@ async def _load_hours(
             PlaceHours.weekday,
             PlaceHours.open_minute,
             PlaceHours.close_minute,
-        ).where(PlaceHours.place_id.in_(place_ids))
+        ).where(_among(PlaceHours.place_id, place_ids))
     ):
         weekday, opens, closes = span
         hours[place_id].append((weekday, opens, closes))
@@ -364,7 +417,7 @@ async def _load_lines(
     index = published_lines(**index_settings()).subquery()
     for row in await db.execute(
         select(index)
-        .where(index.c.offering_id.in_(offering_ids))
+        .where(_among(index.c.offering_id, offering_ids))
         .order_by(index.c.price_cents.nulls_last(), index.c.name)
     ):
         lines[row.offering_id].append(row)
@@ -390,39 +443,50 @@ async def is_pilot_area(db: AsyncSession, area: str) -> bool:
     return bool(await db.scalar(select(exists().where(PilotPlace.area == area))))
 
 
-async def pick_next(db: AsyncSession, session: SuggestionSession) -> Proposal | None:
+async def pick_next(
+    db: AsyncSession, session: SuggestionSession, offering_id: uuid.UUID | None = None
+) -> Proposal | None:
     """Add the session's next pick.  Without one, the session is to be closed.
 
     Ranked afresh from current data each time.  The pick itself is stored, so a
-    replay returns it unchanged.
+    replay returns it unchanged.  ``offering_id`` is the phone's choice, see ``_pick``.
     """
     plan = await _load_enabled_plan(db, session)
     if plan is None:
         return None
-    return await _pick(db, session, *await _load(db, session, plan))
+    return await _pick(db, session, plan, await _load_situation(db, session, plan), offering_id)
 
 
-async def refresh(db: AsyncSession, session: SuggestionSession) -> None:
+async def refresh(
+    db: AsyncSession,
+    session: SuggestionSession,
+    *,
+    area: str | None = None,
+    offering_id: uuid.UUID | None = None,
+) -> None:
     """Make sure the session's open pick can still be eaten, or look for another.
 
     An unanswered pick that is no longer eligible is marked as superseded, which is
-    not a user response (D037).  A session that found nothing looks again.  While the
-    meal is off, the session stays as it is.
+    not a user response (D037).  A session that found nothing looks again.  With
+    ``area`` the session moves there first; a pick that is neither there nor in an area
+    around it is replaced.  While the meal is off, the session stays as it is.
     """
     plan = await _load_enabled_plan(db, session)
     if plan is None:
         return
-    offers, situation = await _load(db, session, plan)
-    answered = sum(pick.answered for pick in situation.this_meal)
-    if answered >= MAX_PICKS:
+    moved = area is not None and area != session.area
+    if moved:
+        session.area = area
+    situation = await _load_situation(db, session, plan)
+    if _answered(situation) >= MAX_PICKS:
         return
     current = await open_proposal(db, session)
     if current is not None:
-        reason = await _stale_reason(db, session, current, offers, situation)
+        reason = await _stale_reason(db, session, plan, current, situation, moved=moved)
         if reason is None:
             return
         current.superseded_at, current.superseded_reason = datetime.now(UTC), reason
-    await _pick(db, session, offers, situation)
+    await _pick(db, session, plan, situation, offering_id)
 
 
 async def is_stale(db: AsyncSession, session: SuggestionSession, proposal: Proposal) -> bool:
@@ -434,8 +498,8 @@ async def is_stale(db: AsyncSession, session: SuggestionSession, proposal: Propo
     plan = await _load_plan(db, session)
     if plan is None:
         return True
-    offers, situation = await _load(db, session, plan)
-    return await _stale_reason(db, session, proposal, offers, situation) is not None
+    situation = await _load_situation(db, session, plan)
+    return await _stale_reason(db, session, plan, proposal, situation) is not None
 
 
 async def open_proposal(db: AsyncSession, session: SuggestionSession) -> Proposal | None:
@@ -454,30 +518,65 @@ async def open_proposal(db: AsyncSession, session: SuggestionSession) -> Proposa
 async def _stale_reason(
     db: AsyncSession,
     session: SuggestionSession,
+    plan: MealSchedule,
     proposal: Proposal,
-    offers: Sequence[Offer],
     situation: Situation,
+    *,
+    moved: bool = False,
 ) -> str | None:
-    offer = next((o for o in offers if o.offering_id == proposal.offering_id), None)
-    if offer is None:
-        in_area = await db.scalar(
-            select(PilotPlace.place_id).where(
-                PilotPlace.place_id == proposal.place_id,
-                PilotPlace.area == session.area,
-                PilotPlace.recommended.is_not(False),
+    """Why the pick can no longer be eaten, or None.
+
+    Its place may also be in an area around the session's: the phone may have chosen it.
+    """
+    areas = (session.area, *_areas_around(session))
+    offers = await _load_offers(
+        db, session, plan, and_(DishOffering.id == proposal.offering_id, PilotPlace.area.in_(areas))
+    )
+    if not offers:
+        area = await db.scalar(
+            select(PilotPlace.area).where(
+                PilotPlace.place_id == proposal.place_id, PilotPlace.recommended.is_not(False)
             )
         )
-        return "place_removed" if in_area is None else "unpublished"
-    found = blockers(offer, situation)
+        if area is None or (area not in areas and not moved):
+            return "place_removed"
+        return "unpublished" if area in areas else "area_changed"
+    found = blockers(offers[0], situation)
     return next((reason for blocker, reason in _SUPERSEDED if blocker in found), None)
 
 
+def _answered(situation: Situation) -> int:
+    return sum(pick.answered for pick in situation.this_meal)
+
+
 async def _pick(
-    db: AsyncSession, session: SuggestionSession, offers: Sequence[Offer], situation: Situation
+    db: AsyncSession,
+    session: SuggestionSession,
+    plan: MealSchedule,
+    situation: Situation,
+    offering_id: uuid.UUID | None,
 ) -> Proposal | None:
-    this_meal = situation.this_meal
-    answered = sum(pick.answered for pick in this_meal)
-    outcome = decide(offers, situation) if answered < MAX_PICKS else None
+    """Add the phone's choice if it is among the options now, else the policy's first."""
+    answered = _answered(situation)
+    outcome: Pick | NothingFits | None = None
+    position = 1
+    offers: list[Offer] = []
+    if answered < MAX_PICKS:
+        offers = await _load_offers(db, session, plan, _in_area(session))
+        outcome = decide(offers, situation)
+        if offering_id is not None:
+            nearby = []
+            if all(offer.offering_id != offering_id for offer in offers):
+                where = _nearby(session)
+                if isinstance(outcome, Pick):
+                    # The area itself sets the kind, so the others around do not matter.
+                    where = and_(where, DishOffering.id == offering_id)
+                nearby = await _load_offers(db, session, plan, where)
+            ranked = rank(offers, situation, nearby)
+            if not isinstance(ranked, NothingFits):
+                for number, pick in enumerate(ranked, start=1):
+                    if pick.offer.offering_id == offering_id:
+                        outcome, position = pick, number
     if outcome is None or isinstance(outcome, NothingFits):
         session.state = "exhausted" if answered else "no_candidates"
         session.closed_at = datetime.now(UTC)
@@ -491,7 +590,7 @@ async def _pick(
         dish_id=outcome.offer.dish.dish_id,
         offering_id=outcome.offer.offering_id,
         pick_kind=outcome.kind,
-        sequence_number=len(this_meal) + 1,
+        sequence_number=len(situation.this_meal) + 1,
         total_score=outcome.score,
         score_components=outcome.components,
         reason_codes=[],
@@ -501,6 +600,8 @@ async def _pick(
             "loosened": outcome.loosened,
             "offer_count": len(offers),
             "held_back": outcome.held_back,
+            # Its place among the options.  Over 1: the phone chose it.
+            "position": position,
             "is_new": outcome.is_new,
             "like_dish_id": outcome.like_dish_id,
             "shared_ingredients": outcome.shared_ingredients,
@@ -509,6 +610,160 @@ async def _pick(
     db.add(proposal)
     await db.flush()
     return proposal
+
+
+async def list_options(
+    db: AsyncSession,
+    session: SuggestionSession,
+    stored: SuggestionSession | None,
+    *,
+    nearby: bool,
+    after_another: bool,
+) -> list[Option]:
+    """What the phone may choose from for the next pick, best first.  Writes nothing.
+
+    ``session`` is not in the database: it says what the user's would be once opened
+    with the area asked for.  ``stored`` is the user's session for the meal, if any.
+    """
+    plan = await _load_enabled_plan(db, session)
+    if plan is None:
+        return []
+    situation = await _load_situation(db, session, plan)
+    current = await open_proposal(db, stored) if stored is not None else None
+    if current is not None and stored is not None:
+        if after_another:
+            # Only the last pick of a meal can be open.
+            last = situation.this_meal[-1]
+            answer = replace(last, answered=True, another=True)
+            situation = replace(
+                situation, picks=[answer if pick is last else pick for pick in situation.picks]
+            )
+        else:
+            moved = session.area != stored.area
+            reason = await _stale_reason(db, session, plan, current, situation, moved=moved)
+            if reason is None:
+                return []
+    if _answered(situation) >= MAX_PICKS:
+        return []
+    offers = await _load_offers(db, session, plan, _in_area(session))
+    around = await _load_offers(db, session, plan, _nearby(session)) if nearby else []
+    ranked = rank(offers, situation, around)
+    if isinstance(ranked, NothingFits):
+        return []
+    picks = _shortlist(ranked, {offer.offering_id for offer in offers})
+
+    point = cast(Place.location, Geometry)
+    places = {
+        row.id: row
+        for row in await db.execute(
+            select(
+                Place.id,
+                Place.canonical_name,
+                PilotPlace.area,
+                PilotPlace.exact_point,
+                func.ST_Y(point).label("latitude"),
+                func.ST_X(point).label("longitude"),
+            )
+            .join(PilotPlace, PilotPlace.place_id == Place.id)
+            .where(Place.id.in_({pick.offer.place_id for pick in picks}))
+        )
+    }
+    dish_ids = {pick.offer.dish.dish_id for pick in picks}
+    names = {
+        dish_id: name
+        for dish_id, name in await db.execute(
+            select(Dish.id, Dish.name).where(Dish.id.in_(dish_ids))
+        )
+    }
+    return [
+        Option(
+            offering_id=pick.offer.offering_id,
+            place_id=place.id,
+            place_name=place.canonical_name,
+            area=place.area,
+            dish_id=pick.offer.dish.dish_id,
+            dish_name=names[pick.offer.dish.dish_id],
+            pick_kind=pick.kind,
+            score=pick.score,
+            place_point=(place.latitude, place.longitude) if place.exact_point else None,
+        )
+        for pick in picks
+        if (place := places.get(pick.offer.place_id)) is not None
+    ]
+
+
+def _shortlist(ranked: list[Pick], own: Collection[uuid.UUID]) -> list[Pick]:
+    """The best MAX_OPTIONS.  Areas around can have far more, so the session's own area
+    keeps up to half of the list."""
+    if len(ranked) <= MAX_OPTIONS:
+        return ranked
+    mine = [pick for pick in ranked if pick.offer.offering_id in own][: MAX_OPTIONS // 2]
+    kept = {pick.offer.offering_id for pick in mine}
+    others = [pick for pick in ranked if pick.offer.offering_id not in kept]
+    kept |= {pick.offer.offering_id for pick in others[: MAX_OPTIONS - len(mine)]}
+    return [pick for pick in ranked if pick.offer.offering_id in kept]
+
+
+async def list_areas(db: AsyncSession) -> list[AreaSummary]:
+    """The areas with a dish for lunch, in the order of the app's list.
+
+    Counts what the policy never calls unsuitable, at places with hours.  Whether a
+    place is open on a given day is left to the options.
+    """
+    # PostgreSQL writes a word boundary as \y.
+    is_portion = MenuItem.name.op("!~*", is_comparison=True)(
+        _OTHER_PORTION.pattern.replace(r"\b", r"\y")
+    )
+    price = func.min(MenuItem.price_cents).filter(is_portion)
+    excluded = aliased(Dish)
+    served = (
+        published_offerings(**index_settings())
+        .add_columns(PilotPlace.area)
+        .join(PilotPlace, PilotPlace.place_id == DishOffering.place_id)
+        .where(
+            PilotPlace.recommended.is_not(False),
+            Dish.role == "main",
+            Dish.meal_fit.in_(("either", "lunch")),
+            DishOffering.place_id.in_(select(PlaceHours.place_id)),
+            DishOffering.id.not_in(select(paused_offerings().subquery().c.offering_id)),
+            tuple_(DishOffering.place_id, DishOffering.dish_id).not_in(
+                select(
+                    PlaceDishExclusion.place_id,
+                    func.coalesce(excluded.merged_into_id, excluded.id),
+                )
+                .join(excluded, excluded.id == PlaceDishExclusion.dish_id)
+                .where(PlaceDishExclusion.meal_type == "lunch")
+            ),
+        )
+        .group_by(PilotPlace.place_id)
+        .having(
+            func.bool_or(is_portion),
+            or_(price.is_(None), price.between(LOWEST_PRICE_CENTS, HIGHEST_PRICE_CENTS)),
+        )
+        .subquery()
+    )
+    counts = {
+        area: (dish_count, place_count)
+        for area, dish_count, place_count in await db.execute(
+            select(
+                served.c.area,
+                func.count(served.c.dish_id.distinct()),
+                func.count(served.c.place_id.distinct()),
+            ).group_by(served.c.area)
+        )
+    }
+    return [
+        AreaSummary(
+            id=area.id,
+            name=area.name,
+            group=area.group,
+            dish_count=counts[area.id][0],
+            place_count=counts[area.id][1],
+            ready=counts[area.id][0] >= READY_DISHES and counts[area.id][1] >= READY_PLACES,
+        )
+        for area in AREAS
+        if area.id in counts
+    ]
 
 
 async def load_card(db: AsyncSession, session: SuggestionSession, proposal: Proposal) -> DishCard:

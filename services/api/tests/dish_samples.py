@@ -18,7 +18,9 @@ from app.offerings.models import DishOffering, OfferingEvidence
 from app.places.models import PilotPlace, Place, PlaceHours, PlaceSource
 from tests.catalog_samples import file_bytes, raw_dish
 
-AREA = "north"
+AREA = "san-mateo"
+NEXT = "burlingame-millbrae"  # A neighbor of it.
+FAR = "sonoma"  # Not one.
 KEY = "2030-01-09#lunch"  # A Wednesday, so the moment is the window's start.
 LUNCH = {
     "meal_type": "lunch",
@@ -89,7 +91,9 @@ async def load_dishes(db: AsyncSession) -> None:
     await load_release(db, parse_catalog_file(file_bytes(pilot_dishes()), "1.0"))
 
 
-async def add_place(db: AsyncSession, slug: str, area: str | None = AREA) -> uuid.UUID:
+async def add_place(
+    db: AsyncSession, slug: str, area: str | None = AREA, **marks: Any
+) -> uuid.UUID:
     """Add a branch as the menu loader does, in an area and open from 10 to 22 each day."""
     place = Place(
         canonical_name=f"Store {slug}",
@@ -102,7 +106,7 @@ async def add_place(db: AsyncSession, slug: str, area: str | None = AREA) -> uui
     await db.flush()
     db.add(PlaceSource(place_id=place.id, provider=MEALME, provider_place_id=f"mm-{slug}"))
     if area is not None:
-        db.add(PilotPlace(place_id=place.id, area=area))
+        db.add(PilotPlace(place_id=place.id, area=area, **marks))
         for weekday in range(7):
             db.add(
                 PlaceHours(
@@ -195,21 +199,29 @@ class User:
         body = {"time_zone": "America/Los_Angeles", "meals": [{**LUNCH, **changes}]}
         return await self.ok("PUT", "/me/meal-schedule", json=body)
 
-    async def open(self, key: str = KEY) -> dict[str, Any]:
-        body = {"meal_window_key": key, "area": AREA}
+    async def open(self, key: str = KEY, **body: Any) -> dict[str, Any]:
+        body = {"meal_window_key": key, "area": AREA, **body}
         return await self.ok("POST", "/suggestion-sessions", json=body)
 
+    async def options(self, key: str = KEY, **body: Any) -> dict[str, Any]:
+        body = {"meal_window_key": key, "area": AREA, **body}
+        return await self.ok("POST", "/suggestion-options", json=body)
+
     async def respond(
-        self, proposal: dict[str, Any], response: str, event_id: str | None = None
+        self, proposal: dict[str, Any], response: str, event_id: str | None = None, **body: Any
     ) -> Response:
         return await self.call(
             "POST",
             f"/proposals/{proposal['id']}/responses",
-            json={"response": response, "client_event_id": event_id or str(uuid.uuid4())},
+            json={
+                "response": response,
+                "client_event_id": event_id or str(uuid.uuid4()),
+                **body,
+            },
         )
 
-    async def another(self, proposal: dict[str, Any]) -> dict[str, Any]:
-        response = await self.respond(proposal, "another")
+    async def another(self, proposal: dict[str, Any], **body: Any) -> dict[str, Any]:
+        response = await self.respond(proposal, "another", **body)
         assert response.status_code == 201, response.text
         answer: dict[str, Any] = response.json()
         return answer

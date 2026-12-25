@@ -35,7 +35,7 @@ from app.suggestions.models import Proposal, ProposalResponse, SuggestionSession
 from app.suggestions.service import get_or_create_session, record_response
 from app.users.service import delete_product_data
 from tests.conftest import DB_SYNC_URL, DB_URL
-from tests.dish_samples import AREA, KEY, LUNCH, User, add_place, error_of, fill_area, publish
+from tests.dish_samples import AREA, KEY, LUNCH, NEXT, User, add_place, error_of, fill_area, publish
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("publishable")]
 
@@ -206,7 +206,7 @@ async def test_a_meal_from_the_first_pick_to_the_third_another(
         "state": "active",
         "area": AREA,
         "anchor_source": "area",
-        "policy_version": "dish_v1",
+        "policy_version": "dish_v2",
     }
     assert (session["picks_left"], session["nothing_fits"]) == (3, None)
     assert first["kind_of_proposal"] == "dish"
@@ -407,10 +407,11 @@ async def test_nothing_of_the_menu_is_copied_to_the_proposal(user: User, db: Asy
     assert not any(word in str(stored) for word in ("Secret", "Hidden", "1234"))
     assert stored["pick_kind"] == "familiar"
     assert stored["candidate_snapshot"] == {
-        "policy_version": "dish_v1",
+        "policy_version": "dish_v2",
         "loosened": 0,
         "offer_count": 1,
         "held_back": {},
+        "position": 1,
         "is_new": False,
         "like_dish_id": None,
         "shared_ingredients": [],
@@ -860,7 +861,7 @@ async def test_place_facts_job(engine: AsyncEngine, committed: uuid.UUID, tmp_pa
     async def facts() -> tuple[bool | None, str, int, int]:
         async with AsyncSession(engine) as db:
             place = await db.scalar(
-                select(Place.id).where(Place.metadata_[PULLED_AS].astext == "north/s1")
+                select(Place.id).where(Place.metadata_[PULLED_AS].astext == f"{AREA}/s1")
             )
             pilot = await db.get_one(PilotPlace, place)
             counts = [
@@ -875,40 +876,40 @@ async def test_place_facts_job(engine: AsyncEngine, committed: uuid.UUID, tmp_pa
     before = await facts()
     url = "https://store.example"
     hours = [
-        ("north/s1", "fri", 1020, 1560, url, "2026-12-20"),
-        ("north/s1", "fri", 660, 840, url, "2026-12-20"),
+        (f"{AREA}/s1", "fri", 1020, 1560, url, "2026-12-20"),
+        (f"{AREA}/s1", "fri", 660, 840, url, "2026-12-20"),
     ]
-    exclusions = [("north/s1", 2, "lunch"), ("north/s1", 2, "lunch")]
-    places: list[tuple[object, ...]] = [("north/s1", "centre", "no")]
+    exclusions = [(f"{AREA}/s1", 2, "lunch"), (f"{AREA}/s1", 2, "lunch")]
+    places: list[tuple[object, ...]] = [(f"{AREA}/s1", NEXT, "no")]
     _write_facts(tmp_path, places=places, hours=hours, exclusions=exclusions)
     dry = _job(tmp_path)
     assert "Dry run" in dry.stdout, dry.stderr
-    assert await facts() == before == (None, "north", 7, 0)
+    assert await facts() == before == (None, AREA, 7, 0)
 
     assert "Loaded." in _job(tmp_path, "--apply").stdout
-    assert await facts() == (False, "centre", 2, 1)
+    assert await facts() == (False, NEXT, 2, 1)
 
     # An empty answer keeps the earlier one; everything else is replaced.
-    _write_facts(tmp_path, places=[("north/s1", "north", "")])
+    _write_facts(tmp_path, places=[(f"{AREA}/s1", AREA, "")])
     report = _job(tmp_path, "--apply").stdout
     assert "without hours, so never suggested: 1" in report
-    assert await facts() == (False, "north", 0, 0)
+    assert await facts() == (False, AREA, 0, 0)
 
     for bad, message in [
-        ({"places": [("north/s1", "north", "maybe")]}, "places.csv, line 2"),
-        ({"places": [("north/none", "north", "yes")]}, "place_facts_store_unknown"),
-        ({"places": places, "hours": [("north/s2", *hours[0][1:])]}, "not in places.csv"),
-        ({"places": places, "hours": [("north/s1", "fri", 600, 2041, url, "2026-12-20")]}, "24"),
-        ({"places": places, "hours": [("north/s1", "Friday", 1, 2, url, "2026-12-20")]}, "read"),
+        ({"places": [(f"{AREA}/s1", AREA, "maybe")]}, "places.csv, line 2"),
+        ({"places": [(f"{AREA}/none", AREA, "yes")]}, "place_facts_store_unknown"),
+        ({"places": places, "hours": [(f"{AREA}/s2", *hours[0][1:])]}, "not in places.csv"),
+        ({"places": places, "hours": [(f"{AREA}/s1", "fri", 600, 2041, url, "2026-12-20")]}, "24"),
+        ({"places": places, "hours": [(f"{AREA}/s1", "Friday", 1, 2, url, "2026-12-20")]}, "read"),
         ({"places": places, "hours": [hours[0], hours[0]]}, "already opens"),
-        ({"places": places, "exclusions": [("north/s1", 999, "lunch")]}, "dish_unknown"),
-        ({"places": places, "exclusions": [("north/s1", 2, "brunch")]}, "meal_type"),
+        ({"places": places, "exclusions": [(f"{AREA}/s1", 999, "lunch")]}, "dish_unknown"),
+        ({"places": places, "exclusions": [(f"{AREA}/s1", 2, "brunch")]}, "meal_type"),
     ]:
         _write_facts(tmp_path, **bad)
         failed = _job(tmp_path, "--apply")
         assert failed.returncode == 1
         assert message in failed.stderr
-    assert await facts() == (False, "north", 0, 0)
+    assert await facts() == (False, AREA, 0, 0)
 
 
 async def test_migration_0010_downgrades_without_dish_sessions_and_reapplies(

@@ -1,11 +1,11 @@
 # Nosh Recommendation System
 
-- **Status:** Dish policy `dish_v1` implemented on the server. Downtown San Mateo dishes are published on the live server, but the app does not ask for dishes, so it still gets `policy_v0`, the restaurant policy (Appendix A)
+- **Status:** Dish policy `dish_v2` implemented on the server. Downtown San Mateo dishes are published on the live server, but the app does not ask for dishes, so it still gets `policy_v0`, the restaurant policy (Appendix A)
 - **Last updated:** 2026-12-24
 
 > **Read this first.**
 >
-> - **Implemented on the server (`dish_v1`):** the dish policy suggests one dish at one restaurant branch (DECISIONS.md D032), when a session is opened with a pilot area. D064 sets the pilot's starting rules (section 3.9) and D067 the numbers behind them (section 3.10). The lasting familiar/new balance is not decided (section 5). The owner-only personal mode (D051) has its own small dish ranking on the phone (`apps/mobile/src/personal/rank.ts`, ported from the lunch-pick prototype). It is scoped to that build and is not the product's dish policy.
+> - **Implemented on the server (`dish_v2`):** the dish policy suggests one dish at one restaurant branch (DECISIONS.md D032), when a session is opened with a pilot area. D064 sets the pilot's starting rules (section 3.9) and D067 the numbers behind them (section 3.10). The lasting familiar/new balance is not decided (section 5). The owner-only personal mode (D051) has its own small dish ranking on the phone (`apps/mobile/src/personal/rank.ts`, ported from the lunch-pick prototype). It is scoped to that build and is not the product's dish policy.
 > - **Implemented (historical design):** `policy_v0` still answers sessions opened with a location. It suggests one nearby restaurant the user has not visited, from 20 fictional San Francisco fixture places. Appendix A describes exactly what it does today.
 > - **Historical, never built:** `policy_v1` (D024) was a planned restaurant policy built on Google Places data. It was never built and is superseded by D032. Appendix B keeps a short record of it.
 
@@ -94,7 +94,7 @@ A published offering shows that a branch **offers** a dish. It does not show the
 
 - **Meal-time ranking is deterministic and makes no LLM call** (D041, amending D006). The same inputs and policy version must give the same suggestion.
 - LLMs may be used **offline** for catalog generation and menu mapping (D041). Their output reaches the policy only as stored facts marked generated, reviewed, or source-backed (D040), and as reviewed offerings (D034).
-- The policy is versioned (D006). Each proposal records the version that produced it. The current one is `dish_v1`.
+- The policy is versioned (D006). Each proposal records the version that produced it. The current one is `dish_v2`; picks made by `dish_v1` keep that name.
 
 ### 3.8 Sessions and replacement
 
@@ -117,18 +117,19 @@ Accepted on 2026-12-23 and implemented on 2026-12-24 (D067). Rules about eaten o
 - **Two people who did not enjoy** the same dish at the same restaurant pause it for everyone until the owner looks.
 - **Nothing eligible:** loosen, in order, the seven-day rest for shown dishes, the different-restaurant rule, and the taste match. Never food limits, price or hours.
 
-### 3.10 `dish_v1`: the numbers (D067)
+### 3.10 `dish_v2`: the numbers (D067, D072)
 
 The code is `services/api/app/recommendations/dish_policy.py` and `dish_similarity.py`.
 
 - **Similarity**, from 0 to 1: a weighted overlap of two dishes' ingredients (rarer and more central ones count more), cuisine tags, spice and heaviness. It is the lunch-pick prototype's formula.
 - **Kinds.** Familiar: a loved dish, or 0.45 or more like one. Adjacent: 0.22 to 0.45. Broader: under 0.45, from a region and a cuisine with no tried dish, best known in the US first. Well-known: the only kind for a user with no loved dish.
 - **First picks** follow familiar, adjacent, familiar, adjacent, broader, by how many earlier meals had a dish pick. The first two meals have no broader pick, also after Another. An empty kind passes to the next.
-- **Score:** the kind's score, times 0.5 if shown in the last seven days, 0.8 for each Another at that restaurant in this meal, and 0.7 if the user ate there in the last two meals. Ties go to a dish not shown, then the lower dish number.
+- **Score:** the kind's score, times 0.5 if shown in the last seven days, 0.8 for each Another at that restaurant in this meal, 0.7 if the user ate there in the last two meals, and 0.7 for a chain (new in `dish_v2`). None of the restaurant factors counts against a kind's least score. Ties go to a dish not shown, then the lower dish number.
 - **A dish in the user's own words** that is not in the catalog counts only as a meal at that restaurant. It has no facts, so it teaches nothing about taste.
 - **Loosening**, one step at a time: a shown dish counts in full towards its kind's least score; then the same restaurant may come twice; then any taste match will do.
 - **Eligible dishes** are mains that fit the meal and cost $4 to $80. Food limits, price and hours never loosen.
-- **Stored with each pick:** the kind, the score and its parts, the loosening step, how many offerings each filter alone kept out, and the policy version.
+- **The phone may choose** (D072). `rank()` gives everything the next pick could be: one kind, one loosening step, best first. The server takes the first. The phone may take another one that is closer; it knows the distance and the server does not. Neighboring areas add restaurants to the list but do not change its kind, unless the area itself has nothing.
+- **Stored with each pick:** its position in that list (over 1 means that the phone chose it), the kind, the score and its parts, the loosening step, how many offerings each filter alone kept out, and the policy version.
 
 ## 4. Evaluation
 
@@ -191,7 +192,7 @@ These are **not decided**. Do not build on an assumed answer. The canonical list
 - **Generic menu lines (open question 1): answered by D054 (2026-12-18).** The item's own name and description first; then the restaurant's cuisine, only when exactly one qualified dish fits (marked inferred); otherwise the owner decides once for that restaurant. Nothing is guessed (D040).
 
 
-The numbers in section 3.10 are the agent's, awaiting the owner (D067, D068).
+The numbers in section 3.10 are the agent's, awaiting the owner (D067, D068, D072).
 
 ## 6. Out of scope
 

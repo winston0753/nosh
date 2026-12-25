@@ -25,11 +25,12 @@ from app.recommendations.dish_policy import DISH_POLICY_VERSION, MAX_PICKS
 from app.recommendations.engine import POLICY_VERSION, recommend
 from app.recommendations.priors import build_cuisine_stats
 from app.recommendations.types import CuisineStats, RecommendationResult
+from app.schedules.models import MealSchedule
 from app.schedules.service import lock_meal_plan
 from app.schedules.validation import check_meal_window_key, parse_meal_window_key
 from app.suggestions import dishes
 from app.suggestions.models import Proposal, ProposalResponse, SuggestionSession
-from app.suggestions.schemas import ProposalResponse_Schema
+from app.suggestions.schemas import OptionsResponse, ProposalResponse_Schema
 from app.users.service import lock_user
 
 # Unique constraints on proposal_responses (migrations 0001 and 0003).
@@ -66,12 +67,15 @@ async def get_or_create_session(
     *,
     location: tuple[float, float] | None = None,
     area: str | None = None,
+    offering_id: uuid.UUID | None = None,
 ) -> SuggestionSession:
     """Idempotent: returns the user's session for the window, or creates it.
 
     With ``area``, a named pilot area, the session suggests dishes (D064).  One
     that exists is checked again first; see ``_refresh_dishes``.  With
     ``location`` it suggests restaurants, as before.  Exactly one must be given.
+    ``offering_id`` is the dish the phone chose from the options (D072).  It counts only
+    if this request makes a pick, and only if it is still an option then.
 
     ``location`` is the device's (longitude, latitude).  It is used once to rank
     candidates and is never stored or logged.
@@ -90,40 +94,23 @@ async def get_or_create_session(
     """
     if (location is None) == (area is None):
         raise ValidationFailedError("Send either area or location", field="location")
-    try:
-        _, meal_type = parse_meal_window_key(meal_window_key)
-    except ValueError as exc:
-        raise ValidationFailedError(str(exc), field="meal_window_key") from exc
+    meal_type = _meal_type_of(meal_window_key)
 
     # Fast path: read without a lock first.
     session = await _find_session(db, user_id, meal_window_key)
     if session is not None:
-        return await _refresh_dishes(db, session)
+        return await _refresh_dishes(db, session, area, offering_id)
 
     await lock_user(db, user_id)
     plan = await lock_meal_plan(db, user_id, meal_type)
-    if plan is None or not plan.enabled:
-        raise ValidationFailedError(
-            f"{meal_type} is not enabled in your meal schedule", field="meal_window_key"
-        )
-    try:
-        check_meal_window_key(
-            meal_window_key,
-            meal_type=plan.meal_type,
-            active_days=plan.active_days,
-            time_zone=plan.time_zone,
-            local_window_start=plan.local_window_start,
-            local_window_end=plan.local_window_end,
-        )
-    except ValueError as exc:
-        raise ValidationFailedError(str(exc), field="meal_window_key") from exc
+    plan = _check_window(plan, meal_window_key, meal_type)
 
     # Re-check under the lock: a concurrent request may have created it.
     session = await _find_session(db, user_id, meal_window_key)
     if session is not None:
-        return await _refresh_dishes(db, session)
-    if area is not None and not await dishes.is_pilot_area(db, area):
-        raise ValidationFailedError(f"{area!r} is not a pilot area", field="area")
+        return await _refresh_dishes(db, session, area, offering_id)
+    if area is not None:
+        await _check_area(db, area)
 
     session = SuggestionSession(
         user_id=user_id,
@@ -139,7 +126,7 @@ async def get_or_create_session(
     await db.flush()
 
     if location is None:
-        await dishes.pick_next(db, session)
+        await dishes.pick_next(db, session, offering_id)
     else:
         session.candidate_queue = await _rank_candidates(db, session, user_id, location, meal_type)
         if await _advance(db, session) is None:
@@ -164,8 +151,88 @@ async def get_or_create_session(
     return found
 
 
-async def _refresh_dishes(db: AsyncSession, session: SuggestionSession) -> SuggestionSession:
+def _meal_type_of(meal_window_key: str) -> str:
+    try:
+        return parse_meal_window_key(meal_window_key)[1]
+    except ValueError as exc:
+        raise ValidationFailedError(str(exc), field="meal_window_key") from exc
+
+
+def _check_window(plan: MealSchedule | None, meal_window_key: str, meal_type: str) -> MealSchedule:
+    """The plan, if a session may be opened for this window."""
+    if plan is None or not plan.enabled:
+        raise ValidationFailedError(
+            f"{meal_type} is not enabled in your meal schedule", field="meal_window_key"
+        )
+    try:
+        check_meal_window_key(
+            meal_window_key,
+            meal_type=plan.meal_type,
+            active_days=plan.active_days,
+            time_zone=plan.time_zone,
+            local_window_start=plan.local_window_start,
+            local_window_end=plan.local_window_end,
+        )
+    except ValueError as exc:
+        raise ValidationFailedError(str(exc), field="meal_window_key") from exc
+    return plan
+
+
+async def _check_area(db: AsyncSession, area: str) -> None:
+    if not await dishes.is_pilot_area(db, area):
+        raise ValidationFailedError(f"{area!r} is not a pilot area", field="area")
+
+
+async def list_options(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    meal_window_key: str,
+    area: str,
+    *,
+    nearby: bool,
+    after_another: bool,
+) -> OptionsResponse:
+    """What ``get_or_create_session`` with this area could pick now (D072).
+
+    Reads only: no session, no lock.  Refuses what opening a session refuses.  Empty
+    while a pick is open that opening would keep, and when no picks are left.
+    """
+    meal_type = _meal_type_of(meal_window_key)
+    stored = await _find_session(db, user_id, meal_window_key)
+    if stored is None:
+        _check_window(await db.get(MealSchedule, (user_id, meal_type)), meal_window_key, meal_type)
+        await _check_area(db, area)
+        picks_left = MAX_PICKS
+    else:
+        picks_left = 0 if stored.area is None else _picks_left(stored)
+        if picks_left and area != stored.area:
+            await _check_area(db, area)
+    options = []
+    if picks_left:
+        # Never added to the database.
+        opened = SuggestionSession(
+            user_id=user_id,
+            meal_window_key=meal_window_key,
+            area=area,
+            price_limit_override_cents=stored.price_limit_override_cents if stored else None,
+        )
+        options = await dishes.list_options(
+            db, opened, stored, nearby=nearby, after_another=after_another
+        )
+    return OptionsResponse(
+        session_id=stored.id if stored else None, picks_left=picks_left, options=options
+    )
+
+
+async def _refresh_dishes(
+    db: AsyncSession,
+    session: SuggestionSession,
+    area: str | None,
+    offering_id: uuid.UUID | None,
+) -> SuggestionSession:
     """Replace a dish pick that can no longer be eaten, or look again after finding none.
+
+    With another ``area``, the session moves there first (D072).
 
     Restaurant sessions, and dish sessions that ended with Go or Not today, stay as
     they are, and so do all while the meal is off (D067).  The session row
@@ -177,7 +244,9 @@ async def _refresh_dishes(db: AsyncSession, session: SuggestionSession) -> Sugge
     await lock_user(db, session.user_id)
     locked = await _lock_session(db, session.id)
     if locked.state not in _FINAL:
-        await dishes.refresh(db, locked)
+        if area is not None and area != locked.area:
+            await _check_area(db, area)
+        await dishes.refresh(db, locked, area=area, offering_id=offering_id)
     await db.commit()
     return await _reload(db, session.id)
 
@@ -269,6 +338,8 @@ async def record_response(
     user_id: uuid.UUID,
     response: str,
     client_event_id: str,
+    *,
+    offering_id: uuid.UUID | None = None,
 ) -> RecordedResponse:
     """Record a Go/Another/Not today/Been here already response.
 
@@ -288,13 +359,18 @@ async def record_response(
     eaten, or any response to one the system replaced → 409 ``proposal_stale``
     with nothing written; repeating POST /suggestion-sessions gives the current
     pick.  The third answered pick is the last (D064).  While the meal is off,
-    Another ends the session instead of picking (D067).
+    Another ends the session instead of picking (D067).  ``offering_id``, only with
+    Another, is the next dish as the phone chose it from the options (D072).  One that
+    is no longer an option is ignored, and so is any in a replay.
 
     Session state corresponds to the single winning action.  Every replay
     returns a result equivalent to the original, including the next proposal
     that an Another produced.  A dish may have been replaced since, so there it
     is the session's open pick as it is now (see ``_replay_outcome``).
     """
+    if offering_id is not None and response != "another":
+        raise ValidationFailedError("Only Another takes a choice", field="offering_id")
+
     # --- Fast-path: existing client_event_id ---
     existing = await db.execute(
         select(ProposalResponse).where(ProposalResponse.client_event_id == client_event_id)
@@ -424,7 +500,7 @@ async def record_response(
         if session.area is None:
             np = await _advance(db, session)
         else:
-            np = await dishes.pick_next(db, session)
+            np = await dishes.pick_next(db, session, offering_id)
         if np is not None:
             next_proposal = await _proposal_to_schema(db, np)
         else:

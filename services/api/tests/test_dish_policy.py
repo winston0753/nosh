@@ -26,6 +26,7 @@ from app.recommendations.dish_policy import (
     closing_minute,
     decide,
     is_major_holiday,
+    rank,
     stays_open,
 )
 from app.recommendations.dish_similarity import (
@@ -76,6 +77,7 @@ def _offer(dish: DishFacts, place: int | None = None, **changes: Any) -> Offer:
         is_open=True,
         excluded=False,
         shows_limited_food=False,
+        is_chain=False,
     )
     return replace(offer, **changes)
 
@@ -497,3 +499,71 @@ def test_price_raise_is_the_smallest_step_that_helps() -> None:
     assert nothing == NothingFits(("price",), PriceRaise(3000, 2))
     # A dish without a price cannot be promised at any limit.
     assert _nothing([_offer(FAMILIAR, price_cents=None)], _situation()).price_raise is None
+
+
+# --- Everything the next pick could be (D072) -------------------------------
+
+
+def _ranked(
+    offers: Sequence[Offer], situation: Situation, nearby: Sequence[Offer] = ()
+) -> list[Pick]:
+    found = rank(offers, situation, nearby)
+    assert isinstance(found, list), found
+    return found
+
+
+def _dish_ids(picks: Sequence[Pick]) -> list[int]:
+    return [pick.offer.dish.dish_id for pick in picks]
+
+
+def test_options_share_a_kind_and_the_first_is_the_pick() -> None:
+    offers = [_offer(ADJACENT), _offer(_dish(5, 0.5)), _offer(FAMILIAR), _offer(_dish(6, 0.7))]
+    for picks in ([], [_past(9)], [_past(2, _days_ago(1))], _earlier(4)):
+        situation = _situation(picks=picks)
+        ranked = _ranked(offers, situation)
+        assert ranked[0] == decide(offers, situation)
+        assert len({(pick.kind, pick.loosened) for pick in ranked}) == 1
+        assert [pick.score for pick in ranked] == sorted((p.score for p in ranked), reverse=True)
+    assert _dish_ids(_ranked(offers, _situation())) == [6, 2, 5]
+
+
+def test_options_stay_in_the_first_loosening_that_has_one() -> None:
+    # Dish 2 was shown yesterday: at half its score it is under the least of its kind.
+    shown = _situation(picks=[_past(2, _days_ago(1), another=False)])
+    assert _dish_ids(_ranked([_offer(FAMILIAR), _offer(_dish(6, 0.5))], shown)) == [6]
+    only = _ranked([_offer(FAMILIAR)], shown)
+    assert (_dish_ids(only), only[0].loosened) == ([2], 1)
+
+
+def test_places_nearby_add_to_the_list_but_do_not_change_the_kind() -> None:
+    near = [_offer(_dish(5, 0.9), 50), _offer(_dish(6, 0.4), 60), _offer(ADJACENT, 70)]
+    # Familiar comes first, but the area itself only has an adjacent dish.
+    ranked = _ranked([_offer(ADJACENT)], _situation(), near)
+    assert [(p.kind, p.offer.dish.dish_id) for p in ranked] == [
+        ("adjacent", 6),
+        ("adjacent", 3),
+        ("adjacent", 3),
+    ]
+    # With nothing to eat in the area itself, the ones around it decide.
+    for offers in ([], [_offer(FAMILIAR, is_open=False)]):
+        assert _dish_ids(_ranked(offers, _situation(), near)) == [5]
+    closed = [_offer(FAMILIAR, is_open=False)]
+    assert rank(closed, _situation(), closed) == decide(closed, _situation())
+
+
+def test_a_loved_dish_nearby_is_not_said_to_be_like_itself() -> None:
+    loved = replace(LOVED)  # equal, but loaded separately
+    ranked = _ranked([_offer(LOVED)], _situation(), [_offer(loved, 9)])
+    assert [pick.like_dish_id for pick in ranked] == [None, None]
+
+
+def test_independent_restaurants_come_before_chains() -> None:
+    chain = _offer(_dish(5, 0.7), is_chain=True)
+    ranked = _ranked([chain, _offer(_dish(6, 0.6))], _situation())
+    assert _dish_ids(ranked) == [6, 5]
+    assert ranked[1].components["chain"] == 0.7
+    assert ranked[1].score == pytest.approx(0.7 * 0.7, abs=0.001)
+    # Much better, or alone, a chain is still picked.  Its least score is not lowered.
+    assert _dish_ids(_ranked([chain, _offer(_dish(6, 0.46))], _situation())) == [5, 6]
+    alone = _pick([_offer(_dish(5, 0.5), is_chain=True)], _situation())
+    assert (alone.kind, alone.loosened) == ("familiar", 0)
