@@ -223,6 +223,14 @@ The San Mateo data is private, so it is not in this repository. You copy it into
    npm run copy-pilot-data -- /tmp/lunch-pick.json
    ```
 
+   To show walking times (D070), add each restaurant's point to the copied file, again after every copy. `PLACES.csv` is your own private file with the columns `name,address,latitude,longitude`; never commit it:
+
+   ```bash
+   python3 scripts/add_places.py assets/pilot/data.json /path/to/PLACES.csv
+   ```
+
+   It lists the restaurants without a row and the rows without a restaurant. A restaurant without a point can still be picked, but shows no walking time.
+
 2. Try it in Expo Go on your phone (same Wi-Fi as the computer; scan the QR code with the Camera app):
 
    ```bash
@@ -240,7 +248,7 @@ The San Mateo data is private, so it is not in this repository. You copy it into
 
    Run it from `apps/mobile`. It builds the app and uploads it to App Store Connect (bundle ID `com.winstontang.nosh`) in one step. Apple then processes the build for a few minutes to an hour; open TestFlight on your iPhone and install Nosh. Each new build gets the next build number automatically. The first build was uploaded this way on 2026-12-16.
 
-What it does: the home screen has three tabs, Map, Today and You (D065). Today fills one screen with the pick: its painting, name and home country's flag, the restaurant, the listed price and closing time. Slide the bar (or tap it) to go; you have five seconds to undo. Swipe up (or tap the pill) for the next pick, up to three per lunch. Tap the time to change it. Map shows 13 dishes a day in five flavor regions: in color if you've tried them, in pencil if not. You has your latest lunches and the settings. An optional setting keeps the pick face down until you turn it over. Picks come from one lunch area, which follows the phone's location while the app is open or is picked by hand (during setup or in You); only the area's name is kept, and today only downtown San Mateo has dishes (D069). The weekday lunch reminder (turn it on during setup or in You; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens Today. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?" (both on the home screen, after which the map shows the dish's town in color; D067), and a journal of dishes and the restaurants you've been to. In a build with `EXPO_PUBLIC_NOSH_MAP_TEST=1`, You → Developer → Replay onboarding shows the setup again without saving anything. Erase everything from You. Deleting the app deletes its data.
+What it does: the home screen has three tabs, Map, Today and You (D065). Today fills one screen with the pick: its painting, name and home country's flag, the restaurant, the listed price and closing time. Slide the bar (or tap it) to go; you have five seconds to undo. Swipe up (or tap the pill) for the next pick, up to three per lunch. Tap the time to change it. Map shows 13 dishes a day in five flavor regions: in color if you've tried them, in pencil if not. You has your latest lunches and the settings. An optional setting keeps the pick face down until you turn it over. Picks come from one lunch area, which follows the phone's location while the app is open or is picked by hand (during setup or in You); only the area's name is kept, and today only downtown San Mateo has dishes (D069). While it follows the phone, today's picks favor places within a walk, also just across the area's border, and the card says how long the walk is (D070); the distances are worked out on the phone and never saved. The weekday lunch reminder (turn it on during setup or in You; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens Today. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?" (both on the home screen, after which the map shows the dish's town in color; D067), and a journal of dishes and the restaurants you've been to. In a build with `EXPO_PUBLIC_NOSH_MAP_TEST=1`, You → Developer → Replay onboarding shows the setup again without saving anything. Erase everything from You. Deleting the app deletes its data.
 
 After adding or changing a painting in `apps/mobile/assets/dishes/`, cut it out with `apps/mobile/scripts/cut_dishes.py` (its header says how), then run `npm run gen-dish-images` from `apps/mobile`.
 

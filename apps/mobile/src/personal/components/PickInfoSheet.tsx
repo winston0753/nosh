@@ -3,6 +3,7 @@
 import * as Linking from 'expo-linking';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
+import { walkNote } from '../area/nearby';
 import { formatMinutes } from '../data';
 import { takeoutUrl } from '../links';
 import type { Candidate } from '../rank';
@@ -39,7 +40,7 @@ export default function PickInfoSheet({ c, day, onClose }: Props) {
       {c && r && (
         <View style={styles.body}>
           <Row label="What it is" value={c.dish.desc} />
-          <Row label="Address" value={r.address} />
+          <Row label="Address" value={[r.address, walkNote(c.km)].filter(Boolean).join('\n')} />
           {hours && <Row label="Hours that day" value={hours} />}
           <Row label="On the menu as" value={menuWording(c.offer.names, c.dish.name)} />
           <Row label="Why this" value={c.why} />

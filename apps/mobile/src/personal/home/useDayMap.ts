@@ -29,8 +29,12 @@ export function useAtlas(): Atlas | null {
   return atlas;
 }
 
-/** `justEaten` is a dish logged a moment ago, which must be on the map at once. */
-export function useDayMap(picks: readonly number[], justEaten: number | null = null): DayMap | null {
+/**
+ * `justEaten` is a dish logged a moment ago, which must be on the map at once.
+ * `waiting`: today's picks are not known yet, and the day's map is chosen around them.
+ * Until then only a map already chosen for this lunch is shown.
+ */
+export function useDayMap(picks: readonly number[], justEaten: number | null = null, waiting = false): DayMap | null {
   const { settings, events, lunch, mapSet, saveMapSet } = usePersonal();
   const atlas = useAtlas();
 
@@ -38,8 +42,12 @@ export function useDayMap(picks: readonly number[], justEaten: number | null = n
   // The deck is a new array at every render; its content rarely changes.
   const pickKey = picks.join(',');
   const set = useMemo(
-    () => (atlas ? selectDayMap(atlas, history, pickKey ? pickKey.split(',').map(Number) : [], lunch.key, mapSet, justEaten) : null),
-    [atlas, history, pickKey, lunch.key, mapSet, justEaten],
+    () => {
+      if (!atlas) return null;
+      if (waiting) return mapSet?.dayKey === lunch.key ? mapSet : null;
+      return selectDayMap(atlas, history, pickKey ? pickKey.split(',').map(Number) : [], lunch.key, mapSet, justEaten);
+    },
+    [atlas, history, pickKey, lunch.key, mapSet, justEaten, waiting],
   );
   useEffect(() => {
     // Not after Erase, which leaves nothing on the phone.

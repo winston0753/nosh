@@ -7,8 +7,7 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Area } from '../area/areas';
-import type { Found } from '../area/phone';
+import type { FindArea } from '../area/phone';
 import { memoryStorage } from '../events';
 import HomeScreen from '../home/HomeScreen';
 import PillButton from '../home/PillButton';
@@ -19,7 +18,7 @@ import OnboardingFlow from './OnboardingFlow';
 
 /** What stands in for asking iOS and scheduling: nothing happens, and it counts as allowed. */
 const pretend = async () => true;
-const pretendPlace = async (ready: readonly Area[]): Promise<Found> => ({ kind: 'found', here: ready[0], use: ready[0] });
+const pretendPlace: FindArea = async (ready) => ({ kind: 'found', here: ready[0], use: ready[0], distances: null });
 
 export default function OnboardingPreview({ onClose }: { onClose: () => void }) {
   const { data } = usePersonal();

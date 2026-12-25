@@ -3,8 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { AreaRows, explain } from '../area/AreaSheet';
-import type { Area } from '../area/areas';
-import type { Found } from '../area/phone';
+import type { FindArea } from '../area/phone';
 import Sheet from '../components/Sheet';
 import BigBar from '../home/BigBar';
 import { usePersonal } from '../PersonalProvider';
@@ -13,7 +12,7 @@ import Txt from '../taste/Txt';
 
 interface Props {
   height: number;
-  locate: (ready: readonly Area[]) => Promise<Found>;
+  locate: FindArea;
   onNext: () => void;
 }
 
@@ -46,7 +45,7 @@ export default function AreaStep({ height, locate, onNext }: Props) {
     });
 
   const [title, words] = !found
-    ? ['Where’s lunch?', 'Nosh looks only while it’s open. Your phone works out the area’s name, and only the name is kept.']
+    ? ['Where’s lunch?', 'Nosh looks only while it’s open. Your phone works out the area and the walk. Your position never leaves it, and only the area’s name is kept.']
     : elsewhere !== null
       ? ['Not there yet', `Nosh has no dishes ${elsewhere}. For now, picks come from ${area.name}.`]
       : [area.name, 'Picks come from here. When you open Nosh somewhere else, they move with you.'];

@@ -12,8 +12,7 @@ import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'rea
 import { Alert, FlatList, Image, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Area } from '../area/areas';
-import type { Found } from '../area/phone';
+import type { FindArea } from '../area/phone';
 import { searchDishes } from '../data';
 import { dishCut } from '../dishCuts';
 import BigBar from '../home/BigBar';
@@ -64,7 +63,7 @@ interface Props {
   /** Turns the reminder on, asking iOS if needed; false when it may not. */
   remind: (reminder: ReminderSettings) => Promise<boolean>;
   /** Finds the lunch area from the phone's location, asking iOS if needed. */
-  locate: (ready: readonly Area[]) => Promise<Found>;
+  locate: FindArea;
   /** Everything is saved. */
   onDone: () => void;
   /** Leave without saving, where there is something to go back to. */

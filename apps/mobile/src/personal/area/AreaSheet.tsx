@@ -71,7 +71,7 @@ export default function AreaSheet({ visible, onClose }: { visible: boolean; onCl
   const turn = (on: boolean) =>
     guarded(async () => {
       if (!on) return stopFollowing();
-      explain(await locateArea((areas) => findArea(areas, true)));
+      explain(await locateArea((areas, places) => findArea(areas, places, true)));
     });
 
   return (
@@ -81,7 +81,7 @@ export default function AreaSheet({ visible, onClose }: { visible: boolean; onCl
           <Txt w="bold" style={styles.name}>
             {busy && !follow ? 'Finding your area…' : 'Use my location'}
           </Txt>
-          <Txt style={styles.hint}>Only while Nosh is open. Your phone works out the area’s name, and only the name is kept.</Txt>
+          <Txt style={styles.hint}>Only while Nosh is open. Your phone works out the area and how far the walk is. Your position never leaves the phone, and only the area’s name is kept.</Txt>
         </View>
         <Switch value={follow} disabled={busy} onValueChange={turn} trackColor={{ true: ORANGE }} accessibilityLabel="Use my location" testID="area-follow" />
       </View>

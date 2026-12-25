@@ -27,7 +27,7 @@ export default function OnboardingScreen() {
       data={data.data}
       editing={editing}
       remind={(reminder) => syncReminder(reminder, true)}
-      locate={(ready) => findArea(ready, true)}
+      locate={(ready, places) => findArea(ready, places, true)}
       onDone={() => (editing ? router.back() : router.replace({ pathname: '/personal', params: { arrive: '1' } }))}
       onCancel={() => router.back()}
     />

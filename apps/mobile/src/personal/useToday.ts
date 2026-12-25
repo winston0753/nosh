@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { picksIn } from './area/areas';
+import { areaById, FIRST_AREA, picksIn } from './area/areas';
 import { DECK_SIZE, hasResponse, shouldReveal, UNDO_SECONDS, undoSecondsLeft } from './deck';
 import { eventIds, pendingConfirmations, sessionFor, tasteInputs, type MealSession, type PickSnapshot } from './events';
 import { lunchPicks } from './lunchPicks';
@@ -25,7 +25,7 @@ interface Leaving {
   candidate: Candidate;
   /** Position in the three, kept so the picture stays put. */
   index: number;
-  /** City of the area it was picked in. */
+  /** City of the restaurant's own area. */
   city: string;
   minute: number;
   startedAt: number;
@@ -34,6 +34,8 @@ interface Leaving {
 }
 
 export type TodayView =
+  /** For a moment after opening: the phone is finding out where it is (D070). */
+  | { kind: 'waiting' }
   | { kind: 'pick'; pick: Candidate; next: Candidate | null; last: boolean }
   | { kind: 'facedown'; pick: Candidate }
   | { kind: 'leaving'; pick: Candidate; undoLeft: number; committing: boolean }
@@ -69,7 +71,7 @@ export interface Today {
 
 /** Null while there is no data. */
 export function useToday(): Today | null {
-  const { data, area, settings, events, lunch, announced, shown, append, updateSettings } = usePersonal();
+  const { nearby: data, distances, holding, area, settings, events, lunch, announced, promised, shown, append, updateSettings } = usePersonal();
   const wk = lunch.key;
   // The lunch time is set once per window, so the pick does not drift with the
   // clock before lunch.  Once that time has passed it follows the clock, so an
@@ -97,13 +99,13 @@ export function useToday(): Today | null {
         ? lunchPicks({
             data: data.data,
             windowKey: wk,
-            rank: { day: lunch.day, minute: arrival, liked: taste.liked, tried: taste.tried, recent },
+            rank: { day: lunch.day, minute: arrival, liked: taste.liked, tried: taste.tried, recent, distances },
             session,
             shown,
-            announced,
+            announced: promised ? { [wk]: promised } : {},
           })
         : { passed: [], open: [] },
-    [data, wk, lunch.day, arrival, taste, recent, session, shown, announced],
+    [data, wk, lunch.day, arrival, taste, recent, distances, session, shown, promised],
   );
   const pending = useMemo(() => pendingConfirmations(events, wk)[0] ?? null, [events, wk]);
 
@@ -186,7 +188,7 @@ export function useToday(): Today | null {
   const waiting = leaving !== null && leaving.windowKey === wk ? leaving : null;
   const go = session.state === 'go' ? session.go : null;
 
-  const deck = [...passed, ...open.map((c) => c.dishId)].slice(0, DECK_SIZE);
+  const deck = holding ? [] : [...passed, ...open.map((c) => c.dishId)].slice(0, DECK_SIZE);
   let index = passed.length;
   if (go) {
     deck[Math.min(index, DECK_SIZE - 1)] = go.dishId;
@@ -208,6 +210,8 @@ export function useToday(): Today | null {
       undoLeft: undoSecondsLeft(waiting.startedAt, clock),
       committing: waiting.committing,
     };
+  } else if (holding) {
+    view = { kind: 'waiting' };
   } else if (passed.length >= DECK_SIZE) {
     view = { kind: 'third' };
   } else if (!top) {
@@ -268,7 +272,8 @@ export function useToday(): Today | null {
       if (view.kind !== 'pick' || busyRef.current) return;
       const now = Date.now();
       setClock(now);
-      setLeaving({ windowKey: wk, candidate: view.pick, index, city: area.city, minute, startedAt: now, committing: false });
+      const city = areaById(view.pick.restaurant.area ?? FIRST_AREA)?.city ?? area.city;
+      setLeaving({ windowKey: wk, candidate: view.pick, index, city, minute, startedAt: now, committing: false });
     },
     undoGo: () => setLeaving((cur) => (cur?.committing ? cur : null)),
     notToday: () => toggle('not_today'),

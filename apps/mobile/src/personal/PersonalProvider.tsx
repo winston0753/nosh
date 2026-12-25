@@ -1,7 +1,8 @@
 /**
  * State for personal mode: bundled data, on-device settings and the event log.
  * Everything stays on the phone; nothing here makes a network call.  `data` holds
- * only the restaurants of the lunch area, so every pick and reminder keeps to it.
+ * only the restaurants of the lunch area, and reminders keep to it.  Today picks from
+ * `nearby`, which can reach across the area's border while the phone's position is known.
  */
 
 import React, {
@@ -15,10 +16,12 @@ import React, {
 } from 'react';
 import { AppState } from 'react-native';
 import { AREAS, areaById, dataIn, readyAreas as areasWithDishes, type Area } from './area/areas';
-import type { Found } from './area/phone';
+import { acrossBorder, placesFor, type Distances } from './area/nearby';
+import type { FindArea, Found } from './area/phone';
 import type { PilotDataResult } from './data';
 import {
   EventStore,
+  sessionFor,
   type ConfirmEvent,
   type ConfirmInput,
   type EventDraft,
@@ -27,9 +30,10 @@ import {
 } from './events';
 import { currentLunchWindow, type LunchWindow } from './mealWindow';
 import { MAP_KEY, parseDaySet, sameDaySet, type DaySet } from './map/mapDay';
-import { ANNOUNCED_KEY, parseAnnounced, type AnnouncedPicks } from './reminder';
+import { ANNOUNCED_KEY, fireTime, firedPicks, parseAnnounced, type AnnouncedPicks } from './reminder';
 import { SHOWN_KEY, addShown, parseShown, type ShownPicks } from './recent';
 import { bumpReminderEpoch, reminderEpoch } from './reminderQueue';
+import type { Restaurant } from './types';
 import {
   DEFAULT_SETTINGS,
   SETTINGS_KEY,
@@ -42,6 +46,14 @@ export interface PersonalContextValue {
   data: PilotDataResult;
   /** The restaurants of every area, for a lunch chosen somewhere else. */
   everywhere: PilotDataResult;
+  /** The restaurants Today picks from: `data`, and with `distances` also those close by in another area. */
+  nearby: PilotDataResult;
+  /** How far each restaurant is; null when the phone's position is not used or not known, or lunch is tomorrow. */
+  distances: Distances | null;
+  /** Restaurants just outside the area, where a pick already on screen may be; none unless following the phone. */
+  across: Restaurant[];
+  /** Today waits a moment for the phone's position, because a pick on screen no longer changes. */
+  holding: boolean;
   ready: boolean;
   settings: PersonalSettings;
   events: NoshEvent[];
@@ -49,10 +61,13 @@ export interface PersonalContextValue {
   lunch: LunchWindow;
   /** Pick each scheduled reminder named, by lunch window ("dishId@restaurant"). */
   announced: AnnouncedPicks;
+  /** The named pick that leads this lunch.  With distances, only once its reminder has come: until then it can still be changed. */
+  promised: string | undefined;
   saveAnnounced: (next: AnnouncedPicks) => Promise<void>;
   /** Picks whose ticket was on screen, by lunch window; their dishes rest for a week. */
   shown: ShownPicks;
-  markShown: (windowKey: string, pick: string) => Promise<void>;
+  /** `place` is the branch it was shown at, which stays the same while the app runs. */
+  markShown: (windowKey: string, pick: string, place?: Restaurant) => Promise<void>;
   /** The towns on the map for the last lunch it was drawn for, or null. */
   mapSet: DaySet | null;
   saveMapSet: (next: DaySet) => Promise<void>;
@@ -71,7 +86,7 @@ export interface PersonalContextValue {
    * Looks for the area with `find`, uses it, and keeps following the phone.  Null when
    * something newer came first: another look, an area picked by hand, or Erase.
    */
-  locateArea: (find: (ready: readonly Area[]) => Promise<Found>) => Promise<Found | null>;
+  locateArea: (find: FindArea) => Promise<Found | null>;
   /** The answer to a look still running is no longer wanted. */
   dropLook: () => void;
   /** An area picked by hand; stops following the phone. */
@@ -93,6 +108,13 @@ interface Props {
   clock?: () => Date;
 }
 
+/** How long Today may wait for the phone's position after the app comes to the front. */
+export const HOLD_MS = 2500;
+/** Distances older than this are forgotten: the user may be somewhere else. */
+export const DISTANCE_AGE_MS = 30 * 60_000;
+
+const TICK_MS = 30_000;
+
 const systemClock = () => new Date();
 
 export function PersonalProvider({ children, data: bundled, storage, clock = systemClock }: Props) {
@@ -110,6 +132,12 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const [movedAt, setMovedAt] = useState<string | null>(null);
   const [locationOff, setLocationOff] = useState(false);
   const look = useRef(0);
+  /** From the phone's last look.  In memory only: never saved, sent or logged (D070). */
+  const [measured, setMeasured] = useState<{ distances: Distances; at: number } | null>(null);
+  /** The app has just come to the front, and the phone may still be looking. */
+  const [waiting, setWaiting] = useState(true);
+  /** The branches this lunch's picks were on screen with. */
+  const [seen, setSeen] = useState<{ windowKey: string; places: Restaurant[] }>({ windowKey: '', places: [] });
   const settingsQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [now, setNow] = useState(() => clock());
 
@@ -139,10 +167,20 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
 
   // Keep "now" fresh so the lunch window rolls over while the app is open.
   useEffect(() => {
-    const tick = () => setNow(clock());
-    const timer = setInterval(tick, 30_000);
+    let last = clock().getTime();
+    const tick = () => {
+      const time = clock();
+      setNow(time);
+      // The app was asleep.  iOS runs this timer again just before it says that the app is active.
+      if (time.getTime() - last > 2 * TICK_MS) setWaiting(true);
+      last = time.getTime();
+      setMeasured((m) => (m && time.getTime() - m.at > DISTANCE_AGE_MS ? null : m));
+    };
+    const timer = setInterval(tick, TICK_MS);
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') tick();
+      if (s !== 'active') return;
+      tick();
+      setWaiting(true);
     });
     return () => {
       clearInterval(timer);
@@ -150,14 +188,21 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     };
   }, [clock]);
 
-  /** One after another, each on top of the last, so that no two saves lose a change.  `wanted` is asked when its turn comes. */
-  const queueSettings = (patch: Partial<PersonalSettings>, wanted: () => boolean = () => true) => {
+  useEffect(() => {
+    if (!ready || !waiting) return;
+    const timer = setTimeout(() => setWaiting(false), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [ready, waiting]);
+
+  /** One after another, each on top of the last, so that no two saves lose a change.  `wanted` is asked when its turn comes; `also` changes with it on screen. */
+  const queueSettings = (patch: Partial<PersonalSettings>, wanted: () => boolean = () => true, also: () => void = () => undefined) => {
     const save = settingsQueue.current.then(async () => {
       if (!wanted()) return settingsRef.current;
       const next = { ...settingsRef.current, ...patch };
       await saveSettings(storage, next);
       settingsRef.current = next;
       setSettings(next);
+      if (wanted()) also(); // something newer can have come while this was being saved
       return next;
     });
     settingsQueue.current = save.catch(() => undefined);
@@ -188,7 +233,13 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     setAnnounced(next);
   };
 
-  const markShown = async (windowKey: string, pick: string) => {
+  const markShown = async (windowKey: string, pick: string, place?: Restaurant) => {
+    if (place) {
+      setSeen((was) => {
+        const places = was.windowKey === windowKey ? was.places : [];
+        return places.some((p) => p.name === place.name) ? was : { windowKey, places: [...places, place] };
+      });
+    }
     const next = addShown(shownRef.current, windowKey, pick);
     if (next === shownRef.current) return;
     shownRef.current = next; // before the write, so quick calls build on each other
@@ -210,6 +261,8 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
 
   const eraseAll = async () => {
     look.current += 1;
+    setMeasured(null);
+    setSeen({ windowKey: '', places: [] });
     bumpReminderEpoch(); // a reschedule in flight must not write its picks back
     await store.clear();
     await storage.removeItem(SETTINGS_KEY);
@@ -238,18 +291,59 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
 
   const lunch = useMemo(() => currentLunchWindow(now), [now]);
 
-  const locateArea = async (find: (ready: readonly Area[]) => Promise<Found>) => {
+  const wk = lunch.key;
+  const { reminder } = settings;
+  // At the reminder's own time, not up to 30 seconds later: from then on the pick it named leads.
+  useEffect(() => {
+    const left = fireTime(wk, reminder).getTime() - clock().getTime();
+    if (!reminder.enabled || left <= 0) return;
+    const timer = setTimeout(() => setNow(clock()), left + 50);
+    return () => clearTimeout(timer);
+  }, [wk, reminder, clock]);
+  const { follow } = settings.area;
+  const distances = follow && lunch.isToday ? (measured?.distances ?? null) : null;
+  const named = announced[wk];
+  const told = firedPicks(announced, reminder, now)[wk];
+  const promised = distances ? told : named;
+  const across = useMemo(() => (bundled.ok && follow ? acrossBorder(bundled.data, area) : []), [bundled, follow, area]);
+  const nearby = useMemo<PilotDataResult>(() => {
+    if (!bundled.ok || !data.ok || !follow || !lunch.isToday) return data;
+    const places = placesFor({
+      here: data.data,
+      across,
+      picks: [...(shown[wk] ?? []), ...(promised ? [promised] : [])],
+      near: distances && { distances, everywhere: bundled.data.restaurants },
+      announced: promised,
+      seen: seen.windowKey === wk ? seen.places : [],
+    });
+    return places === data.data ? data : { ok: true, data: places };
+  }, [bundled, data, follow, lunch.isToday, wk, promised, shown, across, distances, seen]);
+  const holding =
+    waiting && follow && !locationOff && lunch.isToday && !distances && !shown[wk]?.length && !told &&
+    sessionFor(events, wk).state === 'pick';
+
+  const locateArea = async (find: FindArea) => {
     look.current += 1;
     const mine = look.current;
     const current = () => look.current === mine;
-    const found = await find(readyAreas);
+    const found = await find(readyAreas, bundled.ok ? bundled.data.restaurants : []);
     if (!current()) return null;
     setLocationOff(found.kind === 'denied');
-    if (found.kind !== 'found') return found;
+    if (found.kind !== 'found') {
+      if (found.kind !== 'unknown') setMeasured(null);
+      setWaiting(false);
+      return found;
+    }
     const { here, use } = found;
+    // Together with the area, so that Today never picks with the one and not the other.
+    const measure = () => {
+      setMeasured(found.distances && { distances: found.distances, at: clock().getTime() });
+      setWaiting(false);
+    };
     const was = settingsRef.current.area;
     const id = use?.id ?? area.id;
-    if (was.id !== id || !was.follow) await queueSettings({ area: { id, follow: true } }, current);
+    if (was.id !== id || !was.follow) await queueSettings({ area: { id, follow: true } }, current, measure);
+    else measure();
     if (!current()) return null;
     if (id !== area.id) setMovedAt(was.follow ? lunch.key : null);
     setElsewhere(use ? null : here ? `in ${here.name}` : 'where you are');
@@ -261,6 +355,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
 
   const setArea = async (id: string) => {
     dropLook();
+    setMeasured(null);
     await updateSettings({ area: { id, follow: false } });
     setElsewhere(null);
     setMovedAt(null);
@@ -272,12 +367,17 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
   const value: PersonalContextValue = {
     data,
     everywhere: bundled,
+    nearby,
+    distances,
+    across,
+    holding,
     ready,
     settings,
     events,
     now,
     lunch,
     announced,
+    promised,
     saveAnnounced,
     shown,
     markShown,

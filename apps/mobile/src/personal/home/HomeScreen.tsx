@@ -22,6 +22,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AreaPill from '../area/AreaPill';
 import AreaSheet from '../area/AreaSheet';
+import { FIRST_AREA } from '../area/areas';
 import { lunchDay, nextPickLine, payoff } from '../afterLunch/logic';
 import PickInfoSheet from '../components/PickInfoSheet';
 import { TabSlider } from '../components/TabSlider';
@@ -38,7 +39,7 @@ import type { Candidate } from '../rank';
 import { ROW, TAB_BAR, todayStage } from '../taste/layout';
 import { CALM_KEY, MAX_TEXT_SCALE, REGION_KEY, SHEET, type RegionKey } from '../taste/theme';
 import Txt from '../taste/Txt';
-import type { PilotData } from '../types';
+import type { PilotData, Restaurant } from '../types';
 import { shownKey, useToday, type Today } from '../useToday';
 import Hero from './Hero';
 import { Chevron } from './icons';
@@ -67,18 +68,18 @@ const REVEAL_AFTER = 450;
 const UNKNOWN_DISH = -1;
 
 /** Records that a pick is on screen: it stays put for this lunch and rests at later ones.  Draws nothing. */
-function ShownMarker({ windowKey, pick }: { windowKey: string; pick: string }) {
+function ShownMarker({ windowKey, pick, place }: { windowKey: string; pick: string; place: Restaurant }) {
   const { markShown } = usePersonal();
   const mark = useRef(markShown);
   useEffect(() => {
     mark.current = markShown;
   });
   useEffect(() => {
-    mark.current(windowKey, pick).catch(() => {
+    mark.current(windowKey, pick, place).catch(() => {
       // Only means the dish may come back sooner.  No personal data in the log.
       console.warn('Nosh: could not save which dish was shown.');
     });
-  }, [windowKey, pick]);
+  }, [windowKey, pick, place]);
   return null;
 }
 
@@ -145,7 +146,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const askLook = front ? REGION_KEY[front.region] : CALM_KEY;
 
   // --- The day's map, and where today's picks are on it.
-  const map = useDayMap(deck, eaten?.dishId ?? null);
+  const map = useDayMap(deck, eaten?.dishId ?? null, view.kind === 'waiting');
   // The map as it was before the answers, so that the town turns to color in front of the user.
   const [held, setHeld] = useState<DayMap | null>(null);
   const drawn = (step !== null && held) || map;
@@ -179,7 +180,9 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const questionSize = Math.round(Math.min(86, w * 0.215, h * 0.1));
   // Under the tabs there is room for one line, and an unanswered lunch goes first.  After Go, the area no longer matters.
   const open = view.kind !== 'going' && view.kind !== 'leaving';
-  const areaNote = !open || today.pending ? null : elsewhere !== null || moved ? `Picks are from ${area.name}` : null;
+  // A pick from across the border is not from the area, so then the note would be wrong.
+  const outside = (view.kind === 'pick' || view.kind === 'facedown') && (view.pick.restaurant.area ?? FIRST_AREA) !== area.id;
+  const areaNote = !open || today.pending || outside ? null : elsewhere !== null || moved ? `Picks are from ${area.name}` : null;
   const pendingRoom = asking ? questionSize * 2 + 8 : today.pending || areaNote ? PENDING_HEIGHT + 10 : 0;
   const stage = todayStage({ width: w, height: h, top: top + pendingRoom, sheet: sheetHeight, row: hasRow ? ROW : 0 });
   const stageY = useSharedValue(stage.y);
@@ -357,7 +360,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     <GestureHandlerRootView style={[styles.fill, { backgroundColor: look.flood }]} testID="home">
       <StatusBar style={lightBar ? 'light' : 'dark'} />
       {/* Not while a question covers the pick: after 3 PM it is one the user has not seen yet. */}
-      {pickInFront && tabNow === TODAY && step === null && <ShownMarker windowKey={lunch.key} pick={shownKey(pickInFront)} />}
+      {pickInFront && tabNow === TODAY && step === null && <ShownMarker windowKey={lunch.key} pick={shownKey(pickInFront)} place={pickInFront.restaurant} />}
 
       <GestureDetector gesture={makeSwipe(true)}>
         <View style={styles.fill} collapsable={false}>

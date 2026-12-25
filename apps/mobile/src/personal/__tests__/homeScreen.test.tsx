@@ -507,7 +507,7 @@ describe('the lunch area', () => {
   let place: (p: Placed) => Promise<unknown>;
   function Phone() {
     const { locateArea } = usePersonal();
-    place = (p) => locateArea(async () => ({ kind: 'found', ...p }));
+    place = (p) => locateArea(async () => ({ kind: 'found', distances: null, ...p }));
     return null;
   }
 

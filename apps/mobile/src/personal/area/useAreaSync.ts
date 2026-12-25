@@ -16,7 +16,7 @@ export function useAreaSync(): void {
   useEffect(() => {
     if (!ready || !follow) return;
     // Not saved, or no answer: the area stays as it was until the next time.
-    const look = () => latest.current((areas) => findArea(areas, false)).catch(() => undefined);
+    const look = () => latest.current((areas, places) => findArea(areas, places, false)).catch(() => undefined);
     look();
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') look();

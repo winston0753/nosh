@@ -18,6 +18,7 @@
  */
 
 import { picksIn } from './area/areas';
+import { placesFor } from './area/nearby';
 import { countryAdjective } from './countries';
 import { formatMinutes } from './data';
 import { DECK_SIZE } from './deck';
@@ -25,7 +26,7 @@ import { sessionFor, tasteInputs, type NoshEvent } from './events';
 import { LUNCH_WINDOW_END, currentLunchWindow, localDate } from './mealWindow';
 import { candidateKey, rankLunch, type Candidate } from './rank';
 import { RECENT_DAYS, daysBetween, openPicks, recentDishes, type ShownPicks } from './recent';
-import type { PilotData } from './types';
+import type { PilotData, Restaurant } from './types';
 
 export interface ReminderSettings {
   enabled: boolean;
@@ -91,6 +92,8 @@ export interface ReminderPlanInput {
   now: Date;
   /** Bundled data, or null when it is missing (generic text only). */
   data: PilotData | null;
+  /** Restaurants just outside the area: only a pick already on screen can be at one (D070). */
+  across?: readonly Restaurant[];
   seeds: readonly number[];
   events: readonly NoshEvent[];
   /** Dishes shown and picks named so far, so a dish rests for a week (D055). */
@@ -130,7 +133,7 @@ const FIRE_WEEKDAYS = new Set([1, 2, 3, 4, 5]);
  * reminders name different dishes even if the app is never opened.  Empty when the reminder is off.
  */
 export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
-  const { reminder: r, now, data, seeds, events } = input;
+  const { reminder: r, now, seeds, events } = input;
   const count = input.count ?? REMINDER_COUNT;
   if (!r.enabled) return [];
   const { hour, minute } = clampReminderTime(r.hour, r.minute);
@@ -149,6 +152,7 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
     if (seen.has(lw.key)) continue;
     seen.add(lw.key);
     const session = sessionFor(events, lw.key);
+    const data = input.data && placesFor({ here: input.data, across: input.across ?? [], picks: input.shown?.[lw.key] ?? [] });
     const skip = data ? picksIn(data, session.skip) : session.skip;
     // Answered, or all three picks passed: nothing left to announce.
     if (session.state !== 'pick' || skip.length >= DECK_SIZE) continue;
@@ -184,7 +188,7 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
 }
 
 /** When the reminder for a lunch window fires: that day, or the day before for a time from 3 PM on. */
-function fireTime(windowKey: string, r: ReminderSettings): Date {
+export function fireTime(windowKey: string, r: ReminderSettings): Date {
   const [y, m, d] = windowKey.split('#')[0].split('-').map(Number);
   const { hour, minute } = clampReminderTime(r.hour, r.minute);
   return new Date(y, m - 1, hour * 60 + minute < LUNCH_WINDOW_END ? d : d - 1, hour, minute);

@@ -28,6 +28,8 @@ export interface Restaurant {
   /** ID of the area it is in (area/areas.json); missing means downtown San Mateo. */
   area?: string;
   address: string;
+  /** [latitude, longitude] of that street address; missing when it is only roughly known. */
+  at?: [number, number];
   cuisine: string;
   website: string | null;
   hours: Partial<Record<DayKey, OpenSpan[]>>;

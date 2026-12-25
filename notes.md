@@ -1,5 +1,17 @@
 # Project Notes
 
+## 2026-12-25 — Picks by walking distance (D070)
+
+Branch `personal/walking-distance`, from `personal/location` (`e1eb3e2`). Personal build only; no API, migration, storage-key, event or dependency change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- New code: `src/personal/area/nearby.ts` (pure) and `scripts/add_places.py`, which writes each restaurant's point into the private data. Without points the order and the card stay as they were.
+- `usePersonal()` now has two lists: `data`, the lunch area's restaurants, for reminders, the map and onboarding; and `nearby`, for Today, which can reach across the border. `phone.ts` is still the only file that asks for a position.
+- Today waits up to 2.5 seconds for the position before the first pick of a lunch, because a pick on screen stays. This also applies when the app comes back to the front, not only at launch.
+- A reminder's pick leads from the second the reminder is due, while the app is open too, not at the next half-minute tick.
+- “Picks are from …” is not shown over a pick from across the border.
+- The permission text in `app.json` now mentions the walk. `npx expo install --check` and `expo-doctor` did not run, because the network refused Expo's server.
+- Fixed from D069: 7 points in `areas.json` lay outside the Bay Area, because their towns share a name with places elsewhere in California. Someone there would have been told they were in a Bay Area area.
+
 ## 2026-12-25 — Lunch area from the phone's location or picked by hand (D069)
 
 Branch `personal/location`, from `tastemap/onboarding-afterlunch` (`99f3c3d`). Personal build only; no API, migration, ranking or event-ID change. **Not built or uploaded, and not yet run on an iPhone.**

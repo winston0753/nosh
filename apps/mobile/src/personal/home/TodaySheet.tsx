@@ -3,6 +3,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Gesture } from 'react-native-gesture-handler';
+import { walkLabel } from '../area/nearby';
 import { countryAdjective, flagEmoji } from '../countries';
 import { formatMinutes, formatPrice } from '../data';
 import { journal, type NoshEvent } from '../events';
@@ -47,6 +48,8 @@ export function closesAt(c: Candidate, lunch: LunchWindow, minute: number): numb
 
 /** "3:00" beside a lunch time that already says PM. */
 const short = (m: number) => formatMinutes(m).replace(/ [AP]M$/, '');
+/** Lines may break only between two facts, not inside one. */
+const unbroken = (fact: string) => fact.replace(/ /g, '\u00a0');
 
 export function Title({ name, country, look, width }: { name: string; country?: string; look: RegionKey; width: number }) {
   const flag = country ? flagEmoji(country) : null;
@@ -91,7 +94,8 @@ function Pick(p: Props & { pick: Candidate }) {
   const room = width - 2 * SIDE;
   const lunches = journal(events).length;
   const closes = closesAt(pick, lunch, today.minute);
-  const facts = [formatPrice(pick.offer.price), closes === null ? null : `till ${short(closes)}`].filter(Boolean).join(' · ');
+  const walk = walkLabel(pick.km);
+  const facts = [formatPrice(pick.offer.price), closes === null ? null : `till ${short(closes)}`, walk].filter((f) => f !== null);
   return (
     <>
       <View style={styles.words}>
@@ -104,16 +108,17 @@ function Pick(p: Props & { pick: Candidate }) {
             onPress={() => onInfo(pick)}
             style={styles.place}
             accessibilityRole="button"
-            accessibilityLabel={`${pick.restaurant.name}. ${facts}`}
+            accessibilityLabel={`${pick.restaurant.name}. ${facts.join(' · ')}`}
             accessibilityHint="Shows the address, hours and menu wording"
             testID="pick-info"
           >
             <Txt w="bold" numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.fact, { color: look.ink }]}>
               {pick.restaurant.name}
             </Txt>
-            {facts !== '' && (
-              <Txt numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.fact, { color: look.ink }]}>
-                {facts}
+            {facts.length > 0 && (
+              // Beside the time there is not always room for the walk: then it goes on the next line, never cut off.
+              <Txt numberOfLines={walk ? undefined : 1} maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.fact, { color: look.ink }]}>
+                {walk ? facts.map(unbroken).join('\u00a0· ') : facts.join(' · ')}
               </Txt>
             )}
           </Pressable>
@@ -142,6 +147,8 @@ export default function TodaySheet(props: Props) {
   const { view, busy, session } = today;
   const going = { session, isToday: lunch.isToday, look, width: width - 2 * SIDE, busy, nextLine, run: today.run, onBack };
   switch (view.kind) {
+    case 'waiting':
+      return <Message title="One moment" body="Finding what’s near you." look={look} width={width} />;
     case 'pick':
       return <Pick {...props} pick={view.pick} />;
     case 'leaving': {

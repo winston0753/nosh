@@ -1,7 +1,7 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-12-23
+- **Last updated:** 2026-12-25
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
@@ -1754,15 +1754,15 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 
 ## D069 — Personal mode: the lunch area, from the phone's location or picked by hand
 
-- **Status:** Implemented 2026-12-25, for the personal build only (D051). The owner asked for both ways ("let's do both for location"). Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). Amended by D070: Today also uses the distance to each restaurant, and can pick across the area's border. The owner asked for both ways ("let's do both for location"). Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
 - **Date:** 2026-12-25
 - **Relates to:** first use of D035's coarse meal area, as named areas; answers part of open question 11; keeps D010 (no background location) and D061 (no exact points); D068 is used by the server's after-meal answers
 
 ### Decision
 
 - **Two ways to set it.** "Use my location" follows the phone while the app is open; or the user picks an area from a list. Refusing location leaves everything working.
-- **The position never leaves the phone and is never stored.** The phone compares it with a bundled list of points and keeps only the area's name. No map service is asked. The server's dish suggestions already take an area's name and never a point.
-- **Picks, passes and reminders use only the restaurants of the lunch area.** A lunch already chosen is not touched when the area changes.
+- **The position never leaves the phone and is never stored.** The phone compares it with a bundled list of points and keeps only the area's name. (D070: it also works out the distance to each restaurant, in memory only.) No map service is asked. The server's dish suggestions already take an area's name and never a point.
+- **Picks, passes and reminders use only the restaurants of the lunch area.** (D070: while the position is known, Today also uses those within 2 km across its border.) A lunch already chosen is not touched when the area changes.
 - **Only areas with dishes can be picked.** Elsewhere, the app says that there are no dishes yet and names the area its picks come from.
 
 ### Defaults (the agent's choices, awaiting the owner)
@@ -1786,6 +1786,41 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - Area names must match the server's. When the app switches to the server, the list of areas with dishes should come from it.
 - The privacy policy must mention location use before outside testers.
 
+## D070 — Personal mode: picks by walking distance, worked out on the phone
+
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). The owner approved the idea: measure on the phone, favor places within a walk, show the walk on the card, and look across area borders. Every number and rule under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-25
+- **Relates to:** amends D069 (which restaurants Today uses, and what is worked out from the position); keeps D010 (no background location), D052 and D055 (a pick shown, or named by a reminder that has come, leads) and D061
+
+### Decision
+
+- **While "Use my location" is on, the phone works out how far each restaurant is.** The position is still never stored and never leaves the phone. The distances exist in memory only: they are not in storage, settings, events, notifications or logs.
+- **Today favors a short walk and shows it,** such as "$18 · till 3:00 · 6 min walk". It can also pick a restaurant across the area's border when that is close by.
+- **Everything else is as in D069:** an area picked by hand, a lunch that is tomorrow, and location off or refused have no distance, no walking time and the same order as before.
+- **Reminders are planned without distance,** because the phone cannot know where the user will be.
+- **The pick on screen does not change.** A position that comes later only reorders the picks not shown yet.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A walk is the straight line × 1.3 at 4.8 km an hour, rounded up to a minute |
+| 2 | The score is unchanged up to 10 minutes, falls in a straight line to half at 30, and stays there. A place without an exact point gets × 0.8. Equal scores: not shown recently first, then the nearer one |
+| 3 | A restaurant in another area counts within 2 km in a straight line. Go saves the city of the restaurant's own area |
+| 4 | Of two restaurants with one name, only the nearer counts, except that the branch already on screen, or the one a reminder meant, stays |
+| 5 | Over 30 minutes the card says miles; over 5 km, nothing. The pick's details say "About a 6 minute walk", because it is an estimate |
+| 6 | Distances need a position that is exact to 200 m and, when it is a stored one, at most 2 minutes old. A worse one still names the area, by D069's limits |
+| 7 | Distances are forgotten when location is turned off or refused, when the area is picked by hand, on Erase, when a newer position is too rough for them, and after 30 minutes without a new look |
+| 8 | When the app comes to the front and this lunch has no pick yet, Today waits for the position for up to 2.5 seconds ("One moment"). It does not wait when a pick was shown for this lunch or its reminder has come, or after Go or Not today |
+| 9 | A pick already shown at a restaurant just across the border stays available for that lunch without a position, and the lunch's reminder names it |
+
+### Consequences
+
+- Restaurants in the bundled data may carry `at`, the point of their own street address. `apps/mobile/scripts/add_places.py` writes it from a private file. Until that has run, no walking time shows and the order does not change.
+- Reminders name a pick for each coming lunch in advance. Once a reminder has come, its pick leads Today (D052). Before that, with distances known, Today picks by distance, and the reminder then names the pick that was on screen.
+- The app remembers which branch was on screen only while it runs. After a restart, a pick at a chain can show another branch of the same name.
+- The iOS permission text changed, so it needs a new build.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -1802,7 +1837,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 8. **Price ceiling (D026).** **Answered by D064 (2026-12-23):** a firm limit in dollars on the dish's menu price.
 9. **Response meanings for dishes.** **Answered by D064 (2026-12-23):** Another and Not today are not dislikes; only the after-meal answer changes taste. "Been here" leaves the card.
 10. **Explicit constraints.** **Answered by D063 (2026-12-23):** seven food limits under "Anything you don't eat?", and no allergy setting. The policy never overrides them.
-11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for the personal build by D069 (2026-12-25):** named areas, set by location or by hand.
+11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for the personal build by D069 (2026-12-25):** named areas, set by location or by hand; and by D070: distances are worked out on the phone and never stored.
 12. **Notifications (D035, D044).** The pilot starts with a nudge about 15 minutes before the scheduled eating time, as a hypothesis to test (D044); the lasting send time is open. Also open: what a dish-naming notification may show, and whether it offers actions.
 13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog.
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.

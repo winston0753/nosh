@@ -40,7 +40,7 @@ export const AREAS: readonly Area[] = list;
 /** Every restaurant in data built before areas existed is here. */
 export const FIRST_AREA = 'san-mateo-downtown';
 /** Farther than this from every point is outside the areas. */
-const EDGE_KM = 5;
+export const EDGE_KM = 5;
 /** How far away an area with dishes may be and still count as nearby. */
 const NEARBY_KM = 3;
 
@@ -48,13 +48,13 @@ const byId = new Map(AREAS.map((a) => [a.id, a]));
 export const areaById = (id: string): Area | undefined => byId.get(id);
 
 /** Flat distance; exact enough across a bay. */
-function km(p: Point, [lat, lon]: number[]): number {
+export function km(p: Point, [lat, lon]: readonly number[]): number {
   const y = (p.latitude - lat) * 111.2;
   const x = (p.longitude - lon) * 111.2 * Math.cos((lat * Math.PI) / 180);
   return Math.hypot(x, y);
 }
 /** From the edge of a circle, or from the nearest point. */
-const distance = (p: Point, a: Area) => Math.max(0, Math.min(...a.points.map((at) => km(p, at))) - (a.radius_km ?? 0));
+export const distance = (p: Point, a: Area) => Math.max(0, Math.min(...a.points.map((at) => km(p, at))) - (a.radius_km ?? 0));
 
 function nearest(p: Point, areas: readonly Area[], limit: number): Area | null {
   let best: Area | null = null;
@@ -86,10 +86,13 @@ export function readyAreas(data: PilotData): Area[] {
   return AREAS.filter((a) => ids.has(a.id));
 }
 
-/** The picks ("dishId@restaurant") at a restaurant in this data: passes and shown picks of another area do not count. */
+/** The restaurant's name in a pick ("dishId@restaurant"). */
+export const restaurantOf = (pick: string) => pick.slice(pick.indexOf('@') + 1);
+
+/** The picks at a restaurant in this data: passes and shown picks of another area do not count. */
 export function picksIn(data: PilotData, picks: readonly string[]): string[] {
   const names = new Set(data.restaurants.map((r) => r.name));
-  return picks.filter((k) => names.has(k.slice(k.indexOf('@') + 1)));
+  return picks.filter((k) => names.has(restaurantOf(k)));
 }
 
 /** The same data with only this area's restaurants.  Every dish stays, for the journal and the map. */

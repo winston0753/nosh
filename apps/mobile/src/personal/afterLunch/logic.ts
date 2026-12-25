@@ -33,7 +33,10 @@ export function otherDishes(data: PilotData, session: MealSession): number[] {
   if (!go) return [];
   const ids = new Set<number>();
   const named = data.restaurants.filter((r) => r.name === go.restaurant);
-  const place = named.find((r) => areaById(r.area ?? FIRST_AREA)?.city === (go.city ?? FIRST_CITY)) ?? named[0];
+  const place =
+    named.find((r) => r.address === go.address) ??
+    named.find((r) => areaById(r.area ?? FIRST_AREA)?.city === (go.city ?? FIRST_CITY)) ??
+    named[0];
   for (const o of place?.offers ?? []) if (o.d !== go.dishId && data.dishes[o.d]) ids.add(o.d);
   return [...ids].sort((a, b) => data.dishes[a].name.localeCompare(data.dishes[b].name));
 }

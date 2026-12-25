@@ -140,7 +140,7 @@ describe('asking the phone', () => {
 
   it('without `ask`, never shows the question', async () => {
     mockGranted = false;
-    expect(await findArea([], false)).toEqual({ kind: 'denied' });
+    expect(await findArea([], [], false)).toEqual({ kind: 'denied' });
     expect(gps.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
     expect(gps.getLastKnownPositionAsync).not.toHaveBeenCalled();
   });
@@ -148,23 +148,23 @@ describe('asking the phone', () => {
   it('gives up on a phone that does not answer or fails', async () => {
     jest.useFakeTimers();
     mockPosition = () => new Promise(() => undefined);
-    const slow = findArea([], true);
+    const slow = findArea([], [], true);
     await jest.advanceTimersByTimeAsync(12_000);
     expect(await slow).toEqual({ kind: 'unknown' });
     jest.useRealTimers();
     mockPosition = async () => Promise.reject(new Error('off'));
-    expect(await findArea([], true)).toEqual({ kind: 'unknown' });
+    expect(await findArea([], [], true)).toEqual({ kind: 'unknown' });
   });
 
   it('does not name an area from a rough position', async () => {
     mockPosition = async () => ({ coords: { ...PALO_ALTO, accuracy: 4000 } });
-    expect(await findArea([need('palo-alto')], true)).toEqual({ kind: 'rough' });
+    expect(await findArea([need('palo-alto')], [], true)).toEqual({ kind: 'rough' });
   });
 
   it('returns names, not coordinates', async () => {
     mockPosition = async () => ({ coords: { ...PALO_ALTO } });
-    const found = await findArea([need('palo-alto')], true);
-    expect(found).toEqual({ kind: 'found', here: need('palo-alto'), use: need('palo-alto') });
+    const found = await findArea([need('palo-alto')], [], true);
+    expect(found).toEqual({ kind: 'found', here: need('palo-alto'), use: need('palo-alto'), distances: null });
   });
 });
 

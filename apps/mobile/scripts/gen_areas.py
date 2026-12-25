@@ -27,6 +27,8 @@ from shapely.ops import unary_union
 CITY = "https://raw.githubusercontent.com/generalpiston/geojson-us-city-boundaries/master/cities/ca/{}.json"
 HOODS = "https://raw.githubusercontent.com/codeforgermany/click_that_hood/main/public/data/{}.geojson"
 OUT = os.path.join(os.path.dirname(__file__), "..", "src", "personal", "area", "areas.json")
+# Some cities share a name with a place elsewhere in California: longitudes, then latitudes, of the Bay Area.
+BAY = (-123.7, -121.2), (36.8, 39.0)
 KX, KY = 88.2, 111.0  # km per degree of longitude and latitude near 37.6 N
 
 # id, name, [cities]. The first city is the one written in an address link.
@@ -215,10 +217,11 @@ def main():
         k = int(np.clip(round(km2 / 3), 4, 30))
         pts = inside(poly, 2000, rng)
         c, _ = kmeans2(pts, k, seed=2, minit="++")
-        out.append({"id": slug, "name": name, "group": group, "city": city, "cities": cities,
-                    "points": [[round(y / KY, 3), round(x / KX, 3)] for x, y in c]})
+        points = [[round(y / KY, 3), round(x / KX, 3)] for x, y in c]
+        points = [p for p in points if BAY[0][0] < p[1] < BAY[0][1] and BAY[1][0] < p[0] < BAY[1][1]]
+        out.append({"id": slug, "name": name, "group": group, "city": city, "cities": cities, "points": points})
         seeds += [(lon * KX, lat * KY) for lat, lon in out[-1]["points"]]
-        owner += [i] * k
+        owner += [i] * len(points)
     # How often the nearest point names the outline the person is in.
     tree, owner = cKDTree(seeds), np.array(owner)
     total = 0

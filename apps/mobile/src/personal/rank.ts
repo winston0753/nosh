@@ -15,9 +15,12 @@
  * 5. Each Another on a restaurant multiplies its dishes by 0.8.  The passed dish
  *    is removed at every restaurant for this lunch, so the picks are always
  *    different dishes (D055).
- * 6. Ties break by not shown recently, then dish ID, then restaurant name.
+ * 6. While the phone knows how far each restaurant is, a walk of more than ten
+ *    minutes counts for less (D070).
+ * 7. Ties break by not shown recently, then the nearer place, then dish ID, then restaurant name.
  */
 
+import { kmTo, walkFactor, type Distances } from './area/nearby';
 import type { DayKey, Dish, Offer, PilotData, Restaurant } from './types';
 
 export const LIKED_SCORE = 0.42;
@@ -40,6 +43,8 @@ export interface RankInput {
   skip: readonly string[];
   /** Number of Anothers per restaurant name in this meal. */
   penalties: Readonly<Record<string, number>>;
+  /** How far each restaurant is; without it, distance plays no part. */
+  distances?: Distances | null;
 }
 
 export interface Candidate {
@@ -52,6 +57,8 @@ export interface Candidate {
   /** Closing time of the open span that covers the lunch time. */
   openUntil: number;
   isNew: boolean;
+  /** Kilometers in a straight line, when known.  Never saved. */
+  km?: number | null;
 }
 
 export interface RankResult {
@@ -91,6 +98,7 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
   const cands: Candidate[] = [];
 
   for (const { r, until } of open) {
+    const km = input.distances ? kmTo(input.distances, r) : undefined;
     for (const o of r.offers) {
       const d = data.dishes[o.d];
       if (!isLunchMain(d) || o.lunch === false) continue;
@@ -124,6 +132,7 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
       if (tried.has(o.d)) s *= TRIED_FACTOR;
       if (recent.has(o.d)) s *= RECENT_FACTOR;
       s *= Math.pow(ANOTHER_PENALTY, input.penalties[r.name] ?? 0);
+      if (km !== undefined) s *= walkFactor(km);
       cands.push({
         restaurant: r,
         offer: o,
@@ -133,14 +142,17 @@ export function rankLunch(data: PilotData, input: RankInput): RankResult {
         why,
         openUntil: until,
         isNew: !liked.has(o.d) && !tried.has(o.d),
+        ...(km !== undefined && { km }),
       });
     }
   }
 
+  const far = (c: Candidate) => c.km ?? Number.MAX_VALUE;
   cands.sort(
     (a, b) =>
       b.score - a.score ||
       Number(recent.has(a.dishId)) - Number(recent.has(b.dishId)) ||
+      far(a) - far(b) ||
       a.dishId - b.dishId ||
       a.restaurant.name.localeCompare(b.restaurant.name),
   );
