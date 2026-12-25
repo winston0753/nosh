@@ -4,7 +4,7 @@
 - **Version:** 0.2
 - **Last updated:** 2026-12-24
 
-> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055, D057–D064, D067 and D068). **Everything this document labels "Planned" does not exist yet.** Of the dish-first product, the server has the shared dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4; D067), and after-meal answers (part of Milestone 5; D068). No real offering is published and the app calls none of the dish routes. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The app still gets restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
+> **Read this first.** On 2026-11-10 Nosh pivoted from suggesting "one nearby unvisited restaurant" to suggesting "one specific dish at a specific restaurant branch" (DECISIONS.md D032–D043, with later additions D044–D055, D057–D064, D067 and D068). **Everything this document labels "Planned" does not exist yet.** Of the dish-first product, the server has the shared dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4; D067), and after-meal answers (part of Milestone 5; D068). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but the app calls none of the dish routes. The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only (§6). The app still gets restaurants from 20 fictional San Francisco fixture places using `policy_v0`.
 >
 > This document keeps three things apart:
 >
@@ -128,7 +128,7 @@ These are implemented unless marked.
 
 ### Operations
 
-- One API container (planned host: Fly.io, D030; not deployed)
+- One API container (Fly.io, D030; deployed 2026-12-24)
 - Planned: one lightweight scheduler/worker process built from the same codebase (none exists today)
 - Offline batch jobs in `services/api/jobs/`: catalog loading and batch scoring, menu loading and purge, menu mapping, offering review (also of paused dishes) and mapping scoring today; acquisition from further sources is planned
 - Structured logs
@@ -581,7 +581,7 @@ These structures are needed but not decided. No table is added for them here.
 
 ## 8. Planned data flows
 
-> **Planned — none of these flows exists end to end.** Of flow 1, the steps from a MealMe pull to publishing are built as batch jobs (§6), with no real offering published. Of flow 2, the ranking and the proposal are built, for a named pilot area instead of the coarse cell; the delivery is not. Flow 3 is built except the rewards and the avatar (D068). Today the app requests a session, `policy_v0` ranks fixture places, and the user confirms a restaurant visit.
+> **Planned — none of these flows exists end to end.** Of flow 1, the steps from a MealMe pull to publishing are built as batch jobs (§6), and downtown San Mateo has been through them (2026-12-25). Of flow 2, the ranking and the proposal are built, for a named pilot area instead of the coarse cell; the delivery is not. Flow 3 is built except the rewards and the avatar (D068). Today the app requests a session, `policy_v0` ranks fixture places, and the user confirms a restaurant visit.
 
 ```text
 (1) OFFLINE ACQUISITION  (batch jobs; LLM allowed with evaluation sets, D041)

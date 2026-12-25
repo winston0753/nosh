@@ -1,7 +1,7 @@
 # Nosh Implementation Handoff
 
 - **Last updated:** 2026-12-24
-- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064, D067 and D068). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4), and after-meal answers (part of Milestone 5). No real offering is published and no app screen uses the dish routes.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
+- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064, D067 and D068). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4), and after-meal answers (part of Milestone 5). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but no app screen uses the dish routes.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
 
 This file tells the next person (or Claude session) what exists, what has been agreed but not built, and what is only history. It keeps those three apart on purpose:
 
@@ -39,7 +39,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 
 - **After-meal answers are built on the server** (2026-12-24, D068): what was eaten, enjoyment, corrections, the journal, what they teach the suggestions, and the two-people pause. This is part of Milestone 5: rewards, the change of the older services to one commit per request, and the app's part are not built. D068's choices await the owner.
 - **Milestones 3 and 4 are built on the server** (2026-12-24, D067): onboarding, the dollar price limit, and dish suggestions for a pilot area. D067's choices await the owner. Next: load the pilot restaurants' facts and try it on real data, then the app screens.
-- **Milestone 1 is on `main`** (PR #22). **Milestone 2 is started:** its first two pieces are on `main`: the `menu_items` table with a loader and a purge (PR #25), and the offering tables with mapping, review and publishing (PR #27). No real offering has been reviewed or published.
+- **Milestone 1 is on `main`** (PR #22). **Milestone 2 is started:** its first two pieces are on `main`: the `menu_items` table with a loader and a purge (PR #25), and the offering tables with mapping, review and publishing (PR #27). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25.
 - For what each pull request changed, see `git log`, the merged pull request list on GitHub, and `notes.md`.
 - **Apple and TestFlight.** The Apple Developer Program was approved on 2026-12-13, and the app exists in App Store Connect. The first personal-mode build was uploaded to TestFlight on 2026-12-16 with `npx eas-cli build -p ios --profile personal --auto-submit`, run from `apps/mobile`. This is the owner's personal build only; the product's tester build is still Milestone 6.
 - **Catalog.** The full catalog (5,495 dishes, rules v1.1, 2 December 2026) was generated outside the repository; D053 names it catalog 1.0. The repository holds a 500-dish sample, the rules, the run report and the answer-key corrections in `catalog/`. The full catalog must stay outside the repository. Catalog 1.1 (21 December 2026) has 10,000 dishes and also stays outside the repository; it passes the automatic checks but not D053's pass mark, and the owner accepted it with that known gap (`catalog/README.md`). No fact in either has been reviewed.
@@ -59,7 +59,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 
 ## Part A — What is implemented today
 
-The code on `main` is a working **local** prototype of the **old, restaurant-shaped** product. It was checkpointed as "Milestone 0.1 — Working Local Foundation". It runs on a developer's machine. The server product is **not** ready for outside testers, and nothing a user sees models dishes: the server can suggest dishes (Milestones 3 and 4), but no real offering is published and the app does not ask for them. The owner's personal build (below) is a separate, phone-only dish loop and is on TestFlight for the owner only.
+The code on `main` is a working **local** prototype of the **old, restaurant-shaped** product. It was checkpointed as "Milestone 0.1 — Working Local Foundation". It runs on a developer's machine. The server product is **not** ready for outside testers, and nothing a user sees models dishes: the server can suggest dishes (Milestones 3 and 4), and downtown San Mateo dishes are published on the live server, but the app does not ask for them. The owner's personal build (below) is a separate, phone-only dish loop and is on TestFlight for the owner only.
 
 ### Old milestones, as they stand
 
@@ -164,7 +164,7 @@ What it does not do, and what is left:
 - **Menu items (PR #25):** migration `0007` (`menu_items`), `app/menus/` and `jobs/load_menus/` (loader and purge). It stores a MealMe pull's menus with unreviewed catalog matches.
 - **Offerings (PR #27):** migration `0008` (`dish_offerings`, `offering_evidence`, `menu_questions`), `app/offerings/`, `jobs/map_menus/`, `jobs/review_offerings/` and `jobs/evaluate_menu_mapping/`. It maps menu lines by D054, takes the owner's review from CSV sheets and publishes what is approved. A purge also removes offerings built only from that source.
 
-Nothing real has been reviewed or published, and by default no source may be published. The choices behind this code are in D057. Not built: filling restaurants' cuisines from the gathered lists (deferred on 2026-12-23; D057, row 8, says why), the San Mateo index, the source comparison, adapters for other sources, and removal of expired rows. MealMe has not confirmed storage rights, and no source is selected.
+The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25. By default no source may be published; that server allows `mealme`. The choices behind this code are in D057. Not built: filling restaurants' cuisines from the gathered lists (deferred on 2026-12-23; D057, row 8, says why), the San Mateo index, the source comparison, adapters for other sources, and removal of expired rows. MealMe has not confirmed storage rights, and no source is selected.
 
 **Done looks like:**
 

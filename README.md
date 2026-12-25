@@ -9,14 +9,14 @@ This repository holds the parts that are built today:
 | Part | What it does | Where |
 |---|---|---|
 | **Suggestion API** | Ranks restaurants for a meal window, runs the Go / Another / Not today / Been here session, and records visits, ratings, history and progress | [`services/api/`](services/api/) |
-| **Dish suggestions (server only)** | Onboarding answers, dish search, one dish at one restaurant in a pilot area, and what the user ate afterwards. No real dish is published and the app does not use it yet | [`services/api/app/suggestions/dishes.py`](services/api/app/suggestions/dishes.py), [`services/api/app/meals/`](services/api/app/meals/), [`services/api/app/recommendations/`](services/api/app/recommendations/) |
+| **Dish suggestions (server only)** | Onboarding answers, dish search, one dish at one restaurant in a pilot area, and what the user ate afterwards. Downtown San Mateo dishes are published on the live server, but the app does not use it yet | [`services/api/app/suggestions/dishes.py`](services/api/app/suggestions/dishes.py), [`services/api/app/meals/`](services/api/app/meals/), [`services/api/app/recommendations/`](services/api/app/recommendations/) |
 | **Mobile app** | Sign-in, meal-time setup, the suggestion screen, visit confirmation, history and progress | [`apps/mobile/`](apps/mobile/) |
 | **Dish catalog** | Labelling rules, a report on how the catalog was generated and scored, and a 500-dish sample. The API project has its tables, loader and batch scorer | [`catalog/`](catalog/), [`services/api/app/catalog/`](services/api/app/catalog/) |
 | **Dish-first prototypes** | Two web pages: a phone-first lunch pick that suggests one dish at a real San Mateo restaurant, and a catalog explorer | [`prototypes/`](prototypes/) |
 | **Cuisine-policy simulation** | Tests which strategy for picking a cuisine gets people to try the most new places | [`spike/`](spike/) |
 | **Gathering workflow** | Claude Code skills that select a neighbourhood's restaurants and capture their menus and opening hours. The neighbourhood list, its check script and the gathered data are kept outside this repository | [`.claude/skills/`](.claude/skills/) |
 
-The app runs end to end on a local machine. It is not deployed. Only the owner's personal build (see below) is on TestFlight, uploaded on 2026-12-16.
+The app runs end to end on a local machine. The API and its database are also live (see "Deploy the API"), but the app does not use them yet. Only the owner's personal build (see below) is on TestFlight, uploaded on 2026-12-16.
 
 ---
 

@@ -1,6 +1,6 @@
 # Nosh Recommendation System
 
-- **Status:** Dish policy `dish_v1` implemented on the server. No real offering is published and the app does not ask for dishes, so it still gets `policy_v0`, the restaurant policy (Appendix A)
+- **Status:** Dish policy `dish_v1` implemented on the server. Downtown San Mateo dishes are published on the live server, but the app does not ask for dishes, so it still gets `policy_v0`, the restaurant policy (Appendix A)
 - **Last updated:** 2026-12-24
 
 > **Read this first.**
