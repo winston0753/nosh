@@ -10,7 +10,7 @@ import OldGoingPanel from '../__fixtures__/oldGoingPanel';
 import { DOUBLE_TAP_MS } from '../home/useAfterLunch';
 import { lunchDay, nextPickLine, payoff } from '../afterLunch/logic';
 import {
-  answerableFrom, EVENTS_KEY, EventStore, LunchNotYetError, memoryStorage, pendingConfirmations, sessionFor, type NoshEvent,
+  canAnswer, EVENTS_KEY, EventStore, LunchNotYetError, memoryStorage, pendingConfirmations, sessionFor, type NoshEvent,
 } from '../events';
 import { buildAtlas } from '../map/atlas';
 import type { Town } from '../map/roads';
@@ -442,9 +442,16 @@ describe('a lunch that has not come yet cannot be answered (D073)', () => {
     return show(storage, <PersonalHome />, time);
   };
 
-  it('starts at the time chosen for the pick, on its own day, or at the usual lunch time', () => {
-    expect(answerableFrom(TOMORROW, 13 * 60)).toEqual(new Date(2026, 11, 16, 13, 0));
-    expect(answerableFrom(TOMORROW)).toEqual(new Date(2026, 11, 16, 12, 15));
+  it('opens with its own day, by the phone’s date, and stays open on every later one', () => {
+    expect(canAnswer(TOMORROW, new Date(2026, 11, 15, 23, 59, 59))).toBe(false);
+    for (const later of [new Date(2026, 11, 16, 0, 0), new Date(2026, 11, 16, 11, 5), new Date(2026, 11, 17, 8, 0), new Date(2027, 0, 1, 0, 0)])
+      expect(canAnswer(TOMORROW, later)).toBe(true);
+    // The days the clocks change in California, and picks saved without a time.
+    for (const [m, d] of [[2, 8], [10, 1]]) {
+      const key = `2026-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}#lunch`;
+      expect(canAnswer(key, new Date(2026, m, d - 1, 23, 59))).toBe(false);
+      for (const hour of [0, 1, 2, 3, 23]) expect(canAnswer(key, new Date(2026, m, d, hour, 0))).toBe(true);
+    }
   });
 
   it('the evening before: a line in place of the button, and a link opens Today', async () => {
@@ -458,27 +465,28 @@ describe('a lunch that has not come yet cannot be answered (D073)', () => {
     expect(saved(storage)).toHaveLength(1);
   });
 
-  it('on the day, the button comes at the lunch time without a restart', async () => {
-    let at = new Date(2026, 11, 16, 12, 14);
+  it('on the day, the button is there from midnight without a restart: an early lunch need not wait', async () => {
+    let at = new Date(2026, 11, 15, 23, 59, 45);
     const storage = stored([went(TOMORROW, SOUP)]);
     const r = await ask(storage, TOMORROW, () => at);
     expect(byId(r, 'question')).toBeUndefined();
     expect(byId(r, 'did-you-eat')).toBeUndefined();
-    expect(text(r, 'tell-when')).toBe('From 12:15 PM, tell Nosh how it went.');
-    at = new Date(2026, 11, 16, 12, 15);
+    at = new Date(2026, 11, 16, 0, 0, 15);
     await wait(30_000);
     expect(text(r, 'tell-when')).toBe('After lunch, tell Nosh how it went.');
+    at = new Date(2026, 11, 16, 10, 40);
+    await wait(30_000);
     await press(r, 'did-you-eat');
     await press(r, 'ate-pick');
     expect(saved(storage)).toHaveLength(2);
   });
 
-  it('a link to a lunch whose time has come still opens its question', async () => {
+  it('a link to a lunch whose day has come still opens its question', async () => {
     const r = await ask(stored([went(TODAY, SOUP)]), TODAY, clock);
     expect(text(r, 'question')).toBe('Did you\neat it?');
   });
 
-  it('a lunch logged too early by an older version is not asked about further until its time', async () => {
+  it('a lunch logged too early by an older version is not asked about further until its day', async () => {
     const early: NoshEvent = {
       id: `${TOMORROW}:confirm`, at: '2026-12-16T03:00:00.000Z', windowKey: TOMORROW, type: 'confirm', outcome: 'ate_pick',
       dishId: SOUP, dishName: 'Test noodle soup', restaurant: 'Place A', isNew: true, firstPick: true,
@@ -495,7 +503,7 @@ describe('a lunch that has not come yet cannot be answered (D073)', () => {
     expect(pendingConfirmations(events, '2026-12-17#lunch', new Date(2026, 11, 16, 15, 0))).toHaveLength(1);
   });
 
-  it('the event log refuses both answers, writes nothing, and takes them from the lunch time on', async () => {
+  it('the event log refuses both answers, writes nothing, and takes them from the start of the day', async () => {
     let at = evening();
     const storage = memoryStorage({ [EVENTS_KEY]: JSON.stringify([went(TOMORROW, SOUP)]) });
     const before = storage.data[EVENTS_KEY];
@@ -503,13 +511,13 @@ describe('a lunch that has not come yet cannot be answered (D073)', () => {
     const answer = () =>
       store.confirmMeal({ windowKey: TOMORROW, outcome: 'ate_pick', dishId: SOUP, dishName: 'Test noodle soup', restaurant: 'Place A', pickDishId: SOUP, pickWasFirst: true }, []);
     const enjoy = () => store.append({ id: `${TOMORROW}:enjoy`, type: 'enjoy', windowKey: TOMORROW, enjoyed: true });
-    for (const time of [evening(), new Date(2026, 11, 16, 12, 14, 59)]) {
+    for (const time of [evening(), new Date(2026, 11, 15, 23, 59, 59)]) {
       at = time;
       await expect(answer()).rejects.toThrow(LunchNotYetError);
       await expect(enjoy()).rejects.toThrow(LunchNotYetError);
       expect(storage.data[EVENTS_KEY]).toBe(before);
     }
-    at = new Date(2026, 11, 16, 12, 15);
+    at = new Date(2026, 11, 16, 0, 0);
     expect((await answer()).added).toBe(true);
     expect((await enjoy()).added).toBe(true);
     expect((await answer()).added).toBe(false);
@@ -548,6 +556,25 @@ describe('a question left open does not outlive its day (D073)', () => {
     expect(byId(r, 'go')).toBeDefined();
     expect(byId(r, 'pending-banner').props.accessibilityLabel).toBe('Yesterday: did you eat the test noodle soup?');
     expect(saved(storage)).toHaveLength(1);
+  });
+
+  it('an “I ate it” still being saved at 3 PM is kept, and the pill asks the second question', async () => {
+    let at = new Date(2026, 11, 15, 14, 50);
+    const storage = stored([went(TODAY, SOUP)]);
+    const r = await show(storage, <PersonalHome />, () => at);
+    await press(r, 'did-you-eat');
+    const { setItem } = storage;
+    let release = () => undefined as void;
+    storage.setItem = (k, v) => (k === EVENTS_KEY ? new Promise<void>((done) => { release = () => { void setItem(k, v).then(done); }; }) : setItem(k, v));
+    await press(r, 'ate-pick');
+    at = new Date(2026, 11, 15, 15, 0);
+    await wait(30_000);
+    expect(byId(r, 'question')).toBeUndefined();
+    storage.setItem = setItem;
+    await act(async () => release());
+    await wait(100);
+    expect(saved(storage)).toHaveLength(2);
+    expect(byId(r, 'pending-banner').props.accessibilityLabel).toBe('Today: did you enjoy the test noodle soup?');
   });
 
   it('“Did you enjoy it?” stays within reach on the pill, until it is answered', async () => {

@@ -263,6 +263,29 @@ export function placeLabels({ towns, regions, roads, scale, half, measure }: Lab
   };
 }
 
+const placed = new Map<string, Labels>();
+
+/**
+ * `placeLabels` for the drawn map, with the last few answers kept.  Every saved event
+ * makes a new, mostly equal, list of towns, and working the names out again can hold up
+ * the phone for a tenth of a second.  `measure` must always be for the same font.
+ */
+export function placeLabelsOnce(map: LabelMap): Labels {
+  const { towns, regions, roads, scale, half } = map;
+  const key = JSON.stringify([
+    towns.map((t) => [t.x, t.y, t.name, t.loved, t.pick]),
+    regions.map((r) => [r.region, r.x, r.y, r.width, r.lines]),
+    roads, scale, half.w, half.h,
+  ]);
+  const labels = placed.get(key) ?? placeLabels(map);
+  placed.delete(key); // to the back of the line
+  placed.set(key, labels);
+  if (placed.size > KEPT) placed.delete(placed.keys().next().value as string);
+  return labels;
+}
+
+const KEPT = 4;
+
 /** A cut name, and up to as much again for what it loses. */
 const CUT = 200;
 /** A region without its count: only when names would otherwise meet. */

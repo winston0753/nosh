@@ -24,7 +24,7 @@ export interface AfterLunch {
   /** The restaurant's other dishes. */
   others: number[];
   typed: string;
-  /** False, and nothing opens, when there is no Go to ask about or its lunch has not come yet. */
+  /** False, and nothing opens, when there is no Go to ask about or its lunch is on a later day. */
   open: (windowKey: string) => boolean;
   close: () => void;
   ate: () => void;
@@ -54,10 +54,7 @@ export function useAfterLunch({ data, busy, run, toToday, toMap }: Input): After
   // Kept when the questions close, for the same lunch.
   const [draft, setDraft] = useState({ key: '', choosing: false, typed: '' });
 
-  const askable = (key: string) => {
-    const s = sessionFor(events, key);
-    return s.go !== null && canAnswer(s, now);
-  };
+  const askable = (key: string) => sessionFor(events, key).go !== null && canAnswer(key, now);
   const session = useMemo(() => {
     const s = windowKey === null ? null : sessionFor(events, windowKey);
     return s?.go ? s : null;

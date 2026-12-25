@@ -3,7 +3,7 @@
 import { hash, SPOTS } from '../map/atlas';
 import { mapCamera, type Screen } from '../map/camera';
 import {
-  labelRect, overlaps, pinRect, placeLabels, regionRect, TOWN_RADIUS, wrapName, type LabelMap, type LabelTown, type Rect,
+  labelRect, overlaps, pinRect, placeLabels, placeLabelsOnce, regionRect, TOWN_RADIUS, wrapName, type LabelMap, type LabelTown, type Rect,
 } from '../map/labels';
 import { route } from '../map/roads';
 import { REGION_LABELS } from '../map/shapes';
@@ -146,4 +146,18 @@ describe('breaking a name', () => {
     expect(wrapName('Hiyashichukasoba', 2, 56, wide)).toEqual(['Hiyashi…']);
     expect(wrapName('Beef chow fun', 1, 70, wide)).toEqual(['Beef chow…']);
   });
+});
+
+it('places the names of an equal map once, and of any other map anew', () => {
+  const screen = PHONES['iPhone 16 (393)'];
+  const map = day(3, 13, screen);
+  const first = placeLabelsOnce(map);
+  expect(first).toEqual(placeLabels(map));
+  expect(placeLabelsOnce(day(3, 13, screen))).toBe(first);
+  const pinned = { ...map, towns: map.towns.map((t, i) => (i === 0 ? { ...t, loved: !t.loved } : t)) };
+  expect(placeLabelsOnce(pinned)).toEqual(placeLabels(pinned));
+  for (let seed = 4; seed < 8; seed += 1) placeLabelsOnce(day(seed, 13, screen));
+  const again = placeLabelsOnce(map); // forgotten by now
+  expect(again).not.toBe(first);
+  expect(again).toEqual(first);
 });

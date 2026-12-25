@@ -33,7 +33,7 @@ import { INK, ORANGE, REGION_FILL, REGION_KEY, SHEET, SOFT } from '../taste/them
 import type { MapPoint } from './atlas';
 import { mapCamera, share, tabAmount, type Camera, type Screen } from './camera';
 import {
-  DOT, LABEL_PAD, LINE, PIN_SCALE, PIN_X, PIN_Y, placeLabels, REGION_LINE, TOWN_RADIUS, wordScale, type LabelRegion,
+  DOT, LABEL_PAD, LINE, PIN_SCALE, PIN_X, PIN_Y, placeLabelsOnce, REGION_LINE, TOWN_RADIUS, wordScale, type LabelRegion,
   type NamePlaces, type PlacedLabel, type PlacedRegion,
 } from './labels';
 import { REGION_NAMES, type RegionName } from './regions';
@@ -124,7 +124,7 @@ function Scene({ screen, motion, towns, roads, deck, tasted, toTry, bare, select
     const regions = REGION_NAMES.map((region) => regionWords(region, toTry && toTry[region], regionFont, font));
     return {
       regions,
-      placed: placeLabels({
+      placed: placeLabelsOnce({
         towns: towns.map((t) => ({ ...t, pick: !hidePicks && t.pick >= 0 })),
         regions,
         roads: roads.map((r) => r.path),

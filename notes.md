@@ -7,11 +7,12 @@ Branch `tastemap/small-fixes`, with `personal/walking-distance` (`0ec1cc2`, D071
 - Names on the map no longer cover pins, towns or each other. `placeLabels` in `map/labels.ts` tries places under, above and beside each town, on one line or two, and cuts a name only when nothing else fits. Region names step aside too.
 - After Not today, the road no longer shows through the faded dish: the painting has a backing in the background's color.
 - The kung pao cut-out has its whole plate again.
-- Tomorrow's lunch can no longer be logged tonight. `answerableFrom` in `events.ts` is the one rule; the event store throws `LunchNotYetError` for an earlier answer, whatever the screen does. A false lunch already on the phone stays there: nothing removes single lunches.
+- Tomorrow's lunch can no longer be logged tonight. `canAnswer` in `events.ts` is the one rule: from the start of the lunch's own day, by local date, whatever time was chosen. The event store throws `LunchNotYetError` for an earlier answer, whatever the screen does. A false lunch already on the phone stays there: nothing removes single lunches.
 - `lovedDishes` in `events.ts` is the one list of loved dishes, for You, the ranking, reminders and the map. `tally` in `afterLunch/logic.ts` is the one count, for the payoff and You.
 - The canvas tells the screen where it put the names (`onNames`), and `map/targets.ts` works out the tap areas, also while pinning in onboarding. Until the names are placed, or without a map, the old areas under the bowls stay.
 - A question still open at 3 PM or on a later day closes. "Did you enjoy it?" moves to the reminder pill, in memory only, because the pill otherwise covers only lunches with no answer at all.
-- Existing tests changed: those that answered a lunch before its time now run at 12:30, or on a later date; the one that kept a question open past 3 PM now expects it to close. The tests that compare the old and new after-lunch screens pass unchanged.
+- The map keeps its last four sets of name places (`placeLabelsOnce`), because every saved event makes a new, equal list of towns. Without a JIT, as on the phone, one set takes about 40 ms in Node on a computer, and up to 160 ms; it runs only when the map changes.
+- Existing tests changed: those that answered a lunch before its day now run on that day or later; the one that kept a question open past 3 PM now expects it to close. The tests that compare the old and new after-lunch screens pass unchanged.
 - `npx expo install --check` and `expo-doctor` were not run: this network refuses Expo's servers, and no dependency changed.
 
 ## 2026-12-25 — Many areas in one data file (D071)

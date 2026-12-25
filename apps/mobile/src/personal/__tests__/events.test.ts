@@ -23,7 +23,7 @@ const ate = (d: string, dishId: number | null, dishName: string, restaurant = 'A
 });
 
 let tick = 0;
-const clock = () => new Date(Date.UTC(2026, 11, 20, 20, 0, tick++)); // after every lunch answered here;
+const clock = () => new Date(Date.UTC(2026, 11, 20, 20, 0, tick++)); // after every lunch answered here
 
 describe('idempotent appends', () => {
   it('a double tap (same event ID) records once', async () => {

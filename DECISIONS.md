@@ -1864,7 +1864,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 
 ### Decision
 
-- **A lunch can be answered only once its time has come.** After 3 PM the app shows tomorrow's pick, and "I'm back" let the user log it as eaten the evening before, for good. The button, the reminder pill and links now wait, and the event log itself refuses an answer that is too early.
+- **A lunch can be answered from the start of its own day, not before.** After 3 PM the app shows tomorrow's pick, and "I'm back" let the user log it as eaten the evening before, for good. The button, the pill for an unanswered lunch and links now wait for the day, and the event log itself refuses an answer while the lunch's day is still ahead.
 - **You lists every loved dish,** pinned or enjoyed at lunch, and each can be removed. The lunches stay in the journal.
 - **"Dishes tried" and countries are counted one way,** by the same code, on the after-lunch map and in You.
 - **A question left open closes when its day ends,** and records nothing.
@@ -1874,9 +1874,9 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 
 | # | Choice |
 |---|---|
-| 1 | A lunch can be answered from the time chosen for that pick, on its own day; 12:15 PM if no time was saved. Someone who eats earlier has to wait for that time |
-| 2 | Until then, a line stands in place of "I'm back": "Tomorrow, after lunch, tell Nosh how it went.", and on the day itself "From 12:15 PM, tell Nosh how it went." A link to such a lunch opens Today |
-| 3 | A lunch already logged too early stays as it was recorded. "Did you enjoy it?" waits for its time too |
+| 1 | A lunch can be answered at any time on its own day, by the phone's calendar, and on any later day. The time chosen for the pick does not matter, so someone who eats early need not wait |
+| 2 | The evening before, a line stands in place of "I'm back": "Tomorrow, after lunch, tell Nosh how it went." A link to such a lunch opens Today |
+| 3 | A lunch already logged too early stays as it was recorded. "Did you enjoy it?" waits for its day too |
 | 4 | Removing a dish enjoyed at lunch adds an event (`unlove`) and changes no earlier one. For the ranking the dish then counts as tried, not as loved. Enjoying it at a later lunch puts it back. Removing a pinned dish unpins it, as "Change pinned dishes" does. There is no question before removing |
 | 5 | The list is called "Dishes you love", like the line after lunch. Dishes from lunches say "Enjoyed at lunch". The button below it is now "Change pinned dishes", because it opens only the pins |
 | 6 | "Dishes tried" counts every dish eaten or loved, once: pinned dishes too, as on the map. You shows it in place of "new dishes". The journal still says how many were new |

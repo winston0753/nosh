@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import DeliverySheet from '../components/DeliverySheet';
 import { formatMinutes, formatPrice } from '../data';
-import { answerableFrom, eventIds, type DeliveryApp, type HandoffMode, type MealSession, type PickSnapshot } from '../events';
+import { canAnswer, eventIds, type DeliveryApp, type HandoffMode, type MealSession, type PickSnapshot } from '../events';
 import { appleMapsDirectionsUrl, deliverySearchUrl, FIRST_CITY, takeoutUrl } from '../links';
 import { usePersonal } from '../PersonalProvider';
 import { INK, MAX_TEXT_SCALE, ORANGE, SHEET, type RegionKey } from '../taste/theme';
@@ -44,8 +44,8 @@ export default function GoingPanel({ plan, session, isToday, look, width, busy, 
   const takeout = takeoutUrl(plan.website);
   const { confirm } = session;
   const chosen = session.handoffs[session.handoffs.length - 1]?.mode;
-  // Not before the lunch itself: an answer is final.
-  const askable = now >= answerableFrom(session.windowKey, plan.minute);
+  // Not before the lunch's own day: an answer is final.
+  const askable = canAnswer(session.windowKey, now);
   const off = busy || undo !== undefined;
 
   const handoff = (mode: HandoffMode, url: string | null, app?: DeliveryApp) =>
@@ -59,11 +59,7 @@ export default function GoingPanel({ plan, session, isToday, look, width, busy, 
       });
       if (url) await Linking.openURL(url);
     });
-  const tellWhen = askable
-    ? 'After lunch, tell Nosh how it went.'
-    : isToday
-      ? `From ${formatMinutes(plan.minute)}, tell Nosh how it went.`
-      : 'Tomorrow, after lunch, tell Nosh how it went.';
+  const tellWhen = askable ? 'After lunch, tell Nosh how it went.' : 'Tomorrow, after lunch, tell Nosh how it went.';
   const small = [styles.line, { color: look.soft }];
   const strong = { color: look.ink };
   const title = confirm ? 'Lunch logged' : isToday ? 'On your way' : 'Set for tomorrow';

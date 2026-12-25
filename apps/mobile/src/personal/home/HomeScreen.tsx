@@ -132,12 +132,12 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     data, busy: today.busy, run: today.run, toToday: () => leaveRef.current(TODAY), toMap: () => leaveRef.current(0),
   });
   const { step, session: asked } = after;
-  /** The day ended while "Did you enjoy it?" was open: the pill keeps it within reach. */
-  const [unrated, setUnrated] = useState<string | null>(null);
+  /** The lunch whose question the day's end closed.  Once eaten it has no pill of its own, so "Did you enjoy it?" would be out of reach. */
+  const [cutOff, setCutOff] = useState<string | null>(null);
   const pending = useMemo(() => {
-    const s = unrated === null ? null : sessionFor(events, unrated);
-    return s && !s.enjoy ? s : today.pending;
-  }, [events, unrated, today.pending]);
+    const s = cutOff === null ? null : sessionFor(events, cutOff);
+    return s?.confirm?.dishName && !s.enjoy ? s : today.pending;
+  }, [events, cutOff, today.pending]);
   const paid = step === 'payoff';
   const asking = step !== null && !paid;
   const go0 = asked?.go ?? null;
@@ -274,7 +274,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   /** A new day, or the next lunch's turn: an open question makes way for the pick, and saves nothing. */
   const endDay = () => {
     if (step === null) return;
-    if (step === 'enjoy') setUnrated(asked?.windowKey ?? null);
+    setCutOff(asked?.windowKey ?? null); // also when "I ate it" is still being saved
     endQuestions();
   };
   const askRef = useRef(ask);
@@ -363,7 +363,11 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const selectedTown = towns?.find((t) => t.dishId === selected) ?? null;
   const pickInFront = view.kind === 'pick' || view.kind === 'leaving' ? view.pick : null;
   const isPick = (t: Town) => !faceDown && t.pick >= 0;
-  const order = (t: Town) => (isPick(t) ? t.pick : t.tried ? 10 : 20);
+  /** Kept while nothing changes: the tap areas are worked out from it. */
+  const inOrder = useMemo(() => {
+    const order = (t: Town) => (!faceDown && t.pick >= 0 ? t.pick : t.tried ? 10 : 20);
+    return towns && [...towns].sort((a, b) => order(a) - order(b));
+  }, [towns, faceDown]);
   const say = (t: Town) => (isPick(t) ? 'today’s pick' : t.tried ? 'yours' : 'still in pencil');
   const todayDish = pickInFront?.dishId ?? (view.kind === 'going' ? view.go.dishId : null);
   const onTab = (n: number) => ({
@@ -443,10 +447,10 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
               </Txt>
             </Animated.View>
           )}
-          {tabNow === 0 && towns && !paid && (
+          {tabNow === 0 && inOrder && !paid && (
             <TownButtons
               screen={screen}
-              towns={[...towns].sort((a, b) => order(a) - order(b))}
+              towns={inOrder}
               names={names}
               say={say}
               onSelect={(id) => setSelected((was) => (was === id ? null : id))}
