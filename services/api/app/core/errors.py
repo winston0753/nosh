@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import Request
@@ -82,6 +83,11 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
             "code": "validation_error",
             "message": message,
             "field": _field_from_loc(first.get("loc", ())),
-            "detail": jsonable_encoder(errors),
+            # Half an emoji in the refused input cannot be sent back as it came.
+            "detail": json.loads(
+                json.dumps(jsonable_encoder(errors), ensure_ascii=False)
+                .encode(errors="replace")
+                .decode()
+            ),
         },
     )

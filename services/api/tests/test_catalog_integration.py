@@ -39,7 +39,7 @@ async def catalog_db(db: AsyncSession) -> AsyncSession:
         text(
             "TRUNCATE menu_questions, offering_evidence, dish_offerings, menu_items, "
             "dish_fact_marks, dish_ingredients, dish_aliases, dishes, "
-            "catalog_releases"
+            "catalog_releases CASCADE"
         )
     )
     return db
@@ -476,7 +476,7 @@ async def committed_catalog(engine: AsyncEngine) -> AsyncIterator[AsyncEngine]:
     empty = text(
         "TRUNCATE menu_questions, offering_evidence, dish_offerings, menu_items, "
         "dish_fact_marks, dish_ingredients, dish_aliases, dishes, "
-        "catalog_releases"
+        "catalog_releases CASCADE"
     )
     async with engine.begin() as conn:
         await conn.execute(empty)

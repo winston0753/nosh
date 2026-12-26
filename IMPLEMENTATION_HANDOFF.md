@@ -1,11 +1,11 @@
 # Nosh Implementation Handoff
 
-- **Last updated:** 2026-12-23
-- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055 and D057–D064). **The server product has only the dish catalog's tables, loader and evaluation (Milestone 1), and provider menu items and dish offerings with their batch jobs (the first two pieces of Milestone 2). No route, ranking or screen uses them yet.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
+- **Last updated:** 2026-12-25
+- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064, D067, D068 and D072). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4), and after-meal answers (part of Milestone 5). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but no build uses the dish routes: the app can, behind a setting that is off by default (D074).** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
 
 This file tells the next person (or Claude session) what exists, what has been agreed but not built, and what is only history. It keeps those three apart on purpose:
 
-- **Part A — What is implemented today:** the code on `main`. It is restaurant-shaped.
+- **Part A — What is implemented today:** the code on `main`. What a user sees is restaurant-shaped.
 - **Part B — Accepted but not implemented:** the new milestone plan for the dish-first product.
 - **Part C — Historical:** the old milestone plan. Kept for reference; superseded.
 
@@ -31,13 +31,16 @@ Treat these root documents as authoritative:
 
 If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material under `docs/` is historical research and never overrides the root documents.
 
-## Where things stand (2026-12-23)
+## Where things stand (2026-12-24)
 
 **Confirm this against Git before acting on it.** Run `git status`, `git log --oneline -5`, and `gh pr list`. This text is a snapshot and goes stale.
 
 ### Where the last session left off
 
-- **Milestone 1 is on `main`** (PR #22). **Milestone 2 is started:** its first two pieces are on `main`: the `menu_items` table with a loader and a purge (PR #25), and the offering tables with mapping, review and publishing (PR #27). No real offering has been reviewed or published.
+- **Picks near the user are built on the server** (2026-12-25, D072): areas, options for the phone to choose from, the choice, and moving to another area. The position never leaves the phone; the chosen restaurant hints at where the user is. D072's choices await the owner. Next: load place facts with `exact_point` and `chain`, publish real dishes, and connect the app.
+- **After-meal answers are built on the server** (2026-12-24, D068): what was eaten, enjoyment, corrections, the journal, what they teach the suggestions, and the two-people pause. This is part of Milestone 5: rewards, the change of the older services to one commit per request, and the app's part are not built. D068's choices await the owner.
+- **Milestones 3 and 4 are built on the server** (2026-12-24, D067): onboarding, the dollar price limit, and dish suggestions for a pilot area. D067's choices await the owner. Next: load the pilot restaurants' facts and try it on real data, then the app screens.
+- **Milestone 1 is on `main`** (PR #22). **Milestone 2 is started:** its first two pieces are on `main`: the `menu_items` table with a loader and a purge (PR #25), and the offering tables with mapping, review and publishing (PR #27). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25.
 - For what each pull request changed, see `git log`, the merged pull request list on GitHub, and `notes.md`.
 - **Apple and TestFlight.** The Apple Developer Program was approved on 2026-12-13, and the app exists in App Store Connect. The first personal-mode build was uploaded to TestFlight on 2026-12-16 with `npx eas-cli build -p ios --profile personal --auto-submit`, run from `apps/mobile`. This is the owner's personal build only; the product's tester build is still Milestone 6.
 - **Catalog.** The full catalog (5,495 dishes, rules v1.1, 2 December 2026) was generated outside the repository; D053 names it catalog 1.0. The repository holds a 500-dish sample, the rules, the run report and the answer-key corrections in `catalog/`. The full catalog must stay outside the repository. Catalog 1.1 (21 December 2026) has 10,000 dishes and also stays outside the repository; it passes the automatic checks but not D053's pass mark, and the owner accepted it with that known gap (`catalog/README.md`). No fact in either has been reviewed.
@@ -46,7 +49,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 - **New decision on 2026-12-21:** D055 (no repeated picks), for the personal build only.
 - **Decided on 2026-12-22:** D057 (the choices behind the offering code; a merge now sends a moved offering back to review), D058 (the source experiment's pass marks and new sample), D059 (the agent catalog-review workflow), D060 (which delivery app comes first) and D061 (privacy work before outside testers). Only D057 and D061 have code. The owner also lets pilot testers see MealMe-based dishes before MealMe confirms in writing; the owner turns that on with `OFFERING_PUBLISHABLE_SOURCES`, which stays empty by default.
 - **Decided by the agent on the owner's delegation (2026-12-23), open to the owner's revision:** D061's choices stay as built, and the loader for restaurants' cuisines is deferred (D057, row 8). One precondition stays open: the exact distance stored with each suggestion must be settled before the app sends a real location (D061, choice 5).
-- **Decided by the owner on 2026-12-23:** D063 (what onboarding asks) and D064 (the pilot's starting rules for ranking). Neither has code, and neither milestone has started.
+- **Decided by the owner on 2026-12-23:** D063 (what onboarding asks) and D064 (the pilot's starting rules for ranking). D067 has the code's choices.
 - **Pilot data set (local only).** A crawl of restaurants' own sites exists on the owner's machine under `data/pilot/`. It is gitignored and **not in the repository**. The skills that gather it are committed in `.claude/skills/` (`gather-neighborhood` for one area, `gather-all` for every area still to do). Summary: 14 areas, 500 restaurants with menus, about 50,600 menu lines. About 120 restaurants need manual capture, and 9 areas are below their target of 40 restaurants; the owner has deferred both.
 - All of the pilot data is **generated, unreviewed** crawl data. It is relevant to Milestone 2 (the San Mateo hand-verified index, and the "crawling restaurants' own sites" arm of the source experiment), but it is **not** the hand-verified index and nothing has been published from it.
 - The owner has set aside D045 (text messages as a second channel). It stays proposed; do not build on it.
@@ -57,7 +60,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 
 ## Part A — What is implemented today
 
-The code on `main` is a working **local** prototype of the **old, restaurant-shaped** product. It was checkpointed as "Milestone 0.1 — Working Local Foundation". It runs on a developer's machine. The server product is **not** ready for outside testers, and nothing a user sees models dishes: the dish catalog (Milestone 1), the provider menu items and the dish offerings (Milestone 2) have tables and batch jobs, but no route or ranking reads them. The owner's personal build (below) is a separate, phone-only dish loop and is on TestFlight for the owner only.
+The code on `main` is a working **local** prototype of the **old, restaurant-shaped** product. It was checkpointed as "Milestone 0.1 — Working Local Foundation". It runs on a developer's machine. The server product is **not** ready for outside testers, and nothing a user sees models dishes: the server can suggest dishes (Milestones 3 and 4), and downtown San Mateo dishes are published on the live server, but the app does not ask for them. The owner's personal build (below) is a separate, phone-only dish loop and is on TestFlight for the owner only.
 
 ### Old milestones, as they stand
 
@@ -72,17 +75,19 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Stack.** FastAPI modular monolith in `services/api/` (D004); PostgreSQL with PostGIS, no pgvector (D013); Expo SDK 58 app in `apps/mobile/` (D019); Supabase email one-time-code sign-in, with a local-development mode when Supabase is not configured.
 
-**Everything is about places, not dishes.** Proposals, the candidate queue, the API responses (`place_id`, `place_name`, `cuisine_name`, `distance_meters`, `address`), the mobile card, and visits all refer to a restaurant. `proposals.place_id` and `proposals.cuisine_id` are required columns.
+**The app's loop is about places, not dishes.** Sessions opened with a pilot `area` suggest dishes instead (`ARCHITECTURE.md` §6 and §11); the app does not open any. In the restaurant loop, proposals, the candidate queue, the API responses (`place_id`, `place_name`, `cuisine_name`, `distance_meters`, `address`), the mobile card, and visits all refer to a restaurant.
 
-**Data.** 13 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`. Migrations `0001`–`0005`; `0009` removed a fourteenth, `saved_anchors` (D061). Migration `0006` adds five catalog tables (Milestone 1), `0007` adds `menu_items` and `0008` adds `dish_offerings`, `offering_evidence` and `menu_questions` (Milestone 2); see `ARCHITECTURE.md` §7.1.
+**Data.** 13 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`. Migrations `0001`–`0005`; `0009` removed a fourteenth, `saved_anchors` (D061). Migration `0006` adds five catalog tables (Milestone 1), `0007` adds `menu_items` and `0008` adds `dish_offerings`, `offering_evidence` and `menu_questions` (Milestone 2). `0010` adds onboarding answers, pilot restaurant facts and dish proposals (Milestones 3 and 4), and `0011` adds `dish_experiences` and `dish_experience_events` (Milestone 5); see `ARCHITECTURE.md` §7.1.
 
-**Supply.** Suggestions read only the `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. Since 2026-12-22 (PR #25) `jobs/load_menus` can also register `mealme` branches with their menus; they are `unpublished` and never suggested. Since PR #27 `jobs/map_menus` maps those menus to catalog dishes and `jobs/review_offerings` handles review and publishing; suggestions do not read the result. No Google provider exists.
+**Supply.** Restaurant suggestions read only the `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. Since 2026-12-22 (PR #25) `jobs/load_menus` can also register `mealme` branches with their menus; they are `unpublished` and never suggested. Since PR #27 `jobs/map_menus` maps those menus to catalog dishes and `jobs/review_offerings` handles review and publishing; only dish suggestions read the result. No Google provider exists.
 
-**Ranking.** Only `policy_v0` exists. It hard-excludes any place marked `visited` or `not_interested`, inactive places, places already proposed in the session, and places with no cuisine. The search radius is fixed at 1,600 m. The per-meal price ceiling is stored but not used anywhere.
+**Ranking.** `dish_v2` ranks dishes (`RECOMMENDATIONS.md` section 3). `policy_v0` ranks restaurants. It hard-excludes any place marked `visited` or `not_interested`, inactive places, places already proposed in the session, and places with no cuisine. The search radius is fixed at 1,600 m. The old 1 to 4 price ceiling is stored but not used anywhere; dishes use `price_limit_cents`.
 
-**Sessions.** One session per user and meal window. Go (and Not today) closes the session and empties its candidate queue. Asking again for the same meal window returns the existing session, whatever location it carries. Opening a session empties the queues of the user's other sessions.
+**Sessions.** One session per user and meal window. Go (and Not today) closes the session and empties its candidate queue. Asking again for the same meal window returns the existing session, whatever location it carries; a dish session may first replace a dish that can no longer be eaten. Opening a session empties the queues of the user's other sessions.
 
-**Visits.** A visit linked to a proposal needs a prior Go on that exact proposal. A manual visit with no proposal is accepted. A rating is required. Editing a visit overwrites the rating or date and keeps no history.
+**Visits.** A visit linked to a proposal needs a prior Go on that exact proposal. A dish proposal is refused; it is confirmed as a meal (D068). A manual visit with no proposal is accepted. A rating is required. Editing a visit overwrites the rating or date and keeps no history.
+
+**Meals.** After a Go on a dish, `/v1/meals` records what was eaten and whether it was enjoyed. Corrections are appended. No app screen uses it (D068).
 
 **How saving works.** Every service function that writes saves (commits) inside the service, not once at the end of the request. D038 moves the save to the end of the request, so a confirmation and its rewards are always saved together.
 
@@ -104,7 +109,7 @@ The full route and table detail lives in `ARCHITECTURE.md`. Do not recreate any 
 
 ## Part B — Accepted but not implemented
 
-The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D055 and D057–D064 (except D049, D051, D052 and D055, which are about the mobile versions and the personal build). Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **Only Milestone 1 and the first two pieces of Milestone 2 exist in the server product's code** (D050 is built only in personal mode). Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
+The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D055, D057–D064, D067, D068 and D072 (except D049, D051, D052 and D055, which are about the mobile versions and the personal build). Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **Only Milestone 1, the first two pieces of Milestone 2, Milestones 3 and 4, and part of Milestone 5 exist in the server product's code** (D050 is built only in personal mode). Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
 
 Where a milestone touches something still undecided, it names the open question by its number in the `DECISIONS.md` Open questions list. Do not build on an assumed answer.
 
@@ -116,9 +121,9 @@ The milestones are an ordered queue. Work goes in this order; Milestone 2 is und
 |---|---|---|
 | 1 | Catalog schema, identity rules, seed, evaluation set | Built and merged (PR #22, 2026-12-21) |
 | 2 | Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel | Started: the `menu_items` table, loader and purge (PR #25) and the offering tables, mapping, review and publishing (PR #27) are merged; the San Mateo index and the source experiment are not built |
-| 3 | Dish onboarding and profile | Not started |
-| 4 | Dish ranking with an additive proposals migration | Not started |
-| 5 | Single-commit refactor, dish experience, rewards | Not started |
+| 3 | Dish onboarding and profile | Server built (2026-12-24, D067); app screens behind a setting that is off by default (D074) |
+| 4 | Dish ranking with an additive proposals migration | Server built (2026-12-24, D067); app screens behind a setting that is off by default (D074), and not yet tried on real data through the API |
+| 5 | Single-commit refactor, dish experience, rewards | Started: after-meal answers are built on the server (2026-12-24, D068). Rewards, the refactor and the app's part are not |
 | 6 | Notification worker and meal area | Not started |
 | 7 | Minimal journal and avatar | Not started |
 
@@ -162,7 +167,7 @@ What it does not do, and what is left:
 - **Menu items (PR #25):** migration `0007` (`menu_items`), `app/menus/` and `jobs/load_menus/` (loader and purge). It stores a MealMe pull's menus with unreviewed catalog matches.
 - **Offerings (PR #27):** migration `0008` (`dish_offerings`, `offering_evidence`, `menu_questions`), `app/offerings/`, `jobs/map_menus/`, `jobs/review_offerings/` and `jobs/evaluate_menu_mapping/`. It maps menu lines by D054, takes the owner's review from CSV sheets and publishes what is approved. A purge also removes offerings built only from that source.
 
-Nothing real has been reviewed or published, and by default no source may be published. The choices behind this code are in D057. Not built: filling restaurants' cuisines from the gathered lists (deferred on 2026-12-23; D057, row 8, says why), the San Mateo index, the source comparison, adapters for other sources, and removal of expired rows. MealMe has not confirmed storage rights, and no source is selected.
+The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25. By default no source may be published; that server allows `mealme`. The choices behind this code are in D057. Not built: filling restaurants' cuisines from the gathered lists (deferred on 2026-12-23; D057, row 8, says why), the San Mateo index, the source comparison, adapters for other sources, and removal of expired rows. MealMe has not confirmed storage rights, and no source is selected.
 
 **Done looks like:**
 
@@ -186,7 +191,7 @@ Nothing real has been reviewed or published, and by default no source may be pub
 - A profile the ranking can read, with "tried" and "enjoyed" kept separate.
 - Explicit constraints the user states are stored and never overridden by the policy. D063 lists the seven choices and the wording. There is no allergy setting.
 - The user pins about three dishes they love; these seed the first suggestions and count as already tried (D063).
-- The price limit is asked in dollars (D064), which needs a migration of `meal_schedules.price_ceiling`.
+- The price limit is asked in dollars (D064): `meal_schedules.price_limit_cents`. The old `price_ceiling` stays, accepted and unused.
 
 #### 4 — Dish ranking with an additive proposals migration
 
@@ -197,11 +202,11 @@ Nothing real has been reviewed or published, and by default no source may be pub
 **Done looks like:**
 
 - A deterministic, versioned dish policy that reads only published offerings and makes no LLM call.
-- Live place status and opening hours can make an offering ineligible right now; they never establish that a dish is served. For the pilot these are hours from restaurants' own sites, with no live check (D064); they have to be stored per branch first.
+- Live place status and opening hours can make an offering ineligible right now; they never establish that a dish is served. For the pilot these are hours from restaurants' own sites, with no live check (D064); `jobs/load_place_facts` loads them.
 - A visited restaurant no longer excludes its dishes; "Been here" becomes a familiarity signal only (D036).
 - Proposals can reference an offering, added without changing or backfilling existing rows.
 - The system can mark an unanswered proposal as superseded, with a reason, recorded separately from user responses (D037).
-- It follows D064: the starting mix, quality checks, price limit, response meanings, repetition, what happens when nothing is eligible, and the proposal columns. The owner's yes or no per pilot restaurant is needed first.
+- It follows D064: the starting mix, quality checks, price limit, response meanings, repetition, what happens when nothing is eligible, and the proposal columns. `jobs/load_place_facts` also loads the owner's yes or no per restaurant, whether its point is exact, and whether it is a chain (D072). The pause after two people did not enjoy a dish is built too (D068).
 - Open: the weights behind those rules, set and versioned with the policy, and the lasting familiar/new balance (question 6).
 
 #### 5 — Single-commit refactor, dish experience, rewards
@@ -210,11 +215,13 @@ Nothing real has been reviewed or published, and by default no source may be pub
 
 **Implements:** D038, D033, D036, D037, D039.
 
+**Status: started (2026-12-24, D068).** Migration `0011` and `app/meals/` have the dish experience on the server: first answer, enjoyment, appended corrections, novelty, first pick, the journal, and deletion. Not built: rewards and the discovery moment (question 16, and whether a pinned dish makes its country tried, D063), the refactor of the older services, the notice about an accepted dish, and everything in the app, including the stored and retried confirmation.
+
 **Done looks like:**
 
 - Application services no longer commit on their own; each request commits once.
 - Confirming a meal is one operation: it writes the dish experience, checks whether the dish is new to the user while holding a per-user lock, and inserts any rewards so that a retry cannot create a second one.
-- The user can say they ate something else. How they pick the actual dish, and what happens if it is not in the catalog, is open (question 13).
+- The user can say they ate something else. How they pick the actual dish, and what happens if it is not in the catalog, has a choice for now that awaits the owner (question 13, D068).
 - The record shows whether the dish eaten was the first one suggested for that meal, so confirmed first-pick meals can be counted (D044). The counting rule is open (question 28).
 - Tried and enjoyed are recorded separately. Changing "enjoyed" never changes a reward. Changing which dish was eaten re-evaluates both dishes. Retracting an experience invalidates its reward. Corrections are appended, not overwritten.
 - Go is final for the window; if an accepted offering goes stale, the user sees a notice (D037).
@@ -362,7 +369,7 @@ Other rows not re-checked since 2026-10-26. Never print key values.
 | Google Cloud | Places API (New) and Maps SDK for iOS are enabled. Keys are restricted by API and by bundle ID. A budget alert and daily quotas are set; the spend cap cannot cover Maps, so the quotas are the hard stop. **These keys were set up for the superseded D021 plan. Whether they are used at all under the pivot (for example for place IDs or live status) is an open question (questions 4 and 5)** |
 | Expo | Expo account set up; the app is linked to its EAS project (PR #20, 2026-12-17) |
 | Apple Developer Program | Approved 2026-12-13. The app exists in App Store Connect; the personal build was uploaded to TestFlight on 2026-12-16 |
-| Fly.io | No Fly account yet (D030). Needed for deployment |
+| Fly.io | Deployed 2026-12-24 as `nosh-api-winston` (D030; README, "Deploy the API"). No users; no app build uses it yet |
 | Domain, privacy policy | Postponed until before outside testers; an in-app link to the policy is required by then (D061). The link is built and appears once `EXPO_PUBLIC_PRIVACY_POLICY_URL` is set |
 | App icon | Done: the real icon landed in PR #16 (2026-12-14) |
 

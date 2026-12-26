@@ -1,5 +1,9 @@
 # Project Notes
 
+## 2026-12-26 — The app branch joined to the server's area work
+
+`server-switch/app` now contains `server-switch/nearby-options` (D072), so that both can go into `main`. Two decisions were called D067: the server's, already on `main`, keeps the number, and personal mode's onboarding and after lunch is now D075. Only the number changed.
+
 ## 2026-12-25 — The app joined to the server, behind a setting (D074)
 
 Branch `server-switch/app`, on top of D071. App only; no API, migration or dependency change. Off by default. **Not built or uploaded, not run on an iPhone, and not connected to the deployed server.**
@@ -66,7 +70,31 @@ Branch `personal/location`, from `tastemap/onboarding-afterlunch` (`99f3c3d`). P
 - `expo-location` `~58.0.24` is new (the version SDK 58 names), so this needs a new native build. `npx expo install --check` and `expo-doctor` did not run, because the network refused Expo's server.
 - To add an area's dishes, give its restaurants an `area` in the bundled data. `build_data.py` does not write one yet.
 
-## 2026-12-24 — Onboarding and after lunch in the taste map design (D067)
+## 2026-12-25 — Picks near the user, on the server (D072)
+
+Branch `server-switch/nearby-options`, from `main` at `1e79d3e`. Migration `0012`. Server only: no app change, nothing deployed, and no real offering published.
+
+- **The idea:** the position never leaves the phone. The server lists what the next pick could be, and the phone picks the one that is close. The chosen restaurant hints at where the user is.
+- **New routes:** `GET /v1/areas` and `POST /v1/suggestion-options`. `offering_id` when opening a session and with Another. A session can move to another area.
+- **Ranking:** `dish_v2`. A chain counts 0.7. The options and the server's own pick come from one function.
+- **Place facts:** `exact_point` and `chain`, optional in `places.csv`. An unknown area id is refused. The job now writes in a few large statements: 5,000 restaurants with 35,000 hours took 4 seconds on a local database.
+- **Next lunch:** opening it early already worked for any active day; there are tests for it now.
+- **Also fixed:** a query with more than 32,767 dishes or offerings would have failed, because PostgreSQL limits the values in one statement.
+- **Added after the first review:** `after_another` lists what could follow an Another. A price raise takes an `offering_id`, and the options take `price_limit_cents`. With `repick`, a pick made the evening before gives way on the day itself to a closer one, with the reason `closer_pick`; it then counts as never shown. Pending meals carry the restaurant's address.
+- **Awaiting the owner:** the choices in D072.
+
+## 2026-12-25 — The live server updated, and the first real dishes published
+
+The owner approved and ran it.
+
+- The live server runs PRs #38 and #39, at migration `0011`.
+- The areas and opening hours of the downtown San Mateo restaurants are loaded. Those without known hours are never suggested.
+- The approved downtown San Mateo dishes are published, and `OFFERING_PUBLISHABLE_SOURCES` is `mealme` there. Agents reviewed them on the owner's delegation, from menu text only. MealMe has still not confirmed that its data may be used (D042, D057).
+- Checked from outside: healthy, the new routes are there, and requests without a valid sign-in are refused. Not tested: a real sign-in, a real suggestion, or an account deletion.
+- **The menus expire around 2027-01-21** (the loader's placeholder of 30 days). The dishes then leave the index until a new pull is loaded and mapped.
+- The app does not use the live server yet.
+
+## 2026-12-24 — Onboarding and after lunch in the taste map design (D075)
 
 Branch `tastemap/onboarding-afterlunch`, from `personal/san-mateo-approved` (`55e8fa7`). Personal build only; no API, migration, ranking, storage-key or event change. **Not built or uploaded, and not yet run on an iPhone.**
 
@@ -97,6 +125,41 @@ Branch `tastemap/today`. Found by the owner on the TestFlight build of `c581bee`
 
 - Only the words of an unanswered pick could be swiped; after Go, face down, skipped, "today's three" and "nothing open" could not. One swipe area now covers Today's whole card in every state, and the "did you eat it?" pill. The slide bar keeps its own drag: the tab swipe waits for it.
 - `homeScreen.test.tsx` checks each state, with stand-ins for the gesture library.
+
+## 2026-12-24 — After-meal answers on the server, part of Milestone 5 (D068)
+
+Branch `milestone-5/after-meal-answers`, on top of `milestone-3-4/dish-suggestions`. Migration `0011`. Server only: no app change, nothing deployed, and no real offering published.
+
+- **Answers (`app/meals/`):** ate the pick, ate something else (a catalog dish or typed words) or did not go; then enjoyed, not enjoyed or skipped. The first answers stay, and corrections are appended. Lists: the journal, picks still waiting for an answer, and the restaurant's other dishes.
+- **Worked out, never stored:** whether a dish was new, whether it was the first pick, and which dishes are paused.
+- **Suggestions** now use what the user ate and enjoyed. A dish that two people did not enjoy at one restaurant is paused until the owner resumes it with `jobs/review_offerings`.
+- **API contract:** `POST /v1/visits` refuses a dish pick (`422 dish_proposal`).
+- **Deletion** of product data or the account removes the answers. A menu purge keeps them.
+- **Not built:** rewards, cosmetics and the avatar; the change of the older services to one commit per request; storing dine in, takeout or delivery; notifications; app changes.
+- **Awaiting the owner:** the choices in D068, among them how "I ate something else" works for now (question 13). The counting rule for first-pick meals stays open (question 28).
+
+## 2026-12-24 — Milestones 3 and 4 on the server: dish onboarding and suggestions (D067)
+
+Branch `milestone-3-4/dish-suggestions`, from `main` at `7d54bce`. Migration `0010`. Server only: no app change, nothing deployed, and no real offering published.
+
+- **Onboarding (D063):** seven food limits, loved dishes, well-known dishes to pin, and dish search. Both kinds of deletion remove the answers.
+- **Price:** `price_limit_cents` in the meal schedule, $25 by default. The old `price_ceiling` stays, accepted and unused.
+- **Suggestions (D064):** a session opened with a pilot `area` suggests dishes with `dish_v1`. A dish that can no longer be eaten is replaced when the app asks again. When nothing fits, the answer says why and may offer a higher price for that meal. Sessions opened with a `location` still suggest restaurants.
+- **New job:** `jobs/load_place_facts` loads each pilot restaurant's area, hours, the owner's yes or no, and dishes that are not a meal there.
+- **Checked against the real catalog**, outside the repository: the similarity matches the lunch-pick prototype's. A full trial through the API on real data is still to do.
+- **Not built:** confirmed meals and what they teach, the pause after two people did not enjoy a dish (both Milestone 5), notifications, and app screens.
+- **Awaiting the owner:** the choices in D067. Question 26 (the scheduled eating time) stays open.
+
+## 2026-12-24 — The API is deployed (D030)
+
+Branch `deploy/fly-api`, from `main` at `48010fa`. No migration, route or ranking change. Deployed by the owner to Fly.io (`nosh-api-winston`, San Jose) with the existing Supabase project, through the session pooler. The catalog, restaurants, menus and offerings were copied from the owner's development database; all row counts matched (376 MB of the Free plan's 500 MB). Nothing is published, and no app build uses the server.
+
+- **Added:** `services/api/Dockerfile`, `.dockerignore` and `fly.toml`, and "Deploy the API" in `README.md`. The image leaves out `jobs/`, which the owner runs from their own machine.
+- **Size:** the API used about 80 MB at rest and 110 MB after 800 requests, 40 users at a time, in a container limited to 256 MB; the migration step peaked at 65 MB. So `fly.toml` asks for 256 MB.
+- **Fixed for Supabase:** one `DATABASE_URL` now works for both database drivers, which name the TLS option differently; a `%` in the password no longer breaks Alembic; the API opens at most 5 connections (it was 15, about the whole session pooler).
+- **PostGIS must be in the `extensions` schema.** Left alone, migration 0001 puts it in `public`, where the `anon` role can then write to `spatial_ref_sys`. `alembic/env.py` now stops with an explanation instead. No merged migration was changed.
+- **Checked** on Supabase's own Postgres image (17.6), as its `postgres` role and over TLS: migrations up, down and up, `alembic check`, and the integration tests. On the live server: both health checks pass, requests without a valid token get 401, and Supabase's Data API refuses the product tables. **Not checked:** a real sign-in, account deletion, and the wait when the machine wakes.
+- **Open:** the interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are public in production. A database function added to `public` later would be callable through Supabase's Data API, because 0002's default revoke does not cover PUBLIC there; none exists today.
 
 ## 2026-12-23 — Taste map: Map, Today and You are the personal home (D065)
 

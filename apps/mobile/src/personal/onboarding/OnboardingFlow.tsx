@@ -1,5 +1,5 @@
 /**
- * Onboarding in the taste map design (D067): welcome, the lunch area, pin the
+ * Onboarding in the taste map design (D075): welcome, the lunch area, pin the
  * dishes you love, the lunch nudge, then the home screen flies to the first pick.  Opened from You, it
  * is only the pinning.
  *

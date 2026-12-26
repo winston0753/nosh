@@ -9,13 +9,14 @@ This repository holds the parts that are built today:
 | Part | What it does | Where |
 |---|---|---|
 | **Suggestion API** | Ranks restaurants for a meal window, runs the Go / Another / Not today / Been here session, and records visits, ratings, history and progress | [`services/api/`](services/api/) |
+| **Dish suggestions (server only)** | Onboarding answers, dish search, one dish at one restaurant in a pilot area, and what the user ate afterwards. Downtown San Mateo dishes are published on the live server, but the app uses it only behind a setting that is off by default (D074) | [`services/api/app/suggestions/dishes.py`](services/api/app/suggestions/dishes.py), [`services/api/app/meals/`](services/api/app/meals/), [`services/api/app/recommendations/`](services/api/app/recommendations/) |
 | **Mobile app** | Sign-in, meal-time setup, the suggestion screen, visit confirmation, history and progress | [`apps/mobile/`](apps/mobile/) |
 | **Dish catalog** | Labelling rules, a report on how the catalog was generated and scored, and a 500-dish sample. The API project has its tables, loader and batch scorer | [`catalog/`](catalog/), [`services/api/app/catalog/`](services/api/app/catalog/) |
 | **Dish-first prototypes** | Two web pages: a phone-first lunch pick that suggests one dish at a real San Mateo restaurant, and a catalog explorer | [`prototypes/`](prototypes/) |
 | **Cuisine-policy simulation** | Tests which strategy for picking a cuisine gets people to try the most new places | [`spike/`](spike/) |
 | **Gathering workflow** | Claude Code skills that select a neighbourhood's restaurants and capture their menus and opening hours. The neighbourhood list, its check script and the gathered data are kept outside this repository | [`.claude/skills/`](.claude/skills/) |
 
-The app runs end to end on a local machine. It is not deployed. Only the owner's personal build (see below) is on TestFlight, uploaded on 2026-12-16.
+The app runs end to end on a local machine. The API and its database are also live (see "Deploy the API"), but the app does not use them yet. Only the owner's personal build (see below) is on TestFlight, uploaded on 2026-12-16.
 
 ---
 
@@ -53,7 +54,7 @@ Nosh is moving from suggesting a restaurant to suggesting one specific dish ther
 
 Each batch is scored against hidden answer-key dishes. The answer key was itself drafted by agents, so the scores measure consistency, not accuracy. The [run report](catalog/run-report-2026-12.md) gives the agreement for every field and lists the open problems.
 
-The full catalog and the pipeline that made it are kept outside this repository. Catalog 1.0 has 5,495 dishes; [catalog 1.1](catalog/README.md#catalog-11) has 10,000 and does not meet the pass mark in D053, a gap the owner accepted. This repository has the rules, the run report for 1.0 and a [500-dish sample](catalog/catalog-sample.json) of it. Every record is generated and not yet reviewed by a person. The catalog can be loaded into the database (see [below](#dish-catalog)), but no API route, ranking or screen uses it yet. (The personal build bundles the lunch-pick data file, which was built from the full catalog; it does not read the files in `catalog/`.) Both versions were built under rules v1.1; how versions are numbered and measured is in D053.
+The full catalog and the pipeline that made it are kept outside this repository. Catalog 1.0 has 5,495 dishes; [catalog 1.1](catalog/README.md#catalog-11) has 10,000 and does not meet the pass mark in D053, a gap the owner accepted. This repository has the rules, the run report for 1.0 and a [500-dish sample](catalog/catalog-sample.json) of it. Every record is generated and not yet reviewed by a person. The catalog can be loaded into the database (see [below](#dish-catalog)), and the API's dish search and dish suggestions read it; no app screen does yet. (The personal build bundles the lunch-pick data file, which was built from the full catalog; it does not read the files in `catalog/`.) Both versions were built under rules v1.1; how versions are numbered and measured is in D053.
 
 ## Tech stack
 
@@ -100,7 +101,7 @@ Local-development sign-in only starts when the app environment is local or test 
 
 ### Dish catalog
 
-Optional: nothing in the API or the app uses it yet. You need the full catalog file, which is not in this repository. Run `alembic upgrade head` first.
+Optional: only the dish routes use it, and the app does not call them yet. You need the full catalog file, which is not in this repository. Run `alembic upgrade head` first.
 
 ```bash
 cd services/api
@@ -122,7 +123,7 @@ It exits with 0 for a pass, 1 for a fail and 2 when a file cannot be used, for e
 
 ### Provider menus
 
-Optional: no API route, ranking or screen uses them. This stores the menus of a MealMe pull, a folder that is not in this repository (menus are third-party content; never commit one). MealMe has not confirmed that its content may be stored (D042). Run `alembic upgrade head` first, and load the catalog release the pull's `dish_matches.csv` files were made with.
+Optional: only dish suggestions use them, once reviewed and published. This stores the menus of a MealMe pull, a folder that is not in this repository (menus are third-party content; never commit one). MealMe has not confirmed that its content may be stored (D042). Run `alembic upgrade head` first, and load the catalog release the pull's `dish_matches.csv` files were made with.
 
 ```bash
 cd services/api
@@ -147,7 +148,7 @@ A purge removes the menu items and source rows, but not always the place. A plac
 
 ### Dish offerings
 
-Optional: no API route, ranking or screen uses them. This maps the stored menus to catalog dishes, takes your review, and publishes what you approve. The choices behind it are in D057.
+Optional: only dish suggestions use them. This maps the stored menus to catalog dishes, takes your review, and publishes what you approve. The choices behind it are in D057.
 
 ```bash
 cd services/api
@@ -167,6 +168,11 @@ uv run --frozen python -m jobs.review_offerings.review decide offerings.csv
 # 3. Publish what is approved (add --apply). `unpublish` takes it back.
 OFFERING_PUBLISHABLE_SOURCES=mealme \
   uv run --frozen python -m jobs.review_offerings.review publish --store <area>/<slug>
+
+# 4. List the dishes that two people did not enjoy at one restaurant. Nobody gets
+#    them until you resume them (add --apply).
+uv run --frozen python -m jobs.review_offerings.review paused
+uv run --frozen python -m jobs.review_offerings.review resume <offering id>
 ```
 
 - `decision` is `approve` or `reject`; `answer` is a dish number or `none`. Empty rows are skipped, so a sheet can be done in parts.
@@ -174,6 +180,7 @@ OFFERING_PUBLISHABLE_SOURCES=mealme \
 - No source may be published until `OFFERING_PUBLISHABLE_SOURCES` names it, because no source has granted the right.
 - Loading a newer menu withdraws that restaurant's offerings until you map again.
 - After a catalog merge, an offering that moved to another dish waits for your review again and is not published (D057). Lines that a merge joined to an already approved offering appear only on an `--status approved` sheet, so nothing prompts you for them, and they publish nothing until you review that offering again.
+- `resume` records that you looked. It then takes two people's new answers to pause the dish again. To take a paused dish away for good, reject it (`offerings ... --status approved`, then `decide`).
 - The sheets hold menu content from outside sources. Never commit one.
 
 To score the mapping against lines labelled by hand (no database; the format is in `app/offerings/evaluation.py`, with an invented example in `tests/data/`):
@@ -184,6 +191,27 @@ uv run --frozen python -m jobs.evaluate_menu_mapping.evaluate \
 ```
 
 It only reports unless you add `--min-precision` or `--min-recall`: no pass mark is decided (open question 17).
+
+### Pilot restaurants
+
+Dish suggestions also need each restaurant's pilot area, its opening hours and the owner's yes or no (D064). Load the menus first. The folder holds `places.csv`, `hours.csv` and `exclusions.csv`; the top of `jobs/load_place_facts/loader.py` lists their columns.
+
+```bash
+cd services/api
+
+# Report only. Add --apply to load.
+DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev \
+  uv run --frozen python -m jobs.load_place_facts.loader /path/to/folder
+```
+
+It replaces what is stored for the restaurants listed and leaves the others. The area must be an id from `app/places/areas.json`. `places.csv` may also have the columns `exact_point` and `chain`, yes or no: whether the stored location is the restaurant's own address, and whether it is a chain (D072). An empty yes or no keeps the earlier answer. A restaurant without hours is never suggested. Never commit these files.
+
+The list of areas comes from the app. After it changes there, copy it to the server (no database needed):
+
+```bash
+cd services/api
+uv run --frozen python -m jobs.build_area_list.builder ../../apps/mobile/src/personal/area/areas.json
+```
 
 ### Mobile app
 
@@ -258,7 +286,7 @@ The restaurant data is private, so it is not in this repository. You copy it int
 
    The build profile is `server` (`npx eas-cli build -p ios --profile server`). It needs four EAS environment variables in the `production` environment, listed in `apps/mobile/.env.example`: the API address, the Supabase address and publishable key, and the privacy policy address. The dish data file is still bundled, for the map. Your position never leaves the phone; the server gets the lunch area and the chosen restaurant, which hints at where you are.
 
-What it does: the home screen has three tabs, Map, Today and You (D065). Today fills one screen with the pick: its painting, name and home country's flag, the restaurant, the listed price and closing time. Slide the bar (or tap it) to go; you have five seconds to undo. Swipe up (or tap the pill) for the next pick, up to three per lunch. Tap the time to change it. Map shows 13 dishes a day in five flavor regions: in color if you've tried them, in pencil if not. You has your latest lunches, the dishes you love (each can be removed) and the settings. An optional setting keeps the pick face down until you turn it over. Picks come from one lunch area, which follows the phone's location while the app is open or is picked by hand (during setup or in You); only the area's name is kept (D069). The list has the areas with dishes in your data file; with more than 12 it can be searched by area, city or county (D071). While it follows the phone, today's picks favor places within a walk, also just across the area's border, and the card says how long the walk is (D070); the distances are worked out on the phone and never saved. The weekday lunch reminder (turn it on during setup or in You; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens Today. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?" (both on the home screen, at any time on the lunch's own day or later, after which the map shows the dish's town in color; D067, D073), and a journal of dishes and the restaurants you've been to. In a build with `EXPO_PUBLIC_NOSH_MAP_TEST=1`, You → Developer → Replay onboarding shows the setup again without saving anything. Erase everything from You. Deleting the app deletes its data.
+What it does: the home screen has three tabs, Map, Today and You (D065). Today fills one screen with the pick: its painting, name and home country's flag, the restaurant, the listed price and closing time. Slide the bar (or tap it) to go; you have five seconds to undo. Swipe up (or tap the pill) for the next pick, up to three per lunch. Tap the time to change it. Map shows 13 dishes a day in five flavor regions: in color if you've tried them, in pencil if not. You has your latest lunches, the dishes you love (each can be removed) and the settings. An optional setting keeps the pick face down until you turn it over. Picks come from one lunch area, which follows the phone's location while the app is open or is picked by hand (during setup or in You); only the area's name is kept (D069). The list has the areas with dishes in your data file; with more than 12 it can be searched by area, city or county (D071). While it follows the phone, today's picks favor places within a walk, also just across the area's border, and the card says how long the walk is (D070); the distances are worked out on the phone and never saved. The weekday lunch reminder (turn it on during setup or in You; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens Today. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?" (both on the home screen, at any time on the lunch's own day or later, after which the map shows the dish's town in color; D075, D073), and a journal of dishes and the restaurants you've been to. In a build with `EXPO_PUBLIC_NOSH_MAP_TEST=1`, You → Developer → Replay onboarding shows the setup again without saving anything. Erase everything from You. Deleting the app deletes its data.
 
 After adding or changing a painting in `apps/mobile/assets/dishes/`, cut it out with `apps/mobile/scripts/cut_dishes.py` (its header says how), then run `npm run gen-dish-images` from `apps/mobile`.
 
@@ -326,6 +354,69 @@ npm run typecheck && npm run lint && npm test -- --runInBand
 npx expo install --check && npx expo-doctor
 ```
 
+## Deploy the API
+
+The API runs on one small Fly.io machine with the Supabase project's Postgres (D030), first deployed on 2026-12-24. For a later deploy, only step 3 is needed. Run everything from `services/api`, signed in to the [Fly command-line tool](https://fly.io/docs/flyctl/install/).
+
+**1. Prepare the database, before the first deploy.** In the Supabase SQL editor:
+
+```sql
+create extension if not exists postgis with schema extensions;
+create extension if not exists "uuid-ossp" with schema extensions;
+
+select e.extname, n.nspname from pg_extension e
+join pg_namespace n on n.oid = e.extnamespace
+where e.extname in ('postgis', 'uuid-ossp');   -- both must say: extensions
+```
+
+PostGIS must not be in `public`: anyone with the app's publishable key could then change its tables. The migrations refuse to run until it is in `extensions`. It can't be moved, so if it is elsewhere and nothing uses it yet, drop it and create it again.
+
+**2. Create the app and set its secrets.** The name is a placeholder; to change it, use the new name here and in `fly.toml`.
+
+```bash
+fly apps create nosh-api-winston
+fly secrets import --stage
+```
+
+The second command waits for input. Paste these lines with the real values, press Return, then Ctrl-D. This keeps the values out of your shell history.
+
+```
+DATABASE_URL=postgresql://postgres:<password>@db.<project>.supabase.co:5432/postgres?sslmode=require
+SUPABASE_URL=https://<project>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<service-role or secret key>
+```
+
+- Copy the connection string from Supabase's **Connect** dialog and add `?sslmode=require`. Use the **direct connection** (IPv6 only, without Supabase's IPv4 add-on) or the **session pooler** (IPv4, user `postgres.<project>`). Both use port 5432. Never use the transaction pooler on port 6543: it breaks the API's prepared statements.
+- Percent-encode special characters in the password: `@` is `%40`, `/` is `%2F`, `#` is `%23`, `%` is `%25`.
+- Add no other options to the address: the API's driver rejects ones such as `application_name`.
+- `sslmode=require` encrypts the connection but does not check the server's identity. `verify-full` would, but needs Supabase's certificate in the image; not set up.
+- A project still on the legacy shared JWT secret also needs `SUPABASE_JWT_SECRET`.
+- Never set `AUTH_LOCAL_DEV`. The server refuses to start with it in production.
+
+**3. Deploy and check.**
+
+```bash
+fly deploy --ha=false    # one machine; the default makes two
+curl https://nosh-api-winston.fly.dev/health/live     # the server is up
+curl https://nosh-api-winston.fly.dev/health/ready    # it reaches the database
+fly logs
+```
+
+Each deploy first runs `alembic upgrade head` in a temporary machine. If that fails, the deploy stops and the running version stays. The machine stops when idle, so the first request after a pause takes longer (not yet timed on Fly.io).
+
+A new database is empty, and both checks pass anyway: load the catalog, restaurants and menus next. On Supabase's Free plan a project pauses after about a week with little database activity; `/health/live` stays green, but requests fail until it is resumed in the dashboard.
+
+The image has no batch jobs. Run those from your own machine with `DATABASE_URL` set to the same database; use the session pooler if your network has no IPv6.
+
+**Roll back** to an earlier image:
+
+```bash
+fly releases --image
+fly deploy --ha=false --skip-release-command --image <image from the list>
+```
+
+`--skip-release-command` is needed when the newer version added a migration, because the older image doesn't know that migration and would fail. This rolls back the code only; the database keeps the newer schema, so check that the older code can run on it. Avoid `alembic downgrade` in production: it can delete data, and below `0002` it opens the tables to Supabase's Data API again.
+
 ## Project structure
 
 ```
@@ -334,17 +425,18 @@ services/api/
     api/              Version 1 router
     auth/             Supabase token checks, identity deletion and the local-development adapter
     schedules/        Meal schedule
-    catalog/          Dish catalog: tables, checks, loading, merges, batch scoring
+    catalog/          Dish catalog: tables, checks, loading, merges, batch scoring, search
     menus/            Provider menu items: table, reading a pull, loading, purge
     offerings/        Dish offerings: mapping menu lines, review, publishing, scoring
-    places/           Restaurant data, PostGIS filtering, "been here" state
-    recommendations/  policy_v0 ranking engine (pure functions)
+    places/           Restaurant data, PostGIS filtering, "been here" state, pilot restaurants' hours, areas
+    recommendations/  Ranking (pure functions): policy_v0 for restaurants, dish_v2 for dishes, food limits
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
-    visits/           Confirmation, ratings, history, monthly progress
-    users/            Profile, and deletion of product data or the whole account
+    meals/            What was eaten after a Go on a dish: answers, corrections, journal, paused dishes
+    visits/           Restaurants: confirmation, ratings, history, monthly progress
+    users/            Profile, onboarding answers, and deletion of product data or the whole account
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
-  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, menu mapping, offering review, mapping scorer)
+  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, pilot restaurant facts, area list, menu mapping, offering review, mapping scorer)
   alembic/            Database migrations
   tests/              Unit and integration tests
 apps/mobile/
@@ -368,10 +460,10 @@ docs/                 Historical research and early design notes (not canonical)
 - **Suggestions only when you open the app.** There are no push notifications yet; the database has tables for them, but there is no sending worker.
 - **No reminder after Go.** The confirmation screen opens right after Go; "Remind me later" just closes it.
 - **API-only features.** Place-state edits and rating corrections exist in the API, but the app has no screens for them.
-- **Price ceiling not applied.** You can set one in the app, but ranking doesn't use it yet.
+- **Price ceiling not applied.** The app sets the old 1 to 4 ceiling, which is accepted and unused. Dish suggestions use a limit in dollars (`price_limit_cents`), which the app does not show yet.
 - **No offline retry.** Failed writes are not queued for retry.
-- **Dishes only in the personal build.** The normal app still suggests restaurants. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
-- **Not shipped.** It runs locally. Hosting and a TestFlight build for testers are still to come; only the owner's personal build is on TestFlight (`apps/mobile/eas.json`, profile `personal`), uploaded on 2026-12-16.
+- **Dishes only in the personal build.** The normal app still suggests restaurants. The server can suggest dishes, but none are published. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
+- **Not shipped.** The API is [deployed](#deploy-the-api), but no app build uses it. A TestFlight build for testers is still to come; only the owner's personal build is on TestFlight (`apps/mobile/eas.json`, profile `personal`), uploaded on 2026-12-16.
 
 ## Documentation
 

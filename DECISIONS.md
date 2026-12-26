@@ -5,7 +5,7 @@
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D055 and D057–D064 add to it. **The server product implements only the dish catalog** (D040, D046 and D053, Milestone 1) **and the first two pieces of Milestone 2**, provider menu items and dish offerings (part of D034, and D054), and no route or ranking uses them yet: the code still does what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D075 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -548,7 +548,7 @@ The identifier is permanent once the App Store Connect app record exists. The Go
 
 ## D030 — Host the API on Fly.io with Supabase Postgres
 
-- **Status:** Accepted (not yet deployed). D048 (2026-11-17) places the deployment in Milestone 6, because the notification worker needs a running server
+- **Status:** Implemented (deployed 2026-12-24, ahead of Milestone 6, where D048 had placed it; no app build uses it yet)
 - **Date:** 2026-10-26
 
 ### Decision
@@ -608,7 +608,7 @@ The agreed order of work is seven milestones, none started: (1) catalog schema, 
 
 ## D033 — North Star: confirmed personally-new dishes tried
 
-- **Status:** Accepted (not implemented). Amended by D044 (2026-11-12) — this stays as the separate discovery measure; for the San Mateo pilot the main behavioural measure is confirmed first-pick meals
+- **Status:** Partially implemented on the server 2026-12-24 (D068): each meal says whether its dish was new, apart from whether it was enjoyed. The measure itself is not calculated. Amended by D044 (2026-11-12) — this stays as the separate discovery measure; for the San Mateo pilot the main behavioural measure is confirmed first-pick meals
 - **Date:** 2026-11-10
 - **Supersedes:** D002
 
@@ -626,7 +626,7 @@ A dish the user tried and did not enjoy still counts as tried; a falling enjoyme
 
 ## D034 — Supply model: a published dish-offering index built offline
 
-- **Status:** Accepted. Partly implemented (2026-12-22, migration 0007): provider menu items with source, retrieval time and expiry, a loader for a MealMe pull, and a purge by source; (migration 0008) mapping to the catalog, the owner's review and publishing, with the choices recorded in D057. No real offering has been reviewed or published, and ranking does not read any of it. Amended by D064 (2026-12-23, not implemented): the pilot uses hours from restaurants' own sites, with no live check
+- **Status:** Accepted. Partly implemented (2026-12-22, migration 0007): provider menu items with source, retrieval time and expiry, a loader for a MealMe pull, and a purge by source; (migration 0008) mapping to the catalog, the owner's review and publishing, with the choices recorded in D057. The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, and `dish_v1` ranks them (D067). Amended by D064 (2026-12-23, not implemented): the pilot uses hours from restaurants' own sites, with no live check
 - **Date:** 2026-11-10
 - **Supersedes:** D021, D022, and D027 as the supply model
 
@@ -694,7 +694,7 @@ The code today does the opposite: candidate building excludes every place marked
 
 ## D037 — Sessions: Go is final; the system may replace only unanswered proposals
 
-- **Status:** Accepted (not implemented)
+- **Status:** Partially implemented on the server 2026-12-24, for dish suggestions (D067) and for saying "I ate something else" (D068). Not built: the notice about an accepted dish, and any app screen
 - **Date:** 2026-11-10
 
 ### Decision
@@ -712,11 +712,11 @@ The code today does the opposite: candidate building excludes every place marked
 
 ### Consequences
 
-Proposals need a way to be marked superseded by the system, with a reason, distinct from the user's responses. Today, Go closes the session and a repeat request returns the existing session; no system supersession exists.
+Proposals need a way to be marked superseded by the system, with a reason, distinct from the user's responses. Built for dish proposals on 2026-12-24 (D067); restaurant proposals are never superseded.
 
 ## D038 — Confirmation is one transaction; rewards follow the facts
 
-- **Status:** Accepted (not implemented). Amended by D063 (2026-12-23): a dish pinned in onboarding counts as already tried
+- **Status:** Partially implemented on the server 2026-12-24 (D068): dish experiences, novelty and appended corrections, with one commit per request. Not built: rewards, and the change of the older services to one commit per request. Amended by D063 (2026-12-23): a dish pinned in onboarding counts as already tried
 - **Date:** 2026-11-10
 
 ### Decision
@@ -841,7 +841,7 @@ No paid feed is committed to. The budget is decided after the experiment, as a n
 
 ## D044 — Pilot promise, a ready pick, and what the pilot measures
 
-- **Status:** Accepted (not implemented). The parts listed under "Assumptions to test" are hypotheses, not agreed facts
+- **Status:** Partially implemented on the server 2026-12-24 (D068): a confirmed meal says whether it was the first pick. Not built: the rest, and the measure itself (question 28). The parts listed under "Assumptions to test" are hypotheses, not agreed facts
 - **Date:** 2026-11-12
 - **Amends:** D033 and D035
 
@@ -1540,7 +1540,7 @@ A simulation of 5,040 lunches (120 invented users for six weeks each) through th
 
 ## D063 — Onboarding: food limits and loved dishes
 
-- **Status:** Accepted 2026-12-23 by the owner (not implemented)
+- **Status:** Implemented on the server 2026-12-24 (D067); app screens behind a setting that is off by default (D074). Accepted 2026-12-23 by the owner
 - **Date:** 2026-12-23
 - **Relates to:** D032, D033, D039, D040, D053, D057; open questions 10 and 20. **Amends:** D038 (pins count toward novelty and taste)
 
@@ -1573,7 +1573,7 @@ A simulation of 5,040 lunches (120 invented users for six weeks each) through th
 
 ## D064 — Dish ranking: the starting rules for the pilot
 
-- **Status:** Accepted 2026-12-23 by the owner (not implemented). The familiar/new mix is a starting setting only; question 6 stays open (D044)
+- **Status:** Implemented on the server 2026-12-24 (D067, D068), except notifications (Milestone 6). No app screen yet. Accepted 2026-12-23 by the owner. The familiar/new mix is a starting setting only; question 6 stays open (D044)
 - **Date:** 2026-12-23
 - **Relates to:** D032, D036, D037, D038, D041, D044, D052, D055, D057, D063; open questions 4, 6, 7, 8, 9, 21, 23 and 24. **Amends:** D026 (the price scale) and D034 (no live check in the pilot)
 
@@ -1645,8 +1645,8 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 ### Consequences
 
 - Nosh will not know about a surprise closure during the pilot.
-- `meal_schedules.price_ceiling` (1 to 4) needs a migration to a dollar limit, with matching API and app changes.
-- The published index needs stored opening hours per branch and the owner's yes or no per restaurant. Neither exists.
+- `meal_schedules.price_ceiling` (1 to 4) is replaced by a dollar limit, `price_limit_cents` (D067). The app still needs its change.
+- The published index needs stored opening hours per branch and the owner's yes or no per restaurant. Tables and a loader for both exist (D067); the facts still have to be gathered.
 - The ranking weights that turn these rules into scores are set when the policy is built, and are versioned with it (D041).
 - The owner's yes or no and the hand check of hours do not scale to a second area.
 
@@ -1663,7 +1663,7 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - **The rules behind the pick are unchanged:** ranking, history, the five-second undo, one week of rest and the reminder use the same code and the same stored data as the lunch ticket. Distance is not shown, because the data has none.
 - **The map** shows 13 towns a day and turns over at 3 PM with Today. Only the last day's set is stored, under the new key `nosh.personal.map.v1`.
 - **The old lunch ticket** stays in the repository, unused (`src/personal/legacy/`), until the new screen has proved itself on the phone.
-- **Not redesigned yet** (onboarding and the after-lunch questions followed in D067): onboarding, the after-lunch questions, the full journal and the pick's details keep their old layout, in the new fonts and colors.
+- **Not redesigned yet** (onboarding and the after-lunch questions followed in D075): onboarding, the after-lunch questions, the full journal and the pick's details keep their old layout, in the new fonts and colors.
 
 ### Defaults (the agent's choices, awaiting the owner)
 
@@ -1713,44 +1713,106 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - The map's region rules (D065) are unchanged. Most of the new pizzas fall in Curry and comfort, beside Pizza Margherita, which was there already.
 - A restaurant without opening hours is in the data but is never suggested.
 
-## D067 — Personal mode: onboarding and after lunch in the taste map design
+## D067 — Dish onboarding and suggestions on the server: the choices behind the code
 
-- **Status:** Implemented 2026-12-24, for the personal build only (D051). The owner approved the design (D056) and asked for these parts in the TestFlight build. Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Status:** Implemented 2026-12-24; choices by the agent, awaiting the owner. What it lists as waiting for confirmed meals was built the same day (D068)
 - **Date:** 2026-12-24
-- **Relates to:** implements the next part of D056; amends D065 (its "Not redesigned yet" list and the rule that the map stays put within a day); keeps D037, D038, D050, D051, D055, D062 and D066
+- **Relates to:** D032, D034, D036, D037, D041, D046, D057, D061, D063 and D064
 
 ### Decision
 
-- **Onboarding** has four steps: welcome, pin the dishes you love, the weekday nudge, and the first pick, reached by a flight over the map. "Change dishes" in You opens the pin step alone.
-- **After lunch** happens on the home screen, not on a separate one: "On your way" (dine in, takeout, delivery, and "I'm back"), "Did you eat it?", "Did you enjoy it?", then the map pulls back and the new town turns to color. The reminder pill for an unanswered lunch opens the same questions.
-- **What is recorded is unchanged:** the same events with the same IDs, the same settings and the same five-second undo. Tests drive the old and the new screens and compare what they store.
-- **Replay onboarding,** in You under Developer, shows the whole flow on storage in memory. It saves nothing and schedules no reminder. It exists only in builds with `EXPO_PUBLIC_NOSH_MAP_TEST=1`.
-- **Not redesigned yet:** the full journal and the pick's details.
+D063 and D064 say what to build. These are the choices made while building it. `ARCHITECTURE.md` has the tables and routes; `RECOMMENDATIONS.md` section 3.10 has the numbers.
 
-### Defaults (the agent's choices, awaiting the owner)
+**Suggestions**
 
-| # | Choice |
-|---|---|
-| 1 | A half-typed answer to "What did you eat?" is kept until the app closes. (D073: the question itself closes when its day ends.) Tapping a reminder while changing pinned dishes drops unsaved changes, as before |
-| 2 | Dine in, Takeout and Delivery wait until the five seconds to undo are over, because Go is not saved before that |
-| 3 | "On your way" shows the restaurant, time, address and price, and no walking time, because the data has none. A pick for the next day says "Set for tomorrow" |
-| 4 | On the after-lunch map, "dishes tried" and countries count pinned dishes as well as eaten ones; You still counts lunches only (D073: You counts the same way). A typed dish that Nosh does not know counts once, with no country and no town |
-| 5 | The titles after lunch are "New to you!", "Now you know", "Good lunch" and "Fair enough". "Opens a road" shows only when the likeness data supports it. The first answer is final: there is no "Change answer" |
-| 6 | The line about the next pick says it appears after 3 PM, and adds the nudge's day and time when it is on |
-| 7 | A dish just eaten joins today's map at once in place of another town, unless today's first pick holds its spot |
-| 8 | The reminder pill stays under the tabs; the mockup had it above the sheet |
-| 9 | Pinning offers 40 dishes, painted ones first, then the most familiar; search looks at dish names only. At least one pin is needed the first time, none when changing them |
-| 10 | The small map while pinning shows 14 towns. A second dish on a taken spot borrows a free one in its region, so its place on the home map can differ |
-| 11 | "Not now" keeps the nudge's time and leaves it off. Its days are plain text, Monday to Friday |
-| 12 | The first pick lands face up, and says which pinned dish it eats like, even before the first lunch |
-| 13 | The back arrow while changing pinned dishes leaves without saving |
-| 14 | In the replay the first pick can only be looked at, and "Finish preview" ends it |
+1. **A named area, never a point.** A request with `area` (a pilot area) gives dishes, by `dish_v1`. One with `location` gives restaurants as before. Exactly one of them is sent. This does not settle the meal area (question 11).
+2. **The meal moment** is now or the window's start, whichever is later, and never past the window's end. Opening hours, and the closing time on the card, are read in the meal schedule's time zone; the pilot assumes the restaurant's is the same. Question 26 (the scheduled eating time) stays open.
+3. **No queue.** Each dish pick is ranked afresh from current data. Only POST replaces a pick that can no longer be eaten; GET never writes. POST also looks again when an earlier look found nothing.
+4. **Three answered picks per meal.** A pick the system replaced does not count, but it counts as shown.
+5. **Answering a pick that is no longer possible:** Go gets `409 proposal_stale`, and so does any answer to a pick already replaced. Another and Not today still work on one not yet replaced. Repeating an Another gives the pick that is open now, not one replaced since.
+6. **Nothing copied from the menu.** Prices and menu wording are read live. After a purge the dish and restaurant stay in the history, without them.
+7. **A one-meal price increase** applies to that session only.
+8. **A meal removed from the schedule or turned off** picks nothing new, but its session can still be finished. POST returns the session as it is. Another ends it as `exhausted`, and Not today works as always. Go still checks the pick: a meal that is only turned off has the time and price limit to do so, and a removed one does not, so Go gets `409 proposal_stale`, again after a repeated POST. A price increase gets `422`. When the meal is back on, the session goes on.
+9. **One dish pick at a time per user.** Lunch and dinner opened at the same moment cannot offer the same dish: every request that may pick first locks the user's profile row, then the meal's schedule row, then the session. Deleting the user's data takes the same lock first.
+
+**Food limits**
+
+10. **When in doubt, hide.** The catalog's facts and the reviewed menu lines are both checked against word lists, with a short list of false friends ("oyster mushroom"). Some harmless dishes are hidden: "vegetarian chicken", and kimchi for people who avoid fish or shellfish. The words are those of the cuisines common on US menus, in Latin letters, with short lists in Chinese and Korean. A burger is beef unless the words before it say otherwise ("turkey burger"). A claim such as "suitable for vegetarians" never lifts a limit. Cheese is not treated as meat, although some is made with animal rennet.
+11. **Any line hides the dish.** If one reviewed menu line of an offering shows a limited food, the whole offering is hidden.
+12. **Menu sections are not read.** The only current source fills `section` with the names of option groups ("Add extras"), which say nothing about what a dish contains. A source with real sections ("From the sea") would need them read.
+
+**Restaurants and prices**
+
+13. **Pilot facts come from CSV files** (`jobs/load_place_facts`): area, the owner's yes or no, hours, and dishes that are not a meal there. No answer yet does not block a restaurant; publishing is still the gate. Missing hours do block it. Nothing enforces the monthly check of hours; the job prints the dates.
+14. **A purge can remove these facts.** They go when the purge removes the place, and are loaded again from the CSV files. Keeping the place for them would keep its provider name and address.
+15. **The lowest reviewed price counts,** leaving out lines named as a children's portion, a tray or a pan. A dish with only such lines is not suggested. Below $4 or above $80 looks wrong, and the offering is held back for everyone.
+16. **Holidays:** New Year's Day, Memorial Day, Independence Day, Labor Day, Thanksgiving and Christmas Day, on the day itself only.
+
+**Ranking**
+
+17. **Similarity** is the lunch-pick prototype's formula. 0.45 and above is familiar; 0.22 and above is adjacent. A near-copy of a loved dish is never "broader", and neither is a dish that shares a cuisine tag with one the user has tried. That second rule is stricter than D064's "three of the last five meals", and covers it.
+18. **"The next two lunches"** after eating at a restaurant is read as the next two meals. Every third day with an Another on a dish starts a new 60-day rest.
+19. **`price_ceiling` stays** in the schedule, accepted and unused, so the current app keeps working.
+
+### Alternatives rejected
+
+- **A stored queue, as for restaurants:** it would go stale during a meal, and would have to be rebuilt after a price increase.
+- **Loosening all of Nosh's rules at once:** it would drop the taste match when bringing back a shown dish was enough.
 
 ### Consequences
 
-- An address that opened the old after-lunch screen (`/personal/confirm`) now opens the questions on the home screen.
-- If the map cannot load, the questions and onboarding still work, without it.
-- An after-lunch answer is ignored for the first 0.4 seconds after its question appears. Answers are final and each question's buttons take the place of the last one's, so the second half of a double tap could otherwise record an answer nobody gave.
+- **Not built:** notifications (Milestone 6), and any screen that uses this. Confirmed meals and the pause after two people did not enjoy a dish were added by D068.
+- Regions follow home countries, and chicken tikka masala is British. The cuisine rule in choice 17 keeps palak paneer from counting as far afield for someone who loves it.
+- Dish frequencies are cached in the process. A fact changed with SQL affects them only after a restart, a new release or a change in the number of dishes.
+
+## D068 — After-meal answers on the server: the choices behind the code
+
+- **Status:** Implemented 2026-12-24; choices by the agent, awaiting the owner
+- **Date:** 2026-12-24
+- **Relates to:** D033, D036, D037, D038, D039, D044, D046, D048, D057, D061, D063, D064 and D067; open questions 13, 16 and 28
+
+### Decision
+
+D038 and D064 say what to build. These are the choices made while building it. `ARCHITECTURE.md` has the tables and routes.
+
+**Answers**
+
+1. **Three outcomes:** ate the pick, ate something else, did not go. Only a dish pick with a Go can be answered. The app decides when a meal is due; the server does not check the time.
+2. **The first answer stays.** A repeat returns the stored meal, even if it says something else, so the app can safely send it again (D048). A change is a correction, with a key the app makes. The same goes for "did you enjoy it?", where skipping is an answer too.
+3. **A correction is the whole answer again,** enjoyment included: null there means skipped. Correcting to "did not go" takes the meal back. One that changes nothing is stored too, so that a late repeat of its key cannot undo a newer correction.
+4. **Something else** is a catalog dish or typed words. Typed words that are exactly one dish's name, or else exactly one dish's alias, ignoring case, become that dish. Other words stay as typed: spaces and curly apostrophes are tidied, and 120 characters is the most. If the dish turns out to be the pick, the outcome is "ate the pick".
+5. **The dish list for "something else"** is what the restaurant has in the published index now, the paused ones included, because someone may have eaten one.
+6. **Every meal is at the pick's restaurant,** also when the user ate something else.
+
+**What is worked out from the answers**
+
+7. **New** means: not pinned when the meal was first confirmed, and no meal confirmed earlier was the same dish. "Earlier" is the order of confirming, not of the meals. Dishes are the same by number after any merge, or by name, ignoring case, if one is in the user's own words. It is worked out each time, so a correction can change it for other meals too. Typed words are not matched again when the catalog gains a name for them.
+8. **Pins.** The mark is made at the first answer. For a corrected dish it looks for a pin that is at least as old as that answer. A dish named earlier for the same meal keeps the mark it had. The server does not remember removed pins, so a pin that was removed before a correction to that dish does not count. Pin marks and outcomes are as they were when answered: merging two dishes later does not turn "something else" into "the pick".
+9. **First pick** means that the user ate the pick, and no other pick of that meal was answered before it. A pick that the system replaced does not count against it. The counting rule for the pilot's measure stays open (question 28).
+10. **The journal lists every answer,** "did not go" included, so that the app can offer to correct it. The order is by the day of the meal.
+
+**What suggestions learn**
+
+11. **No answer, or a skipped one, is neither liked nor disliked.** The dish still counts as eaten and tried.
+12. **A dish in the user's own words** counts only for its restaurant, which ranks lower for two meals. It teaches nothing about taste.
+13. **Two people pause a dish.** If the current answers of two different users say that they did not enjoy the same dish at the same restaurant, nobody gets it. An open pick of it is replaced as `unpublished`. `jobs/review_offerings` lists the paused dishes and how many people, never who, and lets one be suggested again. Only the time of that look is stored; it then takes two people's answers given after it to pause the dish again. A dish that is not paused cannot be resumed, so one person's answer is not wiped out by mistake.
+14. **The pause follows the answers.** A changed answer, or a user who deletes their data, can lift it. If a menu change removes the offering and it comes back later, the owner's look is lost and old answers count again.
+
+**Restaurant history**
+
+15. **`POST /v1/visits` refuses a dish pick** (`422 dish_proposal`). Visits and place states are neither read nor written for a meal (D036).
+
+### Alternatives rejected
+
+- **Storing "new" and "first pick" with the meal:** a correction or a merge would leave them wrong.
+- **Storing the pause:** it could disagree with the answers after a correction or a deletion.
+- **Adding typed dishes to the catalog:** nobody would have checked them.
+
+### Consequences
+
+- **Not built:** rewards, cosmetics and the avatar (question 16, and whether a pin makes its country tried, D063); the change of the older restaurant services to one commit per request; the notice about an accepted dish that is no longer available; storing dine in, takeout or delivery (D050); notifications; and any app change. The app's stored and retried confirmation (D048) is not built either.
+- Meals go with product data and with the account. A purge of menus keeps them, because they hold no menu wording or price.
+- The journal and every answer load all of the user's meals, because "new" depends on them. That is at most two meals a day.
 
 ## D069 — Personal mode: the lunch area, from the phone's location or picked by hand
 
@@ -1856,11 +1918,76 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - The app keeps in memory which restaurants the phone has left behind, until the next exact position, an area picked by hand, or Erase. Like the distances, it is never saved. After a restart, passes from the area just left count again until the phone has said where it is.
 - A larger file makes the app larger and its first start slower. How much can only be measured on an iPhone.
 
+## D072 — Picks near the user: the server offers, the phone chooses
+
+- **Status:** Implemented on the server 2026-12-25; choices by the agent, awaiting the owner. The app does not use it yet
+- **Date:** 2026-12-25
+- **Relates to:** D034, D037, D057, D061, D064, D067 and D068; open questions 11 and 26. D069 and D070 (personal mode) are the same idea on the phone alone
+
+### Decision
+
+**The position never leaves the phone.** The phone sends an area's name. The server answers with a list of dishes, each with its restaurant's point. The phone measures the way to each and sends back the one it wants. The chosen restaurant hints at where the user is, and the server stores it with the pick, as it does for every pick.
+
+**Areas**
+
+1. **The list ships with the server** (`app/places/areas.json`), made from the app's list by `jobs/build_area_list`. Ids are permanent; the job refuses a list that lost one.
+2. **Two areas are neighbors** when the center of either is within 7 km of one of the other's points: the app's 5 km around an area, plus 2 km from the phone. From center to center, about a third of the areas would have no neighbor although they touch one. So the list keeps the app's points beside the center.
+3. **`GET /v1/areas`** lists areas with a dish for lunch at a place with hours. `ready` means at least 8 such places and 15 different mains.
+
+**Options**
+
+4. **`POST /v1/suggestion-options`** only reads. It returns what the next pick could be: one kind, one loosening step, best first, at most 60. The first is what the server would pick by itself. Both come from one function, `rank()`.
+5. **Neighbors add places, they do not steer.** The area itself decides the kind and how far Nosh's rules loosen. Only when it has nothing do the areas around decide.
+6. **The area itself keeps up to half of the 60.** Otherwise the many places around could push out all that are close by.
+7. **Only places marked `exact_point` get a point,** and only those are offered from a neighboring area.
+8. **While a pick is open the list is empty,** unless opening the session again would replace that pick. `after_another` asks for what could follow an Another on the open pick; without it the phone could never know the options for its second and third pick, because Another changes the kind.
+
+**The choice**
+
+9. **`offering_id` is a wish.** It is used if it is among the options at that moment (nearby places included, and also past the 60 listed). If not, the server takes its own first choice in the area itself. Only Another may carry one.
+10. **Replays ignore it.** An open pick stays, and a repeated Another gives what is open now, as before.
+11. **A pick may be in the session's area or a neighbor of it.** It is checked like any other. Taking the `exact_point` mark away does not replace it.
+
+**Moving**
+
+12. **A POST with another area moves the session,** until Go or Not today. An open pick that is neither in the new area nor in a neighbor is replaced, with the reason `area_changed`. Answered picks still count toward three. While the meal is off, nothing moves. An area without restaurants gets `422`, also when the session exists; before, a repeated POST ignored the area.
+
+**Ranking (`dish_v2`)**
+
+13. **A chain's score counts 0.7.** Independent restaurants come first, and a chain still fills in. The mark comes from the place facts. It does not count against the least score of a kind.
+
+**The next lunch**
+
+14. **Any date is accepted ahead of time** if the meal is on and the date is one of its active days. So the app can open tomorrow's lunch from 3 PM, and Monday's on Friday. Nothing had to change. The pick is checked against the hours of the lunch's own day, at the window's start.
+
+**A higher price** (added after the first review)
+
+15. **A price raise may carry an `offering_id`,** by the same rules as opening a session. With `price_limit_cents`, the options list what a raise to that amount would give, and refuse the amounts that a raise refuses. An open pick stays, so then the list is empty.
+
+**The evening pick** (added after the first review)
+
+16. **A pick made before the day of its meal may give way on that day.** It was chosen without knowing where the user would be. The app sends `repick` with an `offering_id`. It works only on the day of the meal, in the schedule's time zone, for a pick made on an earlier day, while nothing in the session was answered. Without a valid choice the pick stays.
+17. **The options with `repick` leave the open pick out of the count.** The list is made afresh, so the pick is in it only while its kind still has its turn. `repick` and `after_another` together get `422`.
+18. **The old pick counts as never shown.** Its reason is `closer_pick`. It does not count toward three, does not halve the dish's score for seven days, and does not affect the kind of the next pick. This is an exception to choice 4 of D067. It keeps its sequence number, so the new pick has the next one. The reason is `closer_pick` also when the old pick could no longer be eaten or the session moved, so that the options and the choice agree.
+19. **A repeat changes nothing,** because the new pick was made on the day itself. Choosing the same offering changes nothing either.
+
+### Alternatives rejected
+
+- **Sending the position, or distances, to the server:** it would hold where people are.
+- **Sending the whole area to the phone to rank there:** two rankings to keep the same, and taste history would have to go along.
+- **An error for a choice that is gone:** the user would wait for a second request to get lunch.
+
+### Consequences
+
+- The place facts file gains `exact_point` and `chain`. Without them no place has a point, and nothing from a neighboring area is offered.
+- The server's list must be made again when the app's list changes.
+- San Francisco with every place around it is the largest list. On invented data of the full size (5,000 places, 75,000 published dishes) it took about 4 seconds and 160 MB, and five at once 270 MB, more than the server's 256 MB. Look at this again before that much is published.
+
 ## D073 — Personal mode: small fixes after the review of 25 December
 
 - **Status:** Implemented 2026-12-25, for the personal build only (D051). Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
 - **Date:** 2026-12-25
-- **Relates to:** amends D052 (the reminder's last sentence), D065 (its default 12) and D067 (its defaults 1 and 4); keeps D037, D038, D055 and D070
+- **Relates to:** amends D052 (the reminder's last sentence), D065 (its default 12) and D075 (its defaults 1 and 4); keeps D037, D038, D055 and D070
 
 ### Decision
 
@@ -1938,6 +2065,47 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - The question iOS asks about location still says that only the area's name is kept. That stays true on the phone; the owner may want it to mention the server too.
 - The server can correct an after-lunch answer, but the app has no screen for it yet.
 
+## D075 — Personal mode: onboarding and after lunch in the taste map design
+
+- **Status:** Implemented 2026-12-24, for the personal build only (D051). The owner approved the design (D056) and asked for these parts in the TestFlight build. Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-24
+- **Relates to:** implements the next part of D056; amends D065 (its "Not redesigned yet" list and the rule that the map stays put within a day); keeps D037, D038, D050, D051, D055, D062 and D066
+
+This was D067 on the app branch until 2026-12-26, when the branch met the server's own D067. Older commit messages and builds call it D067.
+
+### Decision
+
+- **Onboarding** has four steps: welcome, pin the dishes you love, the weekday nudge, and the first pick, reached by a flight over the map. "Change dishes" in You opens the pin step alone.
+- **After lunch** happens on the home screen, not on a separate one: "On your way" (dine in, takeout, delivery, and "I'm back"), "Did you eat it?", "Did you enjoy it?", then the map pulls back and the new town turns to color. The reminder pill for an unanswered lunch opens the same questions.
+- **What is recorded is unchanged:** the same events with the same IDs, the same settings and the same five-second undo. Tests drive the old and the new screens and compare what they store.
+- **Replay onboarding,** in You under Developer, shows the whole flow on storage in memory. It saves nothing and schedules no reminder. It exists only in builds with `EXPO_PUBLIC_NOSH_MAP_TEST=1`.
+- **Not redesigned yet:** the full journal and the pick's details.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A half-typed answer to "What did you eat?" is kept until the app closes. (D073: the question itself closes when its day ends.) Tapping a reminder while changing pinned dishes drops unsaved changes, as before |
+| 2 | Dine in, Takeout and Delivery wait until the five seconds to undo are over, because Go is not saved before that |
+| 3 | "On your way" shows the restaurant, time, address and price, and no walking time, because the data has none. A pick for the next day says "Set for tomorrow" |
+| 4 | On the after-lunch map, "dishes tried" and countries count pinned dishes as well as eaten ones; You still counts lunches only (D073: You counts the same way). A typed dish that Nosh does not know counts once, with no country and no town |
+| 5 | The titles after lunch are "New to you!", "Now you know", "Good lunch" and "Fair enough". "Opens a road" shows only when the likeness data supports it. The first answer is final: there is no "Change answer" |
+| 6 | The line about the next pick says it appears after 3 PM, and adds the nudge's day and time when it is on |
+| 7 | A dish just eaten joins today's map at once in place of another town, unless today's first pick holds its spot |
+| 8 | The reminder pill stays under the tabs; the mockup had it above the sheet |
+| 9 | Pinning offers 40 dishes, painted ones first, then the most familiar; search looks at dish names only. At least one pin is needed the first time, none when changing them |
+| 10 | The small map while pinning shows 14 towns. A second dish on a taken spot borrows a free one in its region, so its place on the home map can differ |
+| 11 | "Not now" keeps the nudge's time and leaves it off. Its days are plain text, Monday to Friday |
+| 12 | The first pick lands face up, and says which pinned dish it eats like, even before the first lunch |
+| 13 | The back arrow while changing pinned dishes leaves without saving |
+| 14 | In the replay the first pick can only be looked at, and "Finish preview" ends it |
+
+### Consequences
+
+- An address that opened the old after-lunch screen (`/personal/confirm`) now opens the questions on the home screen.
+- If the map cannot load, the questions and onboarding still work, without it.
+- An after-lunch answer is ignored for the first 0.4 seconds after its question appears. Answers are final and each question's buttons take the place of the last one's, so the second half of a double tap could otherwise record an answer nobody gave.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -1954,9 +2122,9 @@ Numbers are stable, because other documents refer to them. When a question is an
 8. **Price ceiling (D026).** **Answered by D064 (2026-12-23):** a firm limit in dollars on the dish's menu price.
 9. **Response meanings for dishes.** **Answered by D064 (2026-12-23):** Another and Not today are not dislikes; only the after-meal answer changes taste. "Been here" leaves the card.
 10. **Explicit constraints.** **Answered by D063 (2026-12-23):** seven food limits under "Anything you don't eat?", and no allergy setting. The policy never overrides them.
-11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for the personal build by D069 (2026-12-25):** named areas, set by location or by hand; and by D070: distances are worked out on the phone and never stored.
+11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for dishes by D072 (2026-12-25):** the app sends a named area, and no position or distance reaches the server. **For the personal build by D069 and D070 (2026-12-25):** named areas, set by location or by hand; distances are worked out on the phone and never stored.
 12. **Notifications (D035, D044).** The pilot starts with a nudge about 15 minutes before the scheduled eating time, as a hypothesis to test (D044); the lasting send time is open. Also open: what a dish-naming notification may show, and whether it offers actions.
-13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog.
+13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog. **Chosen for now by the agent (D068), awaiting the owner:** the app gets the restaurant's other published dishes to choose from, or the user types a name. A typed name that is exactly one catalog dish is stored as that dish; any other stays as the user's own words, and nothing is added to the catalog.
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.
 15. **Legacy screens (D036).** What the app shows for frozen restaurant history, and when the visit and place-state write endpoints are retired.
 16. **Avatar and journal (D039).** What the avatar and its cosmetics are, and what a journal entry contains.
@@ -1969,9 +2137,9 @@ Numbers are stable, because other documents refer to them. When a question is an
 23. **Nothing eligible.** **Answered by D064 (2026-12-23):** Nosh loosens its own repetition and taste rules first, never the user's limits, price or opening hours; then it says that nothing fits.
 24. **Planned schema details.** How variants are represented relative to dishes: **answered by D046 (2026-11-17)** — no variant level; each version is its own dish with an optional link to one base dish. The rest is **answered by D064 (2026-12-23)**, under "Schema". It was: how a system-superseded proposal and its reason are recorded, separate from user responses (D037); whether appended corrections live on the dish experience or in a separate event structure (D038); and whether dish proposals keep filling the existing `proposals.place_id` and `cuisine_id` columns or those columns become nullable (the new offering reference itself is decided, D032).
 25. **Offerings and purged content (D034).** What happens to a published offering when the provider content behind it expires or is purged, and which data class an offering belongs to. **Answered by D057 (2026-12-22), rows 2 and 3:** an expired menu withdraws the offering at once, with no days of grace by default; an offering is derived from provider content, so a purge deletes it, with its review, unless another source supports it.
-26. **Scheduled eating time (D044).** The meal schedule stores a window with a start and an end. Whether "scheduled eating time" is the window's start, a new single time the user sets, or something else.
+26. **Scheduled eating time (D044).** The meal schedule stores a window with a start and an end. Whether "scheduled eating time" is the window's start, a new single time the user sets, or something else. Until then the server checks opening hours at the window's start, or now if that is later (D067).
 27. **Preparing the pick (D044).** How long before the meal the suggestion is prepared, how long a prepared pick stays valid, and what the user sees if they open the app before one exists.
-28. **Counting first-pick meals (D044).** The exact rule: which sessions are in the denominator, and how a first suggestion that the system replaced before the user saw it is treated.
+28. **Counting first-pick meals (D044).** The exact rule: which sessions are in the denominator, and how a first suggestion that the system replaced before the user saw it is treated. The server marks a meal as a first pick when no other pick of that meal was answered before it, so a replaced one does not count against it (D068). That is a mark, not the counting rule, which stays open.
 29. **Pilot conversations (D044).** Where the answers are recorded, how they are linked to a participant's meals, and what participants are told beforehand.
 30. **Text messages (D045).** Whether D045 is accepted; whether SMS is in the San Mateo pilot or later; which provider; registration route (10DLC or toll-free); who pays and the monthly limit (with D043); the default channel for a new user; whether keyword replies are ever offered; and quiet hours.
 31. **Dine in or takeout/delivery (D050).** Which delivery app is used when several list the restaurant, and what the card shows when no delivery link is known: **answered by D060 (2026-12-22)** — an app with a direct link comes first, and searches are shown otherwise. Still open: whether choosing takeout/delivery changes which offerings are eligible (delivery range instead of walking distance).

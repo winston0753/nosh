@@ -8,6 +8,8 @@ Supported invocation (from ``services/api``, with ``DATABASE_URL`` set)::
     uv run --frozen python -m jobs.review_offerings.review answer questions.csv --apply
     uv run --frozen python -m jobs.review_offerings.review publish --store area/slug --apply
     uv run --frozen python -m jobs.review_offerings.review unpublish --all --apply
+    uv run --frozen python -m jobs.review_offerings.review paused
+    uv run --frozen python -m jobs.review_offerings.review resume OFFERING_ID --apply
 
 ``offerings`` and ``questions`` write a sheet with an empty last column.  Fill in
 ``decision`` with approve or reject, and ``answer`` with a dish number or none;
@@ -17,6 +19,10 @@ changed after the sheet was written.  To change a decision or an answer, write a
 new sheet: ``offerings --status approved`` or ``questions --status answered``.
 
 Approving does not publish.  ``publish`` needs OFFERING_PUBLISHABLE_SOURCES.
+``paused`` lists the dishes that two people did not enjoy at one restaurant.
+They are not suggested to anyone until ``resume`` says that the owner looked at
+them; only answers after that can pause them again.  To withdraw one, reject it.
+
 Everything that changes the database only reports unless given ``--apply``.
 
 The sheets hold menu content from outside sources: never commit one.
@@ -39,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.core.errors import NoshError
+from app.meals.answers import list_paused, resume_offerings
 from app.offerings.models import Status
 from app.offerings.service import (
     DecisionReport,
@@ -90,6 +97,10 @@ def _arguments() -> argparse.Namespace:
         scope.add_argument("--store", metavar="AREA/SLUG")
         scope.add_argument("--all", action="store_true")
         command.add_argument("--apply", action="store_true")
+    commands.add_parser("paused", help="list the dishes two people did not enjoy")
+    command = commands.add_parser("resume", help="let paused offerings be suggested again")
+    command.add_argument("offering", type=uuid.UUID, nargs="+")
+    command.add_argument("--apply", action="store_true")
     return parser.parse_args()
 
 
@@ -236,6 +247,16 @@ async def _run(arguments: argparse.Namespace) -> None:
         print(f"{len(questions)} questions written to {arguments.sheet}")
         return
 
+    if command == "paused":
+        paused = await run_in_transaction(list_paused, apply=False)
+        for offering in paused:
+            print(
+                f"{offering.id}  {offering.restaurant}: {offering.dish} "
+                f"({offering.people} people did not enjoy it)"
+            )
+        print(f"Paused: {len(paused)}")
+        return
+
     if command in ("decide", "answer"):
         work: Callable[[AsyncSession], Awaitable[DecisionReport]]
         if command == "decide":
@@ -269,6 +290,13 @@ async def _run(arguments: argparse.Namespace) -> None:
             "Approved, but no reviewed line is unexpired and from an allowed source: "
             f"{report.without_usable_line}"
         )
+    elif command == "resume":
+        resumed = await run_in_transaction(
+            lambda db: resume_offerings(db, arguments.offering), apply=apply
+        )
+        print(f"Resumed: {len(resumed)}")
+        for id_ in sorted(set(arguments.offering) - set(resumed)):
+            print(f"  not paused, left as it is: {id_}")
     else:
         withdrawn = await run_in_transaction(
             lambda db: unpublish_offerings(db, store=arguments.store), apply=apply

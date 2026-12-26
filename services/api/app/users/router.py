@@ -19,6 +19,22 @@ async def get_me(
     return schemas.ProfileResponse.model_validate(profile)
 
 
+@router.get("/onboarding", response_model=schemas.OnboardingResponse)
+async def get_onboarding(
+    current_user: CurrentUser, db: AsyncSession = Depends(get_db)
+) -> schemas.OnboardingResponse:
+    return await service.get_onboarding(db, current_user)
+
+
+@router.put("/onboarding", response_model=schemas.OnboardingResponse)
+async def replace_onboarding(
+    body: schemas.OnboardingUpdate,
+    current_user: CurrentUser,
+    db: AsyncSession = Depends(get_db),
+) -> schemas.OnboardingResponse:
+    return await service.replace_onboarding(db, current_user, body)
+
+
 @router.delete("/product-data", status_code=204)
 async def delete_my_product_data(
     current_user: CurrentUser, db: AsyncSession = Depends(get_db)
@@ -26,8 +42,8 @@ async def delete_my_product_data(
     """Delete all Nosh product data owned by the current user.
 
     This endpoint removes: suggestion sessions (cascades to proposals and
-    responses), the meal schedule, visits, notification deliveries, place
-    states, device tokens, and the Nosh profile row.
+    responses), the meal schedule, food limits, loved dishes, visits,
+    notification deliveries, place states, device tokens, and the Nosh profile row.
 
     It does NOT delete the sign-in identity; DELETE /v1/me/account does.  The
     user can still sign in and gets a fresh profile on next access.

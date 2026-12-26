@@ -6,8 +6,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StrictInt, ValidationInfo, field_validator
 
 from app.schedules import validation
+from app.schedules.models import DEFAULT_PRICE_LIMIT_CENTS
 
 MealType = Literal["lunch", "dinner"]
+PriceLimitCents = Annotated[int, Field(ge=100, le=100_000)]
 
 
 class MealPlanIn(BaseModel):
@@ -16,7 +18,10 @@ class MealPlanIn(BaseModel):
     local_window_start: str
     local_window_end: str
     active_days: Annotated[list[StrictInt], Field(min_length=1, max_length=7)]
+    # Not used by any suggestion; price_limit_cents replaces it (D064).
     price_ceiling: int | None = Field(default=None, ge=1, le=4)
+    # The menu price before tax and tip; null means any price.
+    price_limit_cents: PriceLimitCents | None = DEFAULT_PRICE_LIMIT_CENTS
     notifications_enabled: bool = True
 
     @field_validator("local_window_start", "local_window_end")
@@ -73,6 +78,7 @@ class MealPlan(BaseModel):
     time_zone: str
     active_days: list[int]
     price_ceiling: int | None
+    price_limit_cents: int | None
     notifications_enabled: bool
     version: int
     updated_at: datetime

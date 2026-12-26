@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.admin import (
@@ -11,19 +12,116 @@ from app.auth.admin import (
     IdentityDeletionError,
     account_deletion_unavailable,
 )
-from app.core.errors import NoshError
-from app.users.models import Profile
+from app.catalog.models import Dish
+from app.catalog.schemas import DishSummary
+from app.catalog.service import resolve_dish_ids
+from app.core.errors import NoshError, ValidationFailedError
+from app.recommendations.food_limits import FOOD_LIMITS, FoodLimit
+from app.users.models import Profile, UserFoodLimit, UserLovedDish
+from app.users.schemas import OnboardingResponse, OnboardingUpdate
 
 
 async def get_or_create_profile(db: AsyncSession, user_id: uuid.UUID) -> Profile:
-    result = await db.execute(select(Profile).where(Profile.user_id == user_id))
-    profile = result.scalar_one_or_none()
+    profile = await db.get(Profile, user_id)
     if profile is None:
-        profile = Profile(user_id=user_id)
-        db.add(profile)
+        # Another request may be adding it, such as one that takes ``lock_user``.
+        await db.execute(pg_insert(Profile).values(user_id=user_id).on_conflict_do_nothing())
         await db.commit()
-        await db.refresh(profile)
+        profile = await db.get_one(Profile, user_id)
     return profile
+
+
+async def lock_user(db: AsyncSession, user_id: uuid.UUID) -> Profile:
+    """Make a user's simultaneous requests take turns until the transaction ends.
+
+    Locks the profile row, adding it if needed.  Take this lock before a row lock on
+    the user's meal schedule or a session, never after one.
+    """
+    while True:
+        await db.execute(pg_insert(Profile).values(user_id=user_id).on_conflict_do_nothing())
+        profile = await db.scalar(
+            select(Profile)
+            .where(Profile.user_id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if profile is not None:  # Else it was deleted while this waited for the lock.
+            return profile
+
+
+async def get_food_limits(db: AsyncSession, user_id: uuid.UUID) -> list[FoodLimit]:
+    stored = set(
+        await db.scalars(select(UserFoodLimit.food_limit).where(UserFoodLimit.user_id == user_id))
+    )
+    return [limit for limit in FOOD_LIMITS if limit in stored]
+
+
+async def get_loved_dish_ids(db: AsyncSession, user_id: uuid.UUID) -> list[int]:
+    """The user's pins, oldest first, as the dishes they are now after any merge."""
+    pinned = (
+        await db.scalars(
+            select(UserLovedDish.dish_id)
+            .where(UserLovedDish.user_id == user_id)
+            .order_by(UserLovedDish.created_at, UserLovedDish.dish_id)
+        )
+    ).all()
+    current = await resolve_dish_ids(db, pinned)
+    return list(dict.fromkeys(current[dish_id] for dish_id in pinned))
+
+
+async def get_onboarding(db: AsyncSession, user_id: uuid.UUID) -> OnboardingResponse:
+    state = await db.scalar(select(Profile.onboarding_state).where(Profile.user_id == user_id))
+    dish_ids = await get_loved_dish_ids(db, user_id)
+    dishes = {dish.id: dish for dish in await db.scalars(select(Dish).where(Dish.id.in_(dish_ids)))}
+    return OnboardingResponse(
+        state="complete" if state == "complete" else "pending",
+        food_limits=await get_food_limits(db, user_id),
+        loved_dishes=[DishSummary.of(dishes[dish_id]) for dish_id in dish_ids],
+    )
+
+
+async def replace_onboarding(
+    db: AsyncSession, user_id: uuid.UUID, body: OnboardingUpdate
+) -> OnboardingResponse:
+    """Replace the user's food limits and pins.  Repeating it changes nothing.
+
+    ``lock_user`` makes the stored answers always those of one request.
+    """
+    current = await resolve_dish_ids(db, body.loved_dish_ids)
+    unknown = sorted(set(body.loved_dish_ids) - current.keys())
+    if unknown:
+        raise ValidationFailedError(
+            f"Not in the catalog: {', '.join(map(str, unknown))}", field="loved_dish_ids"
+        )
+    profile = await lock_user(db, user_id)
+    if body.completed:
+        profile.onboarding_state = "complete"
+
+    limits, dish_ids = set(body.food_limits), set(current.values())
+    await db.execute(
+        delete(UserFoodLimit).where(
+            UserFoodLimit.user_id == user_id, UserFoodLimit.food_limit.not_in(limits)
+        )
+    )
+    await db.execute(
+        delete(UserLovedDish).where(
+            UserLovedDish.user_id == user_id, UserLovedDish.dish_id.not_in(dish_ids)
+        )
+    )
+    if limits:
+        await db.execute(
+            pg_insert(UserFoodLimit)
+            .values([{"user_id": user_id, "food_limit": limit} for limit in sorted(limits)])
+            .on_conflict_do_nothing()
+        )
+    if dish_ids:
+        await db.execute(
+            pg_insert(UserLovedDish)
+            .values([{"user_id": user_id, "dish_id": dish_id} for dish_id in sorted(dish_ids)])
+            .on_conflict_do_nothing()
+        )
+    await db.commit()
+    return await get_onboarding(db, user_id)
 
 
 async def delete_account(
@@ -66,7 +164,8 @@ async def delete_product_data(db: AsyncSession, user_id: uuid.UUID) -> None:
          SET NULL), but references user_id directly; delete explicitly.
       3. suggestion_sessions — cascades:
            suggestion_sessions → proposals → proposal_responses
-      3b. meal_schedules — no cascades.
+                                           → dish_experiences → dish_experience_events
+      3b. meal_schedules, user_food_limits, user_loved_dishes — no cascades.
       4. user_place_states — no cascades.
       5. device_tokens — no cascades.
       6. profiles — must be last (FK target for Supabase Auth; or simply last
@@ -80,15 +179,20 @@ async def delete_product_data(db: AsyncSession, user_id: uuid.UUID) -> None:
     from app.suggestions.models import SuggestionSession
     from app.visits.models import Visit
 
+    # The order of ``lock_user``, so this cannot deadlock with a dish pick.
+    await db.execute(select(Profile.user_id).where(Profile.user_id == user_id).with_for_update())
+
     # 1. Visits first (references proposals, which will cascade-delete later).
     await db.execute(delete(Visit).where(Visit.user_id == user_id))
 
     # 2. Notification deliveries (not covered by any cascade).
     await db.execute(delete(NotificationDelivery).where(NotificationDelivery.user_id == user_id))
 
-    # 3. Sessions (cascades → proposals → responses), then the schedule.
+    # 3. Sessions (cascades → proposals → responses and meals), then what the user set.
     await db.execute(delete(SuggestionSession).where(SuggestionSession.user_id == user_id))
     await db.execute(delete(MealSchedule).where(MealSchedule.user_id == user_id))
+    await db.execute(delete(UserFoodLimit).where(UserFoodLimit.user_id == user_id))
+    await db.execute(delete(UserLovedDish).where(UserLovedDish.user_id == user_id))
 
     # 4. Place states.
     await db.execute(delete(UserPlaceState).where(UserPlaceState.user_id == user_id))

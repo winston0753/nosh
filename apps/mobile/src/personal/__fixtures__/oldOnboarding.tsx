@@ -1,4 +1,4 @@
-/** The screen before the taste map version (D067), kept only so that a test can compare what the two record. */
+/** The screen before the taste map version (D075), kept only so that a test can compare what the two record. */
 /**
  * First-run onboarding (and later editing from Settings): pick a few dishes
  * you already enjoy from the dishes served in the bundled data, then choose

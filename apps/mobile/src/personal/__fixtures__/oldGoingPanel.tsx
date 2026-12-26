@@ -1,4 +1,4 @@
-/** The screen before the taste map version (D067), kept only so that a test can compare what the two record. */
+/** The screen before the taste map version (D075), kept only so that a test can compare what the two record. */
 /**
  * Today after Go (final for this lunch, D037): how to get the dish (D050), then
  * the after-meal check.  Event IDs and links are the ones the old ticket used.

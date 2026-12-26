@@ -10,7 +10,7 @@ This document says what Nosh should do. It does not say what the code does today
 Three kinds of statement appear below, and each is labelled:
 
 - **Built** — the code does this today.
-- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D064, dated 2026-11-10 to 2026-12-23), but not in the server product's code. Three parts have only tables and batch jobs, which no user sees: the dish catalog (§9.3), and provider menu items and dish offerings (§9.4). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
+- **Accepted, not built** — agreed in `DECISIONS.md` (mostly D032–D064, dated 2026-11-10 to 2026-12-23), but not in the server product's code. Some parts are on the server, but no user sees them: the dish catalog (§9.3), provider menu items and dish offerings (§9.4), dish onboarding and suggestions (D067), and after-meal answers (D068). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the owner's phone only.
 - **Superseded / historical** — part of the old restaurant-first direction (version 0.1), kept only so readers can see what changed.
 
 Anything not yet decided is listed in §17, "Open questions", which points to the list at the end of `DECISIONS.md`.
@@ -29,7 +29,7 @@ Nosh is not a search box or a list. It turns a recurring decision into one concr
 
 ## 2. What exists today
 
-The server product on `main` is a **restaurant-shaped prototype** from the old direction. No route, ranking or screen in it knows what a dish is; only the tables and batch jobs listed below do. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
+The server product on `main` is a **restaurant-shaped prototype** from the old direction. No screen in it knows what a dish is. The server can suggest dishes (D067), and downtown San Mateo dishes are published on the live server (2026-12-25), but the app does not ask for them. (The owner-only personal mode, D051 and D052, is separate: it has dishes, ranking and a journal on the owner's phone only, from bundled San Mateo data. It is on TestFlight for the owner since 2026-12-16 and is not the product.) In plain terms, the product today:
 
 - **Sign-in and accounts.** Supabase email one-time-code sign-in works. Each user's data is kept separate. "Delete my Nosh data" removes the user's product data and keeps their sign-in; "Delete my account" removes both, once the server has the key it needs (D061).
 - **Meal schedule.** A short survey sets the meal schedule (weekday lunch by default, dinner optional) and a 1–4 price ceiling per meal. The price ceiling is stored but not used anywhere.
@@ -41,8 +41,9 @@ The server product on `main` is a **restaurant-shaped prototype** from the old d
 - **Notifications.** Not built. Two empty database tables exist; nothing sends anything.
 - **Dish catalog.** The tables and a loader exist (Milestone 1). Nothing a user sees reads them, and no fact has been reviewed.
 - **Provider menu items.** A table, a loader for one source's menus (MealMe) and a purge exist (the first piece of Milestone 2). Nothing a user sees reads them. No source is selected.
-- **Dish offerings.** Tables and batch jobs map menu items to catalog dishes, take the owner's review and publish what is approved (the second piece of Milestone 2). No real offering has been reviewed or published, and nothing a user sees reads them.
-- **Not built at all in the product:** dish ranking, the meal area, rewards, the avatar and the journal. (Personal mode has its own phone-only dish ranking and journal; see above.)
+- **Dish offerings.** Tables and batch jobs map menu items to catalog dishes, take the owner's review and publish what is approved (the second piece of Milestone 2). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but nothing a user sees reads them.
+- **Server only.** Dish onboarding, dish suggestions and after-meal answers with their journal (D067, D068). The app uses them only behind a build setting that is off by default (D074).
+- **Not built at all in the product:** the meal area, rewards and the avatar. (Personal mode has its own phone-only dish ranking and journal; see above.)
 
 The restaurant prototype is useful as a working base (accounts, schedule, sessions, idempotent writes), but every user-facing feature in §8 must be rebuilt around dishes. For the code's exact shape, see `ARCHITECTURE.md`; for how to check that it works, run the checks in `README.md`.
 
@@ -130,7 +131,7 @@ Each area starts with its implementation status.
 
 ### 9.2 Onboarding and preferences
 
-> **Status:** Partly built in restaurant form — the meal schedule and price-ceiling survey exist. Dish preferences and explicit constraints are not started.
+> **Status:** Partly built in restaurant form — the meal schedule and price-ceiling survey exist. Food limits, loved dishes and the dollar price limit are built on the server (D067), without app screens.
 
 - Set the meal schedule: weekday lunch by default, dinner optional, active days, local time window, IANA time zone (an internationally standard time-zone name such as `America/Los_Angeles`). Windows end after they start on the same day; no overnight windows (D016, D020).
 - Set a per-meal price limit in dollars ($15, $20, $25 or any price), applied to the dish's menu price (D026 as amended by D064). Today's survey still uses a 1 to 4 scale.
@@ -159,7 +160,7 @@ The dish catalog is Nosh's own shared list of dishes (D040, as amended by D046).
 
 ### 9.4 Restaurant and menu acquisition; the published offering index
 
-> **Status:** Started. A table for provider menu items, a loader for a MealMe pull and a purge exist, and so do mapping to the catalog, the owner's review and publishing (2026-12-22). Their rules are in D057. No real offering has been reviewed or published, and the San Mateo index is not built. No source is selected. Suggestions still read only the 20 fictional fixture restaurants.
+> **Status:** Started. A table for provider menu items, a loader for a MealMe pull and a purge exist, and so do mapping to the catalog, the owner's review and publishing (2026-12-22). Their rules are in D057. The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25. No source is selected. The app still asks only for the 20 fictional fixture restaurants.
 
 An **offering** is one dish that one branch serves. The **published offering index** is Nosh's stored list of reviewed offerings (D034).
 
@@ -202,7 +203,7 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 
 ### 9.7 Suggestion sessions and actions
 
-> **Status:** Partly built in restaurant form — one session per user and meal window, Go / Another / Not today / Been here already, idempotent responses. System supersession and the stale-offering notice are not started.
+> **Status:** Partly built in restaurant form — one session per user and meal window, Go / Another / Not today / Been here already, idempotent responses. System supersession is built on the server for dishes (D067), without app screens. The stale-offering notice is not started.
 
 - One suggestion session per user and meal window (D037).
 - **Go** records intent. Go is final for that window; there is no "change my pick".
@@ -216,7 +217,7 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 
 ### 9.8 Actual-meal confirmation and corrections
 
-> **Status:** Not started in dish form. Today the user confirms a restaurant visit with a rating; corrections overwrite it; "No" and "Remind me later" are not sent to the server.
+> **Status:** Built on the server for dishes (D068); app screens behind a setting that is off by default (D074). In the app today the user confirms a restaurant visit with a rating; corrections overwrite it; "No" and "Remind me later" are not sent to the server.
 
 A **dish experience** is the record that the user ate a particular dish at a particular branch (D038).
 
@@ -270,7 +271,7 @@ The server must record these as distinct events:
 
 Go, a maps or delivery-app handoff, and a confirmed meal are different things and must never be merged.
 
-**Status:** today's code records restaurant proposals, responses, and visits only.
+**Status:** the server records proposals, responses, restaurant visits, and confirmed and corrected dish experiences (D068). The rest is not recorded.
 
 ## 11. Success metrics
 

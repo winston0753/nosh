@@ -21,6 +21,7 @@ async def confirm_visit(db: AsyncSession, user_id: uuid.UUID, body: VisitCreate)
     ------------------------------------------------
     - Proposal must exist (404 if not).
     - Proposal session must belong to the requesting user (403).
+    - The proposal must be for a restaurant (422 ``dish_proposal``).
     - There must be a ProposalResponse with response='go' for this exact
       proposal (422 if missing — prevents confirming 'Another'-rejected proposals
       or proposals from an accepted session that was accepted on a later proposal).
@@ -52,6 +53,14 @@ async def confirm_visit(db: AsyncSession, user_id: uuid.UUID, body: VisitCreate)
         session = sess_result.scalar_one_or_none()
         if session is None or session.user_id != user_id:
             raise ForbiddenError()
+
+        # A dish pick is confirmed with POST /meals.  Visits are restaurant history (D036).
+        if proposal.dish_id is not None:
+            raise NoshError(
+                code="dish_proposal",
+                message="This suggestion is a dish. Confirm it as a meal, not as a visit.",
+                status_code=422,
+            )
 
         # Require that the exact proposal was answered with 'go', not just that
         # the session is accepted (which could be true because a later proposal

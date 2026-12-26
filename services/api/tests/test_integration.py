@@ -905,12 +905,26 @@ async def _rows_owned_by(db: AsyncSession, user_id: uuid.UUID) -> dict[str, int]
 
 async def _fill_account(client: AsyncClient, db: AsyncSession, uid: uuid.UUID, auth: dict) -> None:
     """Give the user at least one row in every personal table."""
+    from app.catalog.models import Dish
+    from app.meals.models import DishExperience
     from app.notifications.models import DeviceToken, NotificationDelivery
+    from tests.dish_samples import load_dishes
 
     await client.get("/v1/me", headers=auth)
+    if await db.get(Dish, 1) is None:
+        await load_dishes(db)
+    onboarding = {"food_limits": ["pork"], "loved_dish_ids": [1], "completed": True}
+    r = await client.put("/v1/me/onboarding", json=onboarding, headers=auth)
+    assert r.status_code == 200, r.text
     await _make_schedule(client, headers=auth)
     session = await _new_session(client, "2026-10-12#dinner", auth)
     await _go_and_confirm(client, session["current_proposal"], "positive", auth)
+    proposal_id = uuid.UUID(session["current_proposal"]["id"])
+    db.add(
+        DishExperience(
+            user_id=uid, proposal_id=proposal_id, outcome="ate_pick", dish_id=1, was_pinned=True
+        )
+    )
     db.add(DeviceToken(user_id=uid, platform="ios", expo_push_token=f"token-{uid}"))
     db.add(
         NotificationDelivery(

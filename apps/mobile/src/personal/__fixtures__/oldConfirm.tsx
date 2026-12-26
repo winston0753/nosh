@@ -1,4 +1,4 @@
-/** The screen before the taste map version (D067), kept only so that a test can compare what the two record. */
+/** The screen before the taste map version (D075), kept only so that a test can compare what the two record. */
 /**
  * After-meal confirmation: "Did you eat it?" then "Did you enjoy it?".
  *
