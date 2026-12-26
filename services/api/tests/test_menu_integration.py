@@ -66,7 +66,7 @@ async def _load(
     db: AsyncSession,
     pull: Pull,
     *,
-    expires_after: timedelta = MONTH,
+    expires_after: timedelta | None = None,
     apply: bool = True,
     replace_same_day: bool = False,
 ) -> LoadReport:
@@ -120,7 +120,7 @@ async def test_load_stores_tagged_items_and_a_repeat_changes_nothing(
     assert (soup.dish_id, soup.match_tier, soup.description) == (1, "strong", "Warm")
     assert soup.source_url == "https://menus.example/100"
     assert soup.retrieved_at == datetime(2026, 12, 1, tzinfo=UTC)
-    assert soup.expires_at == datetime(2026, 12, 31, tzinfo=UTC)
+    assert soup.expires_at is None
     assert (box.price_cents, box.dish_id, box.match_tier) == (None, None, None)
     place = await menu_db.get_one(Place, await _place_id(menu_db, "100"))
     assert (place.canonical_name, place.status) == ("Store a", UNPUBLISHED)
@@ -132,8 +132,13 @@ async def test_load_stores_tagged_items_and_a_repeat_changes_nothing(
     assert await _count(menu_db, Place) == places + 1
 
     # Only the expiry differs, so the items are written again.
-    longer = await _load(menu_db, pull, expires_after=timedelta(days=60))
-    assert longer.replaced == ["north/a"]
+    limited = await _load(menu_db, pull, expires_after=MONTH)
+    assert limited.replaced == ["north/a"]
+    assert set(await menu_db.scalars(select(MenuItem.expires_at))) == {
+        datetime(2026, 12, 31, tzinfo=UTC)
+    }
+    assert (await _load(menu_db, pull)).replaced == ["north/a"]
+    assert set(await menu_db.scalars(select(MenuItem.expires_at))) == {None}
 
 
 async def test_newer_pull_replaces_and_an_older_one_does_not(
@@ -557,4 +562,43 @@ async def test_migration_downgrades_and_reapplies_with_menu_rows(
             await purge_source(session, MEALME, apply=True)
             assert await _count(session, Place) == places
     finally:
+        await own.dispose()
+
+
+async def test_migration_0013_clears_the_placeholder_expiry(
+    engine: AsyncEngine, area: Path
+) -> None:
+    def alembic(*arguments: str) -> None:
+        result = subprocess.run(
+            ["uv", "run", "--frozen", "alembic", *arguments],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "DATABASE_URL": DB_SYNC_URL},
+        )
+        assert result.returncode == 0, result.stderr
+
+    write_store(area, "a", "1", [line("Moon Soup")])
+    unlimited = read_pull(area.parent)
+    limited = area.parent.parent / f"{area.parent.name}-limited"
+    write_store(limited / "south", "b", "2", [line("Sun Soup")])
+    lines = text("SELECT name, expires_at - retrieved_at FROM menu_items ORDER BY name")
+    # Its own connections, so none in the shared pool remember the dropped column.
+    own = create_async_engine(DB_URL)
+    try:
+        async with AsyncSession(own) as session, session.begin():
+            await _load(session, read_pull(limited), expires_after=2 * MONTH)
+            await _load(session, unlimited)
+        alembic("downgrade", "0012")
+        async with own.connect() as conn:
+            stored = [tuple(row) for row in await conn.execute(lines)]
+            assert stored == [("Moon Soup", MONTH), ("Sun Soup", 2 * MONTH)]
+        await own.dispose()
+        alembic("upgrade", "head")
+        async with own.connect() as conn:
+            stored = [tuple(row) for row in await conn.execute(lines)]
+            assert stored == [("Moon Soup", None), ("Sun Soup", None)]
+    finally:
+        alembic("upgrade", "head")
+        async with AsyncSession(own) as session, session.begin():
+            await purge_source(session, MEALME, apply=True)
         await own.dispose()

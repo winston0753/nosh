@@ -1,5 +1,14 @@
 # Project Notes
 
+## 2026-12-26 — Menus no longer expire (D076)
+
+Branch `menus/no-expiry`, from `main` at `d5a8269`. The owner asked for it. Server only. **Not deployed:** until it is, the live server still has the old dates (around 2027-01-21).
+
+- Migration `0013` makes `menu_items.expires_at` optional and empties it. It drops the column and adds it again: an update would rewrite every row, and the live database is small.
+- The loader sets an expiry only with `--expires-after-days`. The purge by source is unchanged.
+- Loading a pull again that was stored before the migration changes nothing.
+- After the deploy, the server cannot be rolled back to older code without losing every dish suggestion (D076). During the deploy itself this lasts only until the new machine starts.
+
 ## 2026-12-26 — The app branch joined to the server's area work
 
 `server-switch/app` now contains `server-switch/nearby-options` (D072), so that both can go into `main`. Two decisions were called D067: the server's, already on `main`, keeps the number, and personal mode's onboarding and after lunch is now D075. Only the number changed.

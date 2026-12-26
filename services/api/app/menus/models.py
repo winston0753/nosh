@@ -1,8 +1,8 @@
 """Menu items as an outside source lists them (D034).
 
-This is provider content: every row carries its source, retrieval time and
-expiry, and ``app.menus.service.purge_source`` removes one source's content on
-its own.
+This is provider content: every row carries its source and retrieval time, and an
+expiry if the source's terms set one (D076).  ``app.menus.service.purge_source``
+removes one source's content on its own.
 """
 
 from __future__ import annotations
@@ -42,7 +42,8 @@ class MenuItem(Base):
     price_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # NULL means no time limit: the line is used until a newer pull or a purge (D076).
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dish_id: Mapped[int | None] = mapped_column(Integer, ForeignKey(Dish.id), nullable=True)
     match_tier: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

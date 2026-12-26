@@ -162,7 +162,7 @@ nosh/
 │       │   ├── meals/           # after-meal answers, the journal, and the two-people pause
 │       │   ├── visits/
 │       │   └── notifications/   # table models only
-│       ├── alembic/versions/    # migrations 0001–0012
+│       ├── alembic/versions/    # migrations 0001–0013
 │       ├── tests/
 │       └── jobs/                # same uv project and `app` package as the API
 │           ├── ingest_places/
@@ -286,7 +286,7 @@ Dishes (`dish_v2`; D063, D064, D067, D072): used when a session is opened with a
 - **The mapping job** (`service.py`, `jobs/map_menus`). A dry run unless `--apply`; one transaction. Brings offerings, evidence and questions in line with every stored menu; a repeat changes nothing. It approves and publishes nothing. It follows merged dishes: a moved offering returns to pending and unpublished, unless the branch already offers the target dish, whose own review then stands and covers only the lines it saw. If that review is a rejection and none of the lines it saw is still there, that offering returns to pending too (D057, row 12). It removes offerings no line supports (a rejection stays, unless a merge sends the offering back for review), and returns an approved offering to pending if every line the reviewer saw is gone. Run it after a menu load, a catalog load, a merge or new answers.
 - **Review** (`jobs/review_offerings`). Writes a CSV sheet of offerings or questions and reads the filled sheet back. Each row has a `seen` value for what it showed: the dish, its menu lines and the review, or the answer to the question. A row that would change something is skipped if that is no longer current. Answered questions can be listed again to correct them; an answer does not cover a line whose protein contradicts it. Sheets hold menu content: never commit one.
 - **Publishing** (`publish`, `unpublish` in the same job). Only approved offerings, and only from sources named in `OFFERING_PUBLISHABLE_SOURCES` (empty by default).
-- **The published index** (`published_offerings` in `service.py`) is the one query ranking may read. It asks for a published, approved offering of a current dish with at least one menu line that the reviewer saw, from an allowed source, and not expired. So a purge, a replaced menu, an expiry or a merge withdraws an offering without any job running.
+- **The published index** (`published_offerings` in `service.py`) is the one query ranking may read. It asks for a published, approved offering of a current dish with at least one menu line that the reviewer saw, from an allowed source, and not expired; a line without an expiry has no time limit (D076). So a purge, a replaced menu, an expiry or a merge withdraws an offering without any job running.
 - **Scoring** (`evaluation.py`, `jobs/evaluate_menu_mapping`; no database). Precision and recall against hand-labelled lines. The real set and its pass mark are open question 17.
 - Loads, purges, mappings and reviews take the same advisory lock, so they run one at a time. A mapping then also takes the catalog lock, so no merge or catalog load commits halfway through it.
 
@@ -310,9 +310,9 @@ Adapters for further sources (flow 1 in section 8); today there is only the Meal
 
 All user-owned tables include `user_id`, and `created_at`/`updated_at` where applicable. Timestamps are stored in UTC. Meal schedules also store an IANA time-zone name.
 
-### 7.1 Implemented today (migrations 0001–0012)
+### 7.1 Implemented today (migrations 0001–0013)
 
-Twenty-nine tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers, three for facts about pilot restaurants and two for after-meal answers. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067); 0011 adds after-meal answers (D068); 0012 adds two marks to `pilot_places` and the reasons `area_changed` and `closer_pick` (D072).
+Twenty-nine tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers, three for facts about pilot restaurants and two for after-meal answers. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067); 0011 adds after-meal answers (D068); 0012 adds two marks to `pilot_places` and the reasons `area_changed` and `closer_pick` (D072); 0013 makes a menu line's expiry optional and clears the stored placeholder (D076).
 
 Under the pivot, the restaurant tables below (`user_place_states`, `visits`, and the place-shaped columns of `proposals`) become frozen, read-only history (D036). That is planned; today they are live.
 
@@ -511,7 +511,7 @@ Provider content (D034): one line of a source's menu for one branch. Filled only
 - `source` (today only `mealme`), `provider_item_id` nullable
 - `section` nullable, `name`, `description` nullable. MealMe gives no menu sections; the pull fills `section` with the names of the item's option groups
 - `price_cents` nullable: a source price of 0 is stored as NULL, meaning no single price was given
-- `source_url`, `retrieved_at`, `expires_at`, `created_at`. No image URL is stored
+- `source_url`, `retrieved_at`, `expires_at` (empty: no time limit, the default; D076), `created_at`. No image URL is stored
 - `dish_id` nullable and `match_tier` — an **unreviewed, generated** catalog match. Both are set or neither is. It is evidence for a later review, never a published offering. If the dish has been merged since, follow its redirect
 
 #### Dish offerings (migration 0008)
@@ -551,7 +551,7 @@ Personal data. Rows go with their proposal, so both product-data and account del
 **Three data classes (D034).** Every table belongs to exactly one class, except the offering tables, which are derived from provider content (see below):
 
 1. **Shared catalog** (owned by Nosh): built; see §7.1.
-2. **Provider content** (from outside sources): `menu_items` (built; see §7.1), and the source-backed parts of `places`/`place_sources`. Every provider-content row is tagged with its source, retrieval date, and expiry, and all content from one source can be purged on its own.
+2. **Provider content** (from outside sources): `menu_items` (built; see §7.1), and the source-backed parts of `places`/`place_sources`. Every provider-content row is tagged with its source and retrieval date, and an expiry if the source's terms set one (D076), and all content from one source can be purged on its own.
 3. **Personal data** (what a user tells Nosh or does in it): the onboarding answers and after-meal answers (built; see §7.1), `reward`, and the meal area.
 
 `dish_offerings` (built; see §7.1) links catalog to branch. It is Nosh's reviewed, published claim that a branch serves a dish, built from provider evidence. It counts as derived from that content: an expiry withdraws it at once, and a purge deletes it with its review unless another source supports it (D057).
@@ -594,7 +594,7 @@ These structures are needed but not decided. No table is added for them here.
   (D042,      (one per    (places /       menu items       the catalog   (human)    offering
   undecided)  source)     place_sources)  (menu_item,      (dish,                   (dish_offering)
                                           tagged source,   dish_alias)
-                                          date, expiry)
+                                          date)
 
 (2) MEAL-TIME RANKING  (deterministic; no LLM call, D006, D041)
 
@@ -919,7 +919,7 @@ The API remains a standard container with environment-based configuration; no Fl
 - Coordinates excluded from routine logs and error reports; the planned meal area is a coarse cell, never a point
 - Explicit account deletion and scheduled-job cancellation
 - Required before outside testers (D061): deletion that includes the sign-in identity, no exact Home or Work point stored on the server, and a privacy policy link in the app. The code is built; the service-role key, the policy and its address are not in place
-- Provider content tagged with source, retrieval date, and expiry, and purgeable per source (D034)
+- Provider content tagged with source and retrieval date, and an expiry if the source's terms set one (D076), and purgeable per source (D034)
 - Each source's license rules represented in acquisition and display code once its rights are established (D042)
 - Untrusted provider text never inserted into model prompts without isolation and validation
 

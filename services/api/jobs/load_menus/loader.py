@@ -17,8 +17,9 @@ with the name, address and location from the pull.
 Pulls carry a date and no time.  A pull from the stored menu's day with other
 content is therefore listed and left out; ``--replace-same-day`` loads it.
 
-MealMe has not confirmed that its content may be stored (D042).  The expiry is a
-placeholder until a licence states one, and nothing deletes expired rows yet.
+MealMe has not confirmed that its content may be stored (D042).  Menus
+have no time limit unless ``--expires-after-days`` sets one, for a licence that
+states a term (D076).  Nothing deletes expired rows yet.
 Menus are third-party content: never commit a pull.
 
 Replacing a menu withdraws the offerings built from it until
@@ -61,9 +62,8 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument(
         "--expires-after-days",
         type=_days,
-        default=30,
         metavar="DAYS",
-        help="days from retrieval to expiry (default 30, a placeholder)",
+        help="days from retrieval to expiry, if the source's terms set one (default: no limit)",
     )
     parser.add_argument(
         "--accept-review",
@@ -114,7 +114,7 @@ def _print_stores(title: str, stores: list[str]) -> None:
         print(f"    {store}")
 
 
-def _print_report(pull: Pull, report: LoadReport, expires_after: timedelta) -> None:
+def _print_report(pull: Pull, report: LoadReport, expires_after: timedelta | None) -> None:
     items = [(store.key, item) for store in pull.stores for item in store.items]
     now = datetime.now(UTC)
     print(f"Restaurants in the pull: {pull.restaurants}")
@@ -146,10 +146,11 @@ def _print_report(pull: Pull, report: LoadReport, expires_after: timedelta) -> N
     _print_stores(
         f"under {FEW_ITEMS} items", [s.key for s in pull.stores if len(s.items) < FEW_ITEMS]
     )
-    _print_stores(
-        "already past their expiry",
-        [s.key for s in pull.stores if s.retrieved_at + expires_after <= now],
-    )
+    if expires_after is not None:
+        _print_stores(
+            "already past their expiry",
+            [s.key for s in pull.stores if s.retrieved_at + expires_after <= now],
+        )
     print(f"Stored earlier, not loadable from this pull: {len(report.left_stored)}")
     for key, why in report.left_stored:
         print(f"  {key} ({why})")
@@ -176,7 +177,8 @@ def _print_report(pull: Pull, report: LoadReport, expires_after: timedelta) -> N
 async def main() -> None:
     """Report on, or load, the pull named on the command line."""
     arguments = _arguments()
-    expires_after = timedelta(days=arguments.expires_after_days)
+    days = arguments.expires_after_days
+    expires_after = None if days is None else timedelta(days=days)
     try:
         pull = read_pull(
             arguments.path,
