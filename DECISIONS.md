@@ -5,7 +5,7 @@
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D075 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D076 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -1213,6 +1213,8 @@ This answers open question 21 for the owner's phone only. The product's rule cam
 
 **Amended by D062 (2026-12-23):** a dish the user says they ate at a lunch also counts as shown, even when Nosh never showed it, and a pick on screen also leaves once its restaurant is within 30 minutes of closing.
 
+**Amended by D076 (2026-12-26):** dishes much like those of the last lunches, and their restaurants, rest too; and a pick on screen leaves when a food or price limit chosen since leaves it out.
+
 ## D056 — Personal mode: the taste map redesign
 
 - **Status:** Accepted 2026-12-22 by the owner, for the personal build only (D051). Partly implemented (2026-12-23) by D065: the three tabs, Today and the daily map; onboarding and the after-lunch screens are not redesigned. Recorded by Claude from the owner's approval of the build plan
@@ -2105,6 +2107,60 @@ This was D067 on the app branch until 2026-12-26, when the branch met the server
 - An address that opened the old after-lunch screen (`/personal/confirm`) now opens the questions on the home screen.
 - If the map cannot load, the questions and onboarding still work, without it.
 - An after-lunch answer is ignored for the first 0.4 seconds after its question appears. Answers are final and each question's buttons take the place of the last one's, so the second half of a double tap could otherwise record an answer nobody gave.
+
+## D076 — Personal mode: a different direction each day, a question after lunch, and limits
+
+- **Status:** Implemented 2026-12-26, for the personal build only (D051). The owner asked for picks that go "in a different direction day to day" and approved the afternoon check-in, the holiday note and the two limits. Every number and rule under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-26
+- **Relates to:** amends D055 (what rests) and D062 (holiday hours); follows D063 and D064 for the limits and the 2:2:1 mix; keeps D037, D041, D070, D071 and D073
+
+### Context
+
+A dish was scored by its best likeness to any loved dish, so the nearest cousins of one loved dish won every day. With pho, tonkotsu ramen and chicken tikka masala loved, Monday to Thursday brought four versions of one curry, and the three picks of one lunch were versions of it too. Over 20 weekdays in each of the 73 areas (1,460 lunches), 64% of first picks were close cousins of one from the two lunches before, and 57% were at the same restaurant as one of them.
+
+### Decision
+
+- **Each lunch has a kind.** Familiar: a loved dish, or one very much like it. Adjacent: a step away. Broader: like none of them, but well known. Monday to Friday always has two, two and one.
+- **Each lunch leans on one loved dish,** the one not leaned on for longest. Dishes near the others are still possible, but come second.
+- **What the last lunches had rests:** close cousins of dishes shown or eaten, and the restaurants of first picks, reminders, Go and meals eaten.
+- **Another moves on:** to the next kind and the next loved dish, away from cousins of the passed dish, its region on the map and its restaurant.
+- **Every rule is a multiplier.** None removes a dish, so a small area still has a pick. Walking distance, chains, opening hours and the lunch-main rules are unchanged. The ranking stays pure, with no model call. It uses the date and the history already kept.
+- **The words are true of the dish,** whatever kind the day asked for: "Eats like your pho", "A step from your ramen", "Something further out".
+- **An hour after a lunch the user slid to go for, one notification asks whether they ate it.** A tap opens that question. An answer takes the notification away.
+- **On major holidays, Today says "Holiday hours may differ. Call first."** The nudge still comes.
+- **You has two new settings: "Anything you don't eat?" and "Most a dish may cost".** Both are off until chosen. They are applied before anything is ranked, planned or drawn, so no rule brings a dish back.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | Likeness of 0.4 and more is familiar, 0.2 to 0.4 adjacent, less is broader. The map draws its roads from 0.2 too. Close cousins are 0.3 and more. In the Bay Area data a well-known dish has about 4 dishes from 0.4 and about 11 from 0.3 (medians) |
+| 2 | A two-week plan, so that the broader pick is not always on the same day: familiar, adjacent, broader, familiar, adjacent; then adjacent, familiar, adjacent, broader, familiar. Weekends have adjacent and familiar picks |
+| 3 | The very first pick is familiar, and nothing broader comes before the third lunch. With no lunch in the past week and no answers, this starts again |
+| 4 | Another kind counts × 0.35, and a dish not near the day's loved dish × 0.5 |
+| 5 | Cousins and restaurants count × 0.2 for two lunch days and × 0.6 on the third. Friday to Monday is one lunch day. The same dish counts × 0.4 for five lunch days, on top of the half of D055 |
+| 6 | After Another: cousins of the passed dishes × 0.1, their map regions × 0.6, their restaurants × 0.3 (it was × 0.8) |
+| 7 | Within a kind, the more alike dish leads a little, a loved dish itself comes after its cousins, and a number from the date changes the order from day to day |
+| 8 | A broader pick counts fully at familiarity 1, × 0.8 at 2, × 0.35 at 3, and × 0.15 beyond. "Well known" is the catalog's guess, so the card does not say "popular nearby" |
+| 9 | With no loved dishes there are no kinds; the best known dishes take turns under the same rests |
+| 10 | The check-in comes 60 minutes after the lunch time chosen for the pick, on that lunch's own day only. It says "How was lunch?" and "Did you eat the lamb tikka masala? Tap to tell Nosh." |
+| 11 | It has its own switch in You, "Ask how lunch was", on by default. It works with the nudge off, but only while iOS already allows notifications: Nosh never asks for permission because of it |
+| 12 | An unanswered lunch is offered on Today for seven days. After that it stays in the history without an answer |
+| 13 | The holidays are New Year's Day, Memorial Day, Independence Day, Labor Day, Thanksgiving, Christmas Eve, Christmas Day and New Year's Eve. Days off moved to a Monday are not included |
+| 14 | A price limit is $15, $20, $25 or any price, and goes by the first price on the menu line. A dish without a listed price is left out while a limit is set, as D064 says |
+| 15 | The food limits use the server's rule (D063), written into the data file by `prototypes/lunch-pick/add_limits.py`. You offers only limits the file has marks for. If one was chosen and a later file has no marks, there are no picks, and You says why |
+| 16 | When limits leave nothing, Today names them and offers no way round. No reminder comes for such a lunch |
+| 17 | The limits also apply to the map's dishes to try and to the dishes offered for pinning. What was eaten can still be logged, whatever it was |
+
+### Consequences
+
+- In the same 1,460 simulated lunches, 2 first picks were a cousin of one from the two lunches before, 30 were at the same restaurant, and no lunch had two cousins among its three.
+- With one loved dish or few restaurants, the mix has fewer familiar picks than 2:2:1, because cousins rest.
+- Food facts are generated and unreviewed, and the rule hides too much rather than too little: "Pork" also hides cheeseburgers, because a patty does not say its meat. "Meat and fish" leaves about 43 lunch dishes in downtown San Mateo out of 382. You says that Nosh guesses, and makes no promise about allergies.
+- **The data files made so far have no food marks.** Until `add_limits.py` has run on the file, a build shows only the price limit.
+- New in the settings on the phone: `askAfter` and `limits`. There is no new storage key and no new event.
+- With an account (D074), the server's own rules apply. None of this changes them.
+
 
 ## Open questions
 

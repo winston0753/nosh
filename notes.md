@@ -1,5 +1,18 @@
 # Project Notes
 
+## 2026-12-26 — A different direction each day, a question after lunch, and limits (D076)
+
+Branch `tastemap/variety-and-settings`, from `main` at `d5a8269`. Personal build only; no API, migration, event, storage-key or dependency change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- `src/personal/variety.ts` has the new ranking rules; `rank.ts` uses them when it gets a `turn` (the date and the last lunches, from `pastPicks` in `recent.ts`). Today and the reminders always pass one. The old ticket does not, and ranks as before.
+- `__tests__/variety.test.ts` plays 20 weekdays on invented dishes, and on the private data file when there is one: `NOSH_PILOT_DATA=/path/to/data.json npx jest variety`. The old rule passed its own tests and still gave four curries in a row, so look at whole weeks when changing a number.
+- The likeness lists are cut to the nearest dishes, so one of two dishes can list the other but not the reverse (6,863 times from 0.2 up in the Bay Area file). `likeness` looks both ways; the caption does too now.
+- Median time for the three picks of a lunch, in node inside Jest, before and after: 2 and 3 ms in the largest real area (85 restaurants, 25 loved dishes); 4 and 15 ms in the invented one with 257 restaurants. A week of reminders takes 11 and 44 ms. How each dish stands to the loved ones is kept with the `turn`, because the three picks ask for it three times.
+- `checkIn.ts` and `useCheckInSync.ts` schedule the question after lunch, with their own IDs (`nosh-ate-…`), at once after Go: the user often leaves for a maps app, and iOS may then stop this one.
+- `limits.ts` filters the data in `PersonalProvider`, so ranking, reminders, map and pinning needed no rule of their own. `everywhere` keeps all dishes, for the after-lunch answers. The limits make new restaurant objects, so branches are now compared by name and address.
+- `prototypes/lunch-pick/add_limits.py` marks a finished data file, with the server's `food_limits.py`. Its tests are in `services/api/tests/test_add_limits.py`. Run it last.
+- Existing tests changed: `repeats.test.tsx` and `homeScreen.test.tsx` had invented dishes that are cousins or equally well known, which the new rules treat differently.
+
 ## 2026-12-26 — The app branch joined to the server's area work
 
 `server-switch/app` now contains `server-switch/nearby-options` (D072), so that both can go into `main`. Two decisions were called D067: the server's, already on `main`, keeps the number, and personal mode's onboarding and after lunch is now D075. Only the number changed.
