@@ -1,5 +1,18 @@
 # Project Notes
 
+## 2026-12-25 — Picks near the user, on the server (D072)
+
+Branch `server-switch/nearby-options`, from `main` at `1e79d3e`. Migration `0012`. Server only: no app change, nothing deployed, and no real offering published.
+
+- **The idea:** the position never leaves the phone. The server lists what the next pick could be, and the phone picks the one that is close. The chosen restaurant hints at where the user is.
+- **New routes:** `GET /v1/areas` and `POST /v1/suggestion-options`. `offering_id` when opening a session and with Another. A session can move to another area.
+- **Ranking:** `dish_v2`. A chain counts 0.7. The options and the server's own pick come from one function.
+- **Place facts:** `exact_point` and `chain`, optional in `places.csv`. An unknown area id is refused. The job now writes in a few large statements: 5,000 restaurants with 35,000 hours took 4 seconds on a local database.
+- **Next lunch:** opening it early already worked for any active day; there are tests for it now.
+- **Also fixed:** a query with more than 32,767 dishes or offerings would have failed, because PostgreSQL limits the values in one statement.
+- **Added after the first review:** `after_another` lists what could follow an Another. A price raise takes an `offering_id`, and the options take `price_limit_cents`. With `repick`, a pick made the evening before gives way on the day itself to a closer one, with the reason `closer_pick`; it then counts as never shown. Pending meals carry the restaurant's address.
+- **Awaiting the owner:** the choices in D072.
+
 ## 2026-12-25 — The live server updated, and the first real dishes published
 
 The owner approved and ran it.

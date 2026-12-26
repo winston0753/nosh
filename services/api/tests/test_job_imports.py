@@ -18,6 +18,7 @@ from pathlib import Path
 
 API_ROOT = Path(__file__).resolve().parents[1]
 JOB_MODULES = [
+    "jobs.build_area_list.builder",
     "jobs.ingest_places.importer",
     "jobs.load_catalog.loader",
     "jobs.evaluate_catalog.evaluate",

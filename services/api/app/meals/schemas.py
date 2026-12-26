@@ -89,4 +89,5 @@ class PendingMeal(BaseModel):
     meal_window_key: str
     place_id: uuid.UUID
     place_name: str
+    address: str | None
     dish: DishSummary

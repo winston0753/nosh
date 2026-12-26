@@ -146,7 +146,7 @@ async def list_pending(db: AsyncSession, user_id: uuid.UUID) -> list[PendingMeal
     """The dish picks with a Go and no answer yet, newest first.  The app knows which are due."""
     picked = aliased(Dish)
     rows = await db.execute(
-        select(SuggestionSession, Proposal, Place.canonical_name, Dish)
+        select(SuggestionSession, Proposal, Place.canonical_name, Place.address, Dish)
         .join(Proposal, Proposal.suggestion_session_id == SuggestionSession.id)
         .join(ProposalResponse, ProposalResponse.proposal_id == Proposal.id)
         .join(Place, Place.id == Proposal.place_id)
@@ -165,9 +165,10 @@ async def list_pending(db: AsyncSession, user_id: uuid.UUID) -> list[PendingMeal
             meal_window_key=session.meal_window_key,
             place_id=proposal.place_id,
             place_name=place_name,
+            address=address,
             dish=DishSummary.of(dish),
         )
-        for session, proposal, place_name, dish in rows
+        for session, proposal, place_name, address, dish in rows
     ]
     return sorted(pending, key=lambda meal: _window(meal.meal_window_key), reverse=True)
 

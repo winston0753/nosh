@@ -6,11 +6,12 @@ The caller owns the transaction and commits once.
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,12 +39,14 @@ class StoreFacts:
     recommended: bool | None
     hours: list[Hours] = field(default_factory=list)
     exclusions: list[tuple[int, str]] = field(default_factory=list)  # (dish, meal type)
+    exact_point: bool | None = None
+    is_chain: bool | None = None
 
 
 async def replace_place_facts(db: AsyncSession, stores: Sequence[StoreFacts]) -> None:
     """Replace everything known about the stores given.  Others stay as they are.
 
-    An empty ``recommended`` keeps the owner's earlier answer.
+    ``recommended``, ``exact_point`` and ``is_chain`` keep the earlier answer when None.
     """
     # The same lock as a purge, which deletes places.
     await lock_menus(db)
@@ -62,33 +65,42 @@ async def replace_place_facts(db: AsyncSession, stores: Sequence[StoreFacts]) ->
 
     for table in (PlaceHours, PlaceDishExclusion):
         await db.execute(delete(table).where(table.place_id.in_(place_ids.values())))
+    # A few statements with many rows each: one per restaurant takes minutes far from
+    # the database.  Rows that leave the same answers out share a statement.
+    pilots: dict[frozenset[str], list[dict[str, object]]] = defaultdict(list)
+    now = datetime.now(UTC)
     for facts in stores:
-        place_id = place_ids[facts.store]
-        row = pg_insert(PilotPlace).values(
-            place_id=place_id,
-            area=facts.area,
-            recommended=facts.recommended,
-            decided_at=None if facts.recommended is None else func.now(),
-        )
-        changes = {"area": row.excluded.area}
+        row: dict[str, object] = {"place_id": place_ids[facts.store], "area": facts.area}
         if facts.recommended is not None:
-            changes |= {
-                "recommended": row.excluded.recommended,
-                "decided_at": row.excluded.decided_at,
-            }
-        await db.execute(row.on_conflict_do_update(index_elements=["place_id"], set_=changes))
-        if facts.hours:
-            await db.execute(
-                insert(PlaceHours), [{"place_id": place_id, **vars(span)} for span in facts.hours]
-            )
-        if facts.exclusions:
-            await db.execute(
-                insert(PlaceDishExclusion),
-                [
-                    {"place_id": place_id, "dish_id": dish_id, "meal_type": meal_type}
-                    for dish_id, meal_type in facts.exclusions
-                ],
-            )
+            row |= {"recommended": facts.recommended, "decided_at": now}
+        if facts.exact_point is not None:
+            row["exact_point"] = facts.exact_point
+        if facts.is_chain is not None:
+            row["is_chain"] = facts.is_chain
+        pilots[frozenset(row)].append(row)
+    for columns, rows in pilots.items():
+        upsert = pg_insert(PilotPlace)
+        await db.execute(
+            upsert.on_conflict_do_update(
+                index_elements=["place_id"],
+                set_={name: upsert.excluded[name] for name in columns - {"place_id"}},
+            ),
+            rows,
+        )
+    hours = [
+        {"place_id": place_ids[facts.store], **vars(span)}
+        for facts in stores
+        for span in facts.hours
+    ]
+    if hours:
+        await db.execute(insert(PlaceHours), hours)
+    exclusions = [
+        {"place_id": place_ids[facts.store], "dish_id": dish_id, "meal_type": meal_type}
+        for facts in stores
+        for dish_id, meal_type in facts.exclusions
+    ]
+    if exclusions:
+        await db.execute(insert(PlaceDishExclusion), exclusions)
 
 
 def _refuse_unknown(code: str, what: str, unknown: set[str]) -> None:

@@ -146,7 +146,7 @@ async def test_a_meal_from_go_to_the_journal(user: User, db: AsyncSession) -> No
         "place_id": str(places[2]),
         "place_name": "Store s2",
     }
-    assert waiting == {**where, "dish": dish}
+    assert waiting == {**where, "address": "1 Invented St", "dish": dish}
 
     body = {"proposal_id": pick["id"], "outcome": "ate_pick"}
     first = await user.call("POST", "/meals", json=body)

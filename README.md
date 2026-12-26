@@ -204,7 +204,14 @@ DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev \
   uv run --frozen python -m jobs.load_place_facts.loader /path/to/folder
 ```
 
-It replaces what is stored for the restaurants listed and leaves the others. An empty `recommended` keeps the earlier answer. A restaurant without hours is never suggested. Never commit these files.
+It replaces what is stored for the restaurants listed and leaves the others. The area must be an id from `app/places/areas.json`. `places.csv` may also have the columns `exact_point` and `chain`, yes or no: whether the stored location is the restaurant's own address, and whether it is a chain (D072). An empty yes or no keeps the earlier answer. A restaurant without hours is never suggested. Never commit these files.
+
+The list of areas comes from the app. After it changes there, copy it to the server (no database needed):
+
+```bash
+cd services/api
+uv run --frozen python -m jobs.build_area_list.builder ../../apps/mobile/src/personal/area/areas.json
+```
 
 ### Mobile app
 
@@ -401,15 +408,15 @@ services/api/
     catalog/          Dish catalog: tables, checks, loading, merges, batch scoring, search
     menus/            Provider menu items: table, reading a pull, loading, purge
     offerings/        Dish offerings: mapping menu lines, review, publishing, scoring
-    places/           Restaurant data, PostGIS filtering, "been here" state, pilot restaurants' hours
-    recommendations/  Ranking (pure functions): policy_v0 for restaurants, dish_v1 for dishes, food limits
+    places/           Restaurant data, PostGIS filtering, "been here" state, pilot restaurants' hours, areas
+    recommendations/  Ranking (pure functions): policy_v0 for restaurants, dish_v2 for dishes, food limits
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
     meals/            What was eaten after a Go on a dish: answers, corrections, journal, paused dishes
     visits/           Restaurants: confirmation, ratings, history, monthly progress
     users/            Profile, onboarding answers, and deletion of product data or the whole account
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
-  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, pilot restaurant facts, menu mapping, offering review, mapping scorer)
+  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, pilot restaurant facts, area list, menu mapping, offering review, mapping scorer)
   alembic/            Database migrations
   tests/              Unit and integration tests
 apps/mobile/

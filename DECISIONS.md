@@ -1,11 +1,11 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-12-24
+- **Last updated:** 2026-12-25
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D055, D057–D064, D067 and D068 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064 and D067) and after-meal answers (D068). **The app uses none of these yet**, although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D055, D057–D064, D067, D068 and D072 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **The app uses none of these yet**, although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -1727,6 +1727,73 @@ D038 and D064 say what to build. These are the choices made while building it. `
 - Meals go with product data and with the account. A purge of menus keeps them, because they hold no menu wording or price.
 - The journal and every answer load all of the user's meals, because "new" depends on them. That is at most two meals a day.
 
+## D072 — Picks near the user: the server offers, the phone chooses
+
+- **Status:** Implemented on the server 2026-12-25; choices by the agent, awaiting the owner. The app does not use it yet
+- **Date:** 2026-12-25
+- **Relates to:** D034, D037, D057, D061, D064, D067 and D068; open questions 11 and 26. D069 and D070 (on an app branch, not merged) are the same idea on the phone alone
+
+D056, D065, D066, D069 to D071 and another D067 are on app branches that are not merged.
+
+### Decision
+
+**The position never leaves the phone.** The phone sends an area's name. The server answers with a list of dishes, each with its restaurant's point. The phone measures the way to each and sends back the one it wants. The chosen restaurant hints at where the user is, and the server stores it with the pick, as it does for every pick.
+
+**Areas**
+
+1. **The list ships with the server** (`app/places/areas.json`), made from the app's list by `jobs/build_area_list`. Ids are permanent; the job refuses a list that lost one.
+2. **Two areas are neighbors** when the center of either is within 7 km of one of the other's points: the app's 5 km around an area, plus 2 km from the phone. From center to center, about a third of the areas would have no neighbor although they touch one. So the list keeps the app's points beside the center.
+3. **`GET /v1/areas`** lists areas with a dish for lunch at a place with hours. `ready` means at least 8 such places and 15 different mains.
+
+**Options**
+
+4. **`POST /v1/suggestion-options`** only reads. It returns what the next pick could be: one kind, one loosening step, best first, at most 60. The first is what the server would pick by itself. Both come from one function, `rank()`.
+5. **Neighbors add places, they do not steer.** The area itself decides the kind and how far Nosh's rules loosen. Only when it has nothing do the areas around decide.
+6. **The area itself keeps up to half of the 60.** Otherwise the many places around could push out all that are close by.
+7. **Only places marked `exact_point` get a point,** and only those are offered from a neighboring area.
+8. **While a pick is open the list is empty,** unless opening the session again would replace that pick. `after_another` asks for what could follow an Another on the open pick; without it the phone could never know the options for its second and third pick, because Another changes the kind.
+
+**The choice**
+
+9. **`offering_id` is a wish.** It is used if it is among the options at that moment (nearby places included, and also past the 60 listed). If not, the server takes its own first choice in the area itself. Only Another may carry one.
+10. **Replays ignore it.** An open pick stays, and a repeated Another gives what is open now, as before.
+11. **A pick may be in the session's area or a neighbor of it.** It is checked like any other. Taking the `exact_point` mark away does not replace it.
+
+**Moving**
+
+12. **A POST with another area moves the session,** until Go or Not today. An open pick that is neither in the new area nor in a neighbor is replaced, with the reason `area_changed`. Answered picks still count toward three. While the meal is off, nothing moves. An area without restaurants gets `422`, also when the session exists; before, a repeated POST ignored the area.
+
+**Ranking (`dish_v2`)**
+
+13. **A chain's score counts 0.7.** Independent restaurants come first, and a chain still fills in. The mark comes from the place facts. It does not count against the least score of a kind.
+
+**The next lunch**
+
+14. **Any date is accepted ahead of time** if the meal is on and the date is one of its active days. So the app can open tomorrow's lunch from 3 PM, and Monday's on Friday. Nothing had to change. The pick is checked against the hours of the lunch's own day, at the window's start.
+
+**A higher price** (added after the first review)
+
+15. **A price raise may carry an `offering_id`,** by the same rules as opening a session. With `price_limit_cents`, the options list what a raise to that amount would give, and refuse the amounts that a raise refuses. An open pick stays, so then the list is empty.
+
+**The evening pick** (added after the first review)
+
+16. **A pick made before the day of its meal may give way on that day.** It was chosen without knowing where the user would be. The app sends `repick` with an `offering_id`. It works only on the day of the meal, in the schedule's time zone, for a pick made on an earlier day, while nothing in the session was answered. Without a valid choice the pick stays.
+17. **The options with `repick` leave the open pick out of the count.** The list is made afresh, so the pick is in it only while its kind still has its turn. `repick` and `after_another` together get `422`.
+18. **The old pick counts as never shown.** Its reason is `closer_pick`. It does not count toward three, does not halve the dish's score for seven days, and does not affect the kind of the next pick. This is an exception to choice 4 of D067. It keeps its sequence number, so the new pick has the next one. The reason is `closer_pick` also when the old pick could no longer be eaten or the session moved, so that the options and the choice agree.
+19. **A repeat changes nothing,** because the new pick was made on the day itself. Choosing the same offering changes nothing either.
+
+### Alternatives rejected
+
+- **Sending the position, or distances, to the server:** it would hold where people are.
+- **Sending the whole area to the phone to rank there:** two rankings to keep the same, and taste history would have to go along.
+- **An error for a choice that is gone:** the user would wait for a second request to get lunch.
+
+### Consequences
+
+- The place facts file gains `exact_point` and `chain`. Without them no place has a point, and nothing from a neighboring area is offered.
+- The server's list must be made again when the app's list changes.
+- San Francisco with every place around it is the largest list. On invented data of the full size (5,000 places, 75,000 published dishes) it took about 4 seconds and 160 MB, and five at once 270 MB, more than the server's 256 MB. Look at this again before that much is published.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -1743,7 +1810,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 8. **Price ceiling (D026).** **Answered by D064 (2026-12-23):** a firm limit in dollars on the dish's menu price.
 9. **Response meanings for dishes.** **Answered by D064 (2026-12-23):** Another and Not today are not dislikes; only the after-meal answer changes taste. "Been here" leaves the card.
 10. **Explicit constraints.** **Answered by D063 (2026-12-23):** seven food limits under "Anything you don't eat?", and no allergy setting. The policy never overrides them.
-11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5).
+11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for dishes by D072 (2026-12-25):** the app sends a named area, and no position or distance reaches the server.
 12. **Notifications (D035, D044).** The pilot starts with a nudge about 15 minutes before the scheduled eating time, as a hypothesis to test (D044); the lasting send time is open. Also open: what a dish-naming notification may show, and whether it offers actions.
 13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog. **Chosen for now by the agent (D068), awaiting the owner:** the app gets the restaurant's other published dishes to choose from, or the user types a name. A typed name that is exactly one catalog dish is stored as that dish; any other stays as the user's own words, and nothing is added to the catalog.
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.

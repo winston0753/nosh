@@ -1,4 +1,4 @@
-"""Which dish to suggest next: the pilot's starting rules (D063, D064), ``dish_v1``.
+"""Which dish to suggest next: the pilot's starting rules (D063, D064, D072), ``dish_v2``.
 
 Pure: no database and no clock.  The caller loads the facts; this module decides
 what is eligible, picks one offering, or says what got in the way.  The weights
@@ -7,6 +7,7 @@ are ours to change, under a new version.
 
 from __future__ import annotations
 
+import math
 import uuid
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -16,7 +17,7 @@ from typing import Final, Literal
 
 from app.recommendations.dish_similarity import Vector, shared_ingredients, similarity
 
-DISH_POLICY_VERSION: Final = "dish_v1"
+DISH_POLICY_VERSION: Final = "dish_v2"
 
 Kind = Literal["familiar", "adjacent", "broader", "well_known"]
 Blocker = Literal[
@@ -40,6 +41,8 @@ _FLOORS: Final[dict[Kind, float]] = {
 SHOWN_RECENTLY: Final = 0.5
 ANOTHER_AT_RESTAURANT: Final = 0.8
 ATE_AT_RESTAURANT: Final = 0.7
+# Independent restaurants first; a chain still fills in.
+CHAIN: Final = 0.7
 SHOWN_FOR: Final = timedelta(days=7)
 EATEN_REST: Final = timedelta(days=7)
 DISLIKED_REST: Final = timedelta(days=90)
@@ -78,6 +81,7 @@ class Offer:
     # The restaurant serves it only as a starter, or on another meal's menu.
     excluded: bool
     shows_limited_food: bool
+    is_chain: bool
 
 
 @dataclass(frozen=True)
@@ -122,7 +126,7 @@ class Situation:
 class Pick:
     offer: Offer
     kind: Kind
-    loosened: int  # 0: every rule held.  See ``decide``.
+    loosened: int  # 0: every rule held.  See ``rank``.
     score: float
     components: dict[str, float]
     is_new: bool
@@ -299,9 +303,18 @@ def _kinds_in_order(situation: Situation, has_seeds: bool) -> list[Kind]:
 
 
 def decide(offers: Sequence[Offer], situation: Situation) -> Pick | NothingFits:
-    """Pick the next dish, or say why there is none.
+    """Pick the next dish, or say why there is none: the first of ``rank``."""
+    ranked = rank(offers, situation)
+    return ranked if isinstance(ranked, NothingFits) else ranked[0]
 
-    Nosh's own rules loosen one at a time, only as far as needed:
+
+def rank(
+    offers: Sequence[Offer], situation: Situation, nearby: Sequence[Offer] = ()
+) -> list[Pick] | NothingFits:
+    """Everything the next pick could be, best first, or why there is nothing.
+
+    All are of one kind: the first whose turn it is that has a dish.  Nosh's own rules
+    loosen one at a time, only as far as needed:
 
     0. a dish shown in the last seven days counts half, also against the least
        score of its kind, and the meal's restaurants differ;
@@ -310,10 +323,14 @@ def decide(offers: Sequence[Offer], situation: Situation) -> Pick | NothingFits:
     3. looser taste matches: no least score.
 
     Food limits, price and opening hours never do (``blockers``).
+
+    ``nearby`` are offers of the areas around.  They add to what ``offers`` lead to and do
+    not change the kind or how far the rules loosen, unless ``offers`` has nothing.
     """
     checked = [(offer, blockers(offer, situation)) for offer in offers]
-    eligible = [offer for offer, found in checked if not found]
-    if not eligible:
+    own = [offer for offer, found in checked if not found]
+    others = [offer for offer in nearby if not blockers(offer, situation)]
+    if not own and not others:
         return _nothing_fits(checked, situation)
 
     this_meal = situation.this_meal
@@ -324,49 +341,56 @@ def decide(offers: Sequence[Offer], situation: Situation) -> Pick | NothingFits:
         p.dish_id for p in situation.picks if timedelta(0) < situation.day - p.day <= SHOWN_FOR
     }
     tastes = _Tastes(situation)
-    taste = {offer.dish.dish_id: tastes.of(offer.dish) for offer in eligible}
+    dishes = {offer.dish.dish_id: offer.dish for offer in (*own, *others)}
+    taste = {dish_id: tastes.of(dish) for dish_id, dish in dishes.items()}
+    held_back = dict(_held_back(checked))
+
+    def fits(offer: Offer, kind: Kind, loosened: int) -> bool:
+        base = taste[offer.dish.dish_id].kinds.get(kind)
+        if base is None or (loosened < 2 and offer.place_id in here):
+            return False
+        halved = SHOWN_RECENTLY if offer.dish.dish_id in shown and not loosened else 1.0
+        return loosened == 3 or base * halved >= _FLOORS[kind]
+
+    def scored(offer: Offer, kind: Kind, loosened: int) -> Pick:
+        dish, place_id = dishes[offer.dish.dish_id], offer.place_id
+        base = taste[dish.dish_id].kinds[kind]
+        components = {
+            "base": base,
+            "similarity": taste[dish.dish_id].similarity,
+            "shown_recently": SHOWN_RECENTLY if dish.dish_id in shown else 1.0,
+            "another_at_restaurant": ANOTHER_AT_RESTAURANT ** anothers[place_id],
+            "ate_at_restaurant": ATE_AT_RESTAURANT if place_id in ate_at else 1.0,
+            "chain": CHAIN if offer.is_chain else 1.0,
+        }
+        factors = [value for name, value in components.items() if name != "similarity"]
+        like = _like(dish, kind, taste[dish.dish_id])
+        return Pick(
+            offer=offer,
+            kind=kind,
+            loosened=loosened,
+            score=round(math.prod(factors), 6),
+            components=components,
+            is_new=dish.dish_id not in tastes.tried,
+            like_dish_id=like.dish_id if like else None,
+            shared_ingredients=shared_ingredients(dish.vector, like.vector) if like else (),
+            held_back=held_back,
+        )
+
+    def order(pick: Pick) -> tuple[float, bool, int, uuid.UUID]:
+        dish_id = pick.offer.dish.dish_id
+        return -pick.score, dish_id in shown, dish_id, pick.offer.place_id
 
     for loosened in range(4):
         for kind in _kinds_in_order(situation, bool(tastes.seeds)):
-            ranked: list[tuple[float, bool, int, uuid.UUID, Offer, dict[str, float]]] = []
-            for offer in eligible:
-                dish_id, place_id = offer.dish.dish_id, offer.place_id
-                base = taste[dish_id].kinds.get(kind)
-                if base is None or (loosened < 2 and place_id in here):
-                    continue
-                was_shown = dish_id in shown
-                halved = SHOWN_RECENTLY if was_shown else 1.0
-                if loosened < 3 and base * (1.0 if loosened else halved) < _FLOORS[kind]:
-                    continue
-                components = {
-                    "base": base,
-                    "similarity": taste[dish_id].similarity,
-                    "shown_recently": halved,
-                    "another_at_restaurant": ANOTHER_AT_RESTAURANT ** anothers[place_id],
-                    "ate_at_restaurant": ATE_AT_RESTAURANT if place_id in ate_at else 1.0,
-                }
-                score = (
-                    base
-                    * halved
-                    * components["another_at_restaurant"]
-                    * components["ate_at_restaurant"]
-                )
-                ranked.append((-score, was_shown, dish_id, place_id, offer, components))
-            if ranked:
-                score, _, dish_id, _, offer, components = min(ranked, key=lambda row: row[:4])
-                like = _like(offer.dish, kind, taste[dish_id])
-                return Pick(
-                    offer=offer,
-                    kind=kind,
-                    loosened=loosened,
-                    score=round(-score, 6),
-                    components=components,
-                    is_new=dish_id not in tastes.tried,
-                    like_dish_id=like.dish_id if like else None,
-                    shared_ingredients=(
-                        shared_ingredients(offer.dish.vector, like.vector) if like else ()
+            if any(fits(offer, kind, loosened) for offer in own or others):
+                return sorted(
+                    (
+                        scored(offer, kind, loosened)
+                        for offer in (*own, *others)
+                        if fits(offer, kind, loosened)
                     ),
-                    held_back=dict(_held_back(checked)),
+                    key=order,
                 )
     raise AssertionError("an eligible dish always has a kind")
 

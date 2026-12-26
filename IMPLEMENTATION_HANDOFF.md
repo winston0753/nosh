@@ -1,7 +1,7 @@
 # Nosh Implementation Handoff
 
-- **Last updated:** 2026-12-24
-- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064, D067 and D068). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4), and after-meal answers (part of Milestone 5). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but no app screen uses the dish routes.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
+- **Last updated:** 2026-12-25
+- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064, D067, D068 and D072). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4), and after-meal answers (part of Milestone 5). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but no app screen uses the dish routes.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
 
 This file tells the next person (or Claude session) what exists, what has been agreed but not built, and what is only history. It keeps those three apart on purpose:
 
@@ -37,6 +37,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 
 ### Where the last session left off
 
+- **Picks near the user are built on the server** (2026-12-25, D072): areas, options for the phone to choose from, the choice, and moving to another area. The position never leaves the phone; the chosen restaurant hints at where the user is. D072's choices await the owner. Next: load place facts with `exact_point` and `chain`, publish real dishes, and connect the app.
 - **After-meal answers are built on the server** (2026-12-24, D068): what was eaten, enjoyment, corrections, the journal, what they teach the suggestions, and the two-people pause. This is part of Milestone 5: rewards, the change of the older services to one commit per request, and the app's part are not built. D068's choices await the owner.
 - **Milestones 3 and 4 are built on the server** (2026-12-24, D067): onboarding, the dollar price limit, and dish suggestions for a pilot area. D067's choices await the owner. Next: load the pilot restaurants' facts and try it on real data, then the app screens.
 - **Milestone 1 is on `main`** (PR #22). **Milestone 2 is started:** its first two pieces are on `main`: the `menu_items` table with a loader and a purge (PR #25), and the offering tables with mapping, review and publishing (PR #27). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25.
@@ -80,7 +81,7 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Supply.** Restaurant suggestions read only the `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. Since 2026-12-22 (PR #25) `jobs/load_menus` can also register `mealme` branches with their menus; they are `unpublished` and never suggested. Since PR #27 `jobs/map_menus` maps those menus to catalog dishes and `jobs/review_offerings` handles review and publishing; only dish suggestions read the result. No Google provider exists.
 
-**Ranking.** `dish_v1` ranks dishes (`RECOMMENDATIONS.md` section 3). `policy_v0` ranks restaurants. It hard-excludes any place marked `visited` or `not_interested`, inactive places, places already proposed in the session, and places with no cuisine. The search radius is fixed at 1,600 m. The old 1 to 4 price ceiling is stored but not used anywhere; dishes use `price_limit_cents`.
+**Ranking.** `dish_v2` ranks dishes (`RECOMMENDATIONS.md` section 3). `policy_v0` ranks restaurants. It hard-excludes any place marked `visited` or `not_interested`, inactive places, places already proposed in the session, and places with no cuisine. The search radius is fixed at 1,600 m. The old 1 to 4 price ceiling is stored but not used anywhere; dishes use `price_limit_cents`.
 
 **Sessions.** One session per user and meal window. Go (and Not today) closes the session and empties its candidate queue. Asking again for the same meal window returns the existing session, whatever location it carries; a dish session may first replace a dish that can no longer be eaten. Opening a session empties the queues of the user's other sessions.
 
@@ -106,7 +107,7 @@ The full route and table detail lives in `ARCHITECTURE.md`. Do not recreate any 
 
 ## Part B — Accepted but not implemented
 
-The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D055, D057–D064, D067 and D068 (except D049, D051, D052 and D055, which are about the mobile versions and the personal build). Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **Only Milestone 1, the first two pieces of Milestone 2, Milestones 3 and 4, and part of Milestone 5 exist in the server product's code** (D050 is built only in personal mode). Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
+The milestone order and the first target are recorded in D032; the decisions each milestone implements are D032–D055, D057–D064, D067, D068 and D072 (except D049, D051, D052 and D055, which are about the mobile versions and the personal build). Not yet agreed: the budget (D043 is open) and text messages as a channel (D045, proposed and set aside). The one-home-country rule from D039 is now accepted (D046). **Only Milestone 1, the first two pieces of Milestone 2, Milestones 3 and 4, and part of Milestone 5 exist in the server product's code** (D050 is built only in personal mode). Each milestone is a reviewable change or small series of changes. No implementation starts until the owner asks.
 
 Where a milestone touches something still undecided, it names the open question by its number in the `DECISIONS.md` Open questions list. Do not build on an assumed answer.
 
@@ -203,7 +204,7 @@ The downtown San Mateo dishes, reviewed by agents on the owner's delegation, wer
 - A visited restaurant no longer excludes its dishes; "Been here" becomes a familiarity signal only (D036).
 - Proposals can reference an offering, added without changing or backfilling existing rows.
 - The system can mark an unanswered proposal as superseded, with a reason, recorded separately from user responses (D037).
-- It follows D064: the starting mix, quality checks, price limit, response meanings, repetition, what happens when nothing is eligible, and the proposal columns. `jobs/load_place_facts` also loads the owner's yes or no per restaurant. The pause after two people did not enjoy a dish is built too (D068).
+- It follows D064: the starting mix, quality checks, price limit, response meanings, repetition, what happens when nothing is eligible, and the proposal columns. `jobs/load_place_facts` also loads the owner's yes or no per restaurant, whether its point is exact, and whether it is a chain (D072). The pause after two people did not enjoy a dish is built too (D068).
 - Open: the weights behind those rules, set and versioned with the policy, and the lasting familiar/new balance (question 6).
 
 #### 5 — Single-commit refactor, dish experience, rewards
