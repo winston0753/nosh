@@ -42,7 +42,7 @@ The server product on `main` is a **restaurant-shaped prototype** from the old d
 - **Dish catalog.** The tables and a loader exist (Milestone 1). Nothing a user sees reads them, and no fact has been reviewed.
 - **Provider menu items.** A table, a loader for one source's menus (MealMe) and a purge exist (the first piece of Milestone 2). Nothing a user sees reads them. No source is selected.
 - **Dish offerings.** Tables and batch jobs map menu items to catalog dishes, take the owner's review and publish what is approved (the second piece of Milestone 2). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but nothing a user sees reads them.
-- **Server only.** Dish onboarding, dish suggestions and after-meal answers with their journal (D067, D068). No screen uses them.
+- **Server only.** Dish onboarding, dish suggestions and after-meal answers with their journal (D067, D068). The app uses them only behind a build setting that is off by default (D074).
 - **Not built at all in the product:** the meal area, rewards and the avatar. (Personal mode has its own phone-only dish ranking and journal; see above.)
 
 The restaurant prototype is useful as a working base (accounts, schedule, sessions, idempotent writes), but every user-facing feature in §8 must be rebuilt around dishes. For the code's exact shape, see `ARCHITECTURE.md`; for how to check that it works, run the checks in `README.md`.
@@ -217,7 +217,7 @@ The **meal area** is roughly where the user will be for a given meal, confirmed 
 
 ### 9.8 Actual-meal confirmation and corrections
 
-> **Status:** Built on the server for dishes (D068); no app screen yet. In the app today the user confirms a restaurant visit with a rating; corrections overwrite it; "No" and "Remind me later" are not sent to the server.
+> **Status:** Built on the server for dishes (D068); app screens behind a setting that is off by default (D074). In the app today the user confirms a restaurant visit with a rating; corrections overwrite it; "No" and "Remind me later" are not sent to the server.
 
 A **dish experience** is the record that the user ate a particular dish at a particular branch (D038).
 

@@ -7,6 +7,8 @@ declare namespace NodeJS {
     readonly EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
     /** `personal` selects the on-device dish app (src/personal/mode.ts). */
     readonly EXPO_PUBLIC_NOSH_MODE?: string;
+    /** `1` shows the map test outside Expo Go and development (src/personal/mapTest/enabled.ts). */
+    readonly EXPO_PUBLIC_NOSH_MAP_TEST?: string;
     /** https:// address of the privacy policy; unset hides the link (src/privacyPolicy.ts). */
     readonly EXPO_PUBLIC_PRIVACY_POLICY_URL?: string;
   }

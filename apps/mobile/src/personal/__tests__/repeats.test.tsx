@@ -11,7 +11,15 @@ import { firedPicks, mergeAnnounced, planReminders } from '../reminder';
 import { SETTINGS_KEY } from '../settings';
 import type { DayKey, OpenSpan, PilotData } from '../types';
 
-jest.mock('expo-router', () => ({ Redirect: () => null, router: { push: jest.fn(), replace: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  Redirect: () => null,
+  router: { push: jest.fn(), replace: jest.fn() },
+  useLocalSearchParams: () => ({}),
+}));
+jest.mock('react-native-reanimated', () => jest.requireActual('../__fixtures__/nativeStandIns').reanimated);
+jest.mock('react-native-gesture-handler', () => jest.requireActual('../__fixtures__/nativeStandIns').gestureHandler);
+jest.mock('react-native-worklets', () => jest.requireActual('../__fixtures__/nativeStandIns').worklets);
+jest.mock('../map/loadMapCanvas', () => jest.requireActual('../__fixtures__/nativeStandIns').mapCanvas);
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -163,7 +171,9 @@ describe('reminders and answers before they fire', () => {
 
   it('names the pick already on screen, or nothing specific if it cannot be ranked then', () => {
     expect(planReminders({ ...input, shown: { [WK]: ['3@D'] } })[0].announced).toBe('3@D');
-    expect(planReminders({ ...input, shown: { [WK]: ['9@Closed'] } })[0].announced).toBeNull();
+    const closed = { ...input.data.restaurants[0], name: 'Closed', hours: {} };
+    const data = { ...input.data, restaurants: [...input.data.restaurants, closed] };
+    expect(planReminders({ ...input, data, shown: { [WK]: ['9@Closed'] } })[0].announced).toBeNull();
   });
 
   it('turning the reminder off keeps only the picks already named', () => {
@@ -210,9 +220,9 @@ describe('Today screen', () => {
       r.root.findAll((n) => n.props.testID === id && typeof n.type !== 'string')[0].props.onPress?.();
     });
     await act(async () => {
-      jest.advanceTimersByTime(400);
+      jest.advanceTimersByTime(700); // the glide to the next pick
     });
-    await act(async () => undefined);
+    for (let i = 0; i < 3; i += 1) await act(async () => undefined);
   };
 
   beforeEach(() => {

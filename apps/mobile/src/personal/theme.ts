@@ -1,16 +1,17 @@
-/** Colors shared by the personal-mode screens (taken from the lunch-pick prototype). */
+/** Colors of the plain personal-mode screens, now the taste map's (`taste/theme.ts`). */
 export const C = {
-  bg: '#ffffff',
-  ink: '#1d1512',
-  muted: '#6a5b55',
-  line: '#ece2dd',
-  soft: '#fbf1ec',
-  red: '#c7361f',
-  sun: '#f4b33c',
-  sunInk: '#2a1606',
+  bg: '#fffaf2',
+  ink: '#2a1f17',
+  muted: '#6b5a4b',
+  line: '#ece0ce',
+  soft: '#f6ecdb',
+  /** Fills under big white words and icons only. */
+  orange: '#ff5a1f',
+  /** Small colored words. */
+  red: '#a82a14',
 } as const;
 
-/** The Today ticket: a cream ticket on a navy ground (owner-approved design "H"). */
+/** The old Today ticket (D052), unused since the taste map. */
 export const T = {
   ground: '#1d2b3a',
   cream: '#fff8ee',

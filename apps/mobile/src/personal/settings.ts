@@ -1,7 +1,15 @@
-/** Personal settings kept on the phone: onboarding, taste seeds, reminder, daily reveal. */
+/** Personal settings kept on the phone: onboarding, taste seeds, reminder, daily reveal, lunch area. */
 
+import { FIRST_AREA, areaById } from './area/areas';
 import type { KeyValueStorage } from './events';
 import { DEFAULT_REMINDER, type ReminderSettings } from './reminder';
+
+/** Where lunch is: the name of an area, never a position (D035, D069). */
+export interface AreaSettings {
+  id: string;
+  /** Follow the phone's location while the app is open. */
+  follow: boolean;
+}
 
 export interface PersonalSettings {
   onboarded: boolean;
@@ -12,6 +20,7 @@ export interface PersonalSettings {
   revealPick: boolean;
   /** Lunch window ("YYYY-MM-DD#lunch") the user last turned over, so reopening keeps it face up. */
   revealedWindow: string | null;
+  area: AreaSettings;
 }
 
 export const SETTINGS_KEY = 'nosh.personal.settings.v1';
@@ -22,6 +31,7 @@ export const DEFAULT_SETTINGS: PersonalSettings = {
   reminder: DEFAULT_REMINDER,
   revealPick: true,
   revealedWindow: null,
+  area: { id: FIRST_AREA, follow: false },
 };
 
 export function parseSettings(raw: string | null): PersonalSettings {
@@ -29,6 +39,7 @@ export function parseSettings(raw: string | null): PersonalSettings {
   try {
     const v = JSON.parse(raw) as Partial<PersonalSettings>;
     const r = (v.reminder ?? {}) as Partial<ReminderSettings>;
+    const a = (v.area ?? {}) as Partial<AreaSettings>;
     return {
       onboarded: v.onboarded === true,
       seeds: Array.isArray(v.seeds) ? v.seeds.filter((x): x is number => typeof x === 'number') : [],
@@ -39,6 +50,7 @@ export function parseSettings(raw: string | null): PersonalSettings {
       },
       revealPick: v.revealPick !== false,
       revealedWindow: typeof v.revealedWindow === 'string' ? v.revealedWindow : null,
+      area: { id: typeof a.id === 'string' && areaById(a.id) ? a.id : FIRST_AREA, follow: a.follow === true },
     };
   } catch {
     return DEFAULT_SETTINGS;

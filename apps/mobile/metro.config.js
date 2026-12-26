@@ -22,6 +22,14 @@ if (personal && process.env.EAS_BUILD && !fs.existsSync(PILOT_DATA)) {
   );
 }
 
+// A cloud build with the server source and no addresses would ask this phone for its picks.
+const server = (process.env.EXPO_PUBLIC_NOSH_SOURCE || '').trim().toLowerCase() === 'server';
+const needed = ['EXPO_PUBLIC_API_URL', 'EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'EXPO_PUBLIC_PRIVACY_POLICY_URL'];
+const missing = needed.filter((name) => !process.env[name]);
+if (server && process.env.EAS_BUILD && missing.length) {
+  throw new Error(`The server build needs these EAS environment variables: ${missing.join(', ')} (see .env.example).`);
+}
+
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === 'nosh-pilot-data') {
     const filePath = personal && fs.existsSync(PILOT_DATA) ? PILOT_DATA : MISSING_STUB;

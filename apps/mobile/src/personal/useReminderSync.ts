@@ -21,7 +21,7 @@ import { enqueueReminderWork, reminderEpoch } from './reminderQueue';
 const DEBOUNCE_MS = 1000;
 
 export function useReminderSync(): void {
-  const { ready, data, settings, events, lunch, announced, saveAnnounced, shown } = usePersonal();
+  const { ready, holding, data, across, settings, events, lunch, announced, saveAnnounced, shown } = usePersonal();
   const [permissionTick, setPermissionTick] = useState(0);
   const latest = useRef({ announced, saveAnnounced });
   useEffect(() => {
@@ -32,7 +32,8 @@ export function useReminderSync(): void {
 
   const { reminder, seeds } = settings;
   useEffect(() => {
-    if (!ready) return;
+    // While Today waits for the phone's position, a plan would name a pick before Today does.
+    if (!ready || holding) return;
     const timer = setTimeout(() => {
       const epoch = reminderEpoch();
       enqueueReminderWork(async () => {
@@ -40,7 +41,7 @@ export function useReminderSync(): void {
         const allowed = reminder.enabled && (await hasNotificationPermission());
         const { announced: prev, saveAnnounced: save } = latest.current;
         const plan = allowed
-          ? planReminders({ reminder, now, data: data.ok ? data.data : null, seeds, events, shown, announced: prev })
+          ? planReminders({ reminder, now, data: data.ok ? data.data : null, across, seeds, events, shown, announced: prev })
           : [];
         if (epoch !== reminderEpoch()) return; // erased meanwhile
         const next = mergeAnnounced(prev, plan, reminder, now);
@@ -61,5 +62,5 @@ export function useReminderSync(): void {
       });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [ready, data, reminder, seeds, events, shown, lunch.key, permissionTick]);
+  }, [ready, holding, data, across, reminder, seeds, events, shown, lunch.key, permissionTick]);
 }

@@ -15,23 +15,64 @@ records: only each matched dish's name, country, role, meal fit and description,
 plus a precomputed list of its 40 most similar matched dishes. The page ranks
 from that list at "meal time" with no model call.
 
+With --decisions, dishes decided on one by one are taken from a delivery-menu pull:
+
+    python3 prototypes/lunch-pick/build_data.py data/pilot san-mateo-downtown out.json \
+        --catalog catalog-1.4.json.gz --decisions decisions.csv --pull menus-load --hours hours-extra.csv \
+        --line-fixes line-fixes.csv
+
+  --catalog    another catalog file, plain or gzipped
+  --decisions  a CSV with the columns store ("<area>/<slug>"), dish_id, decision (approve or reject) and
+               menu_says ("Name: description", several joined by " | "); decisions_csv.py makes it
+  --pull       the pull the decisions were made on: <area>/restaurants.csv and <area>/menus/<slug>.json
+  --line-fixes a small CSV of corrections to approved dishes that no rule can find, with the columns store,
+               dish_id, menu_says (the pull's line to show instead of the reviewed one, written the same way;
+               empty to keep it) and lunch ("no" when the dish is not a lunch there; otherwise empty)
+  --hours      a further hours file with the columns of hours.csv; it may use the pull's slugs
+
+An approved dish becomes an offering, a rejected one is left out, and every other match stays as it was,
+unless the review gave its menu line to another dish.  An approved dish shows the line that was reviewed: the
+restaurant's own copy of it first, then the pull's, then the restaurant's other lines for the dish.
+With decisions, a line that says it serves two or more gives no price.
+A pull says nothing about when or how a dish is served: its "section" is a list of option groups
+("Choose a size / Extra sauce").  So the section rules below are never applied to it, only to the
+restaurant's own menu when that lists the dish too; a tray, a half pan or a children's portion in the
+pull is recognized by the line's name.
+
 Similarity matches the catalog explorer: weighted Jaccard over ingredients
 (centrality x rarity) and over tag attributes (rarity), plus spice and heaviness.
 """
+import argparse
 import collections
 import csv
 import datetime
 import glob
+import gzip
 import json
 import math
 import os
 import re
-import sys
+import unicodedata
 
-pilot, area = sys.argv[1], sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
-out_path = sys.argv[3] if len(sys.argv) > 3 else os.path.join(HERE, "data.json")
-catalog = json.load(open(os.path.join(pilot, "catalog.json"), encoding="utf-8"))["dishes"]
+parser = argparse.ArgumentParser(description="Build data.json for the lunch-pick prototype.")
+parser.add_argument("pilot")
+parser.add_argument("area")
+parser.add_argument("output", nargs="?", default=os.path.join(HERE, "data.json"))
+parser.add_argument("--catalog")
+parser.add_argument("--decisions")
+parser.add_argument("--pull")
+parser.add_argument("--line-fixes")
+parser.add_argument("--hours", action="append", default=[])
+args = parser.parse_args()
+if bool(args.decisions) != bool(args.pull):
+    parser.error("--decisions and --pull go together")
+if args.line_fixes and not args.decisions:
+    parser.error("--line-fixes needs --decisions")
+pilot, area, out_path = args.pilot, args.area, args.output
+catalog_path = args.catalog or os.path.join(pilot, "catalog.json")
+with (gzip.open if catalog_path.endswith(".gz") else open)(catalog_path, "rt", encoding="utf-8") as f:
+    catalog = json.load(f)["dishes"]
 cat = {d["n"]: d for d in catalog}
 base = os.path.join(pilot, area)
 rest = {r["slug"]: r for r in csv.DictReader(open(os.path.join(base, "restaurants.csv"), encoding="utf-8"))}
@@ -46,6 +87,61 @@ for f in glob.glob(os.path.join(base, "menus", "*.json")):
                 it["price"] = f"{int(it['price']) / 100:.2f}"
     for it in lines:
         items[it["line_id"]] = it
+
+
+# The decisions, and the pull they were made on.  The pull has its own slug for some restaurants we already know.
+squash = lambda s: re.sub(r"\s+", " ", s or "").strip()
+LATIN_WORD = re.compile(r"[^\W\d_]{2}")
+latin_only = lambda s: re.sub(r"[^\W\d_]", lambda m: m[0] if "LATIN" in unicodedata.name(m[0], "") else " ", s)
+
+
+def plain(s):
+    """The words of a menu line's name, to tell whether two menus mean the same line.
+
+    Leaves out capitals, punctuation, a leading item code ("Z2.", "14)") and, beside Latin words, any other script:
+    "Z2.月亮湯 Moon Soup" is "moon soup".  A number without "." or ")" is part of the name ("2 pcs").
+    """
+    s = unicodedata.normalize("NFKC", s or "").strip()
+    if code := re.match(r"[A-Za-z]{0,2}\d+[.)](?!\d)", s):  # some menus repeat the code before the second language
+        s = re.sub(rf"(?<!\w){re.escape(code[0])}(?!\d)", " ", s)
+    s = latin_only(s) if LATIN_WORD.search(latin_only(s)) else s
+    return " ".join(re.findall(r"\w+", s.replace("&", " and ").casefold())) or squash(s).casefold()
+
+
+STREET = {"avenue": "ave", "street": "st", "east": "e", "west": "w", "north": "n", "south": "s"}
+street = lambda r: " ".join(STREET.get(w, w) for w in re.findall(r"\w+", r["street_address"].lower().split(",")[0]))
+name_words = lambda r: set(re.findall(r"\w+", r["name"].lower())) - {"san", "mateo", "restaurant", "the", "and", "of"}
+
+
+def known_slug(r):
+    """The slug we already use for a pulled restaurant: the same slug, or the same address and name."""
+    if r["slug"] in rest:
+        return r["slug"]
+    for k in rest.values():
+        a, b = name_words(k), name_words(r)
+        if street(k) == street(r) and a and b and (a <= b or b <= a):
+            return k["slug"]
+    return r["slug"]
+
+
+decided, pulled_lines, slug_of = {}, {}, {}
+for d in csv.DictReader(open(args.decisions, encoding="utf-8-sig")) if args.decisions else ():
+    store, choice = d["store"], d["decision"].strip().lower()
+    pull_area, pull_slug = store.split("/")
+    if choice not in ("approve", "reject"):
+        raise SystemExit(f"{store} {d['dish_id']}: the decision must be approve or reject, not {choice!r}")
+    if store not in pulled_lines:
+        with open(os.path.join(args.pull, pull_area, "restaurants.csv"), encoding="utf-8") as f:
+            r = next((r for r in csv.DictReader(f) if r["slug"] == pull_slug), None)
+        if r is None:
+            raise SystemExit(f"{store} is not in the pull's restaurants.csv")
+        slug_of[pull_slug] = known_slug(r)
+        rest.setdefault(slug_of[pull_slug], {**r, "website_url": None})
+        with open(os.path.join(args.pull, pull_area, "menus", f"{pull_slug}.json"), encoding="utf-8") as f:
+            pulled_lines[store] = json.load(f)["items"]
+    key = slug_of[pull_slug], int(d["dish_id"])
+    if decided.setdefault(key, (choice, store, d["menu_says"]))[0] != choice:
+        raise SystemExit(f"{store} {d['dish_id']}: both approved and rejected")
 
 
 # Opening hours are captured as written ("4:30", "9 PM"); turn each span into minutes after midnight.
@@ -96,15 +192,19 @@ def agreed_hours(sources):
 
 
 by_source = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(list)))
-for h in csv.DictReader(open(os.path.join(base, "hours.csv"), encoding="utf-8")):
+hour_rows = [(path, h) for path in (os.path.join(base, "hours.csv"), *args.hours)
+             for h in csv.DictReader(open(path, encoding="utf-8-sig"))]
+for path, h in hour_rows:
+    h["slug"] = slug_of.get(h["slug"], h["slug"])
+    source = path, h["source_url"]
     # "Breakfast service only" is when one menu is served, not when the restaurant is open.
     if re.search(r"(breakfast|brunch|lunch|dinner) service only", h["note"] or "", re.I):
         continue
     if h["day"] and "closed" in (h["open"] or "").lower():
-        by_source[h["slug"]][h["day"]][h["source_url"]] = []
+        by_source[h["slug"]][h["day"]][source] = []
     for o, c in ((h["open"], h["close"]), (h["second_open"], h["second_close"])):
         if h["day"] and o and c and (s := span(o, c)):
-            by_source[h["slug"]][h["day"]][h["source_url"]].append(s)
+            by_source[h["slug"]][h["day"]][source].append(s)
 hours = {slug: {day: agreed_hours(list(src.values())) for day, src in days.items()} for slug, days in by_source.items()}
 
 # Offerings: clean matches only ("strong" from the word matcher, "judged" from review).
@@ -114,7 +214,11 @@ SKIP_SOURCE = re.compile(r"cater|party|tray|kids|children|happy.?hour", re.I)
 BREAKFAST = re.compile(r"^(?!.*lunch).*(breakfast|desayuno)", re.I | re.S)
 STARTER = re.compile(r"appeti[sz]er|starter|\bapp -", re.I)
 # Which menu's wording and price to show when a dish is on several: the one served at lunch first.
-MENU_ORDER = {"lunch": 0, "all-day": 1, "takeout": 2, "other": 3, "specials": 4, "brunch": 5, "dinner": 6}
+MENU_ORDER = {"lunch": 0, "all-day": 1, "takeout": 2, "other": 3, "specials": 4, "brunch": 5, "dinner": 6, "delivery": 7}
+# A side order says nothing about lunch, but its price is the restaurant's own.
+SIDE = re.compile(r"\bsides?\b", re.I)
+# In a pull only the name gives a tray, a half pan or a children's portion away.
+SKIP_NAME = re.compile(r"\b(cater(ing|ed)?|party|trays?|kids?|children|(1/2|half|full) pan)\b", re.I)
 
 
 def short_price(price):
@@ -126,38 +230,142 @@ def short_price(price):
     return f"from ${min(amounts, key=float)}" if amounts else None
 
 
-matches = [r for r in csv.DictReader(open(os.path.join(base, "dish_matches.csv"), encoding="utf-8"))
-           if r["tier"] in ("strong", "judged") and not SKIP.search(r["section"] or "")]
+own_lines = list(csv.DictReader(open(os.path.join(base, "dish_matches.csv"), encoding="utf-8")))
+matched = [r for r in own_lines if r["tier"] in ("strong", "judged")]
+matches = [r for r in matched if not SKIP.search(r["section"] or "")]
 line = lambda r: items.get(r["line_id"], {})
 page = lambda r: (line(r).get("source_url") or "").rsplit("//", 1)[-1].partition("/")[2]
 
 
 def for_lunch(r):
     """Whether this menu line is a lunch by itself: not on a dinner or breakfast menu, and not a starter."""
+    if "lunch" in r:  # from a pull
+        return r["lunch"]
     return (line(r).get("menu") != "dinner" and not BREAKFAST.search(f"{r['section']} {page(r)}")
             and not STARTER.search(r["section"] or ""))
 
 
+def amount(price):
+    """A pull's price as a number; 0 when there is none, which is also how a pull writes a missing price."""
+    p = str(price or "").strip().lstrip("$").strip()
+    return float(p) if re.fullmatch(r"\d+(\.\d*)?|\.\d+", p) else 0
+
+
+MANY = r"([2-9]|\d{2,}|two|three|four|five|six)\b"
+SERVES_MANY = re.compile(rf"\b(serves|feeds)\s+(up to\s+)?{MANY}|\b{MANY}\s*(servings?|people|persons)\b", re.I)
+FOR_MANY = re.compile(rf"\bfor\s+{MANY}\s*(\)|$)", re.I)
+
+
+def serves_many(it, section=""):
+    """Whether a menu line says in words that it serves two or more: "(3 servings)", "Serves 5-7", "(for two)"."""
+    words = (section, it.get("name"), it.get("description"), it.get("options"))
+    return bool(FOR_MANY.search(squash(it.get("name")))) or any(SERVES_MANY.search(squash(str(w or ""))) for w in words)
+
+
+def own_price(r):
+    """The price of a line on the restaurant's own menu; with decisions, none when the line serves two or more."""
+    if args.decisions and serves_many({**line(r), "name": r["menu_name"]}, r["section"]):
+        return None
+    return short_price(line(r).get("price"))
+
+
+def single_price(it, store):
+    """The line's price, or that of one portion when the line is a tray or serves several; None if there is none.
+
+    Some trays carry the dish's plain name; only a price over three times that of the same name elsewhere
+    in the pull gives them away.
+    """
+    same = [x for x in pulled_lines[store]
+            if amount(x.get("price")) and plain(x["name"]) == plain(it["name"]) and not serves_many(x)]
+    least = min(same, key=lambda x: amount(x["price"]), default=None)
+    if least and amount(it.get("price")) > (1 if serves_many(it) else 3) * amount(least["price"]):
+        return least["price"]
+    return it.get("price") if amount(it.get("price")) and not serves_many(it) else None
+
+
+def lines_said(store, menu_says):
+    """The pull's lines that a decision was made on."""
+    says = f" | {squash(menu_says)} | "
+    text = lambda it: ": ".join(filter(None, (squash(it["name"]), squash(it.get("description")))))
+    return [it for it in pulled_lines[store] if f" | {text(it)} | " in says]
+
+
+def approved_rows(slug, n, store, menu_says):
+    """The menu lines behind an approved dish, with a rank: the restaurant's own copy of the reviewed line first,
+    then the pull's, then the restaurant's other lines matched to the dish."""
+    fix_says, no_lunch = fixes.get((slug, n), (None, False))
+    pulled = lines_said(store, fix_says or menu_says)
+    names = {plain(it["name"]) for it in pulled}
+    ids = {r["line_id"] for r in matched if int(r["dish_n"]) == n}
+    own = [{**r, "dish_n": n, "rank": 0 if plain(r["menu_name"]) in names else 2} for r in own_lines
+           if r["restaurant"] == slug and (r["line_id"] in ids or plain(r["menu_name"]) in names)]
+    # A tray or a children's portion on the restaurant's own menu says nothing about the dish itself.
+    own = [r for r in own if not SKIP_SOURCE.search(f"{r['section']} {page(r)}")]
+    rows = [r for r in own if not SKIP.search(r["section"] or "")]
+    rows += [{**r, "lunch": False} for r in own if SIDE.search(r["section"] or "")]
+    for i, it in enumerate(it for it in pulled if not SKIP_NAME.search(it["name"])):
+        line_id = f"pull {slug} {n} {i}"
+        items[line_id] = dict(menu="delivery", price=single_price(it, store))
+        # The restaurant's own menu, where it lists the dish, says whether it is a lunch; a pull cannot.
+        rows.append(dict(line_id=line_id, restaurant=slug, dish_n=n, section="", menu_name=it["name"], lunch=not own, rank=1))
+    if no_lunch:
+        rows = [{**r, "lunch": False} for r in rows]
+    if rows:
+        return rows, None
+    return [], "its menu lines are all trays or children's portions" if pulled or own else "no menu line has this wording"
+
+
+fixes = {}
+for d in csv.DictReader(open(args.line_fixes, encoding="utf-8-sig")) if args.line_fixes else ():
+    store, n, says, lunch = d["store"], int(d["dish_id"]), squash(d["menu_says"]), d["lunch"].strip().lower()
+    key = slug_of.get(store.split("/")[-1]), n
+    if key not in decided or decided[key][:2] != ("approve", store):
+        raise SystemExit(f"{store} {n}: a line fix needs an approved dish")
+    if lunch not in ("", "no") or not (says or lunch):
+        raise SystemExit(f"{store} {n}: a line fix needs a menu line, or lunch set to no")
+    if says and not lines_said(store, says):
+        raise SystemExit(f"{store} {n}: no menu line has the wording of its line fix")
+    fixes[key] = says, bool(lunch)
+
+# Every matched dish keeps its record, even one offered nowhere now, so a taste already saved still works.
+used = {int(r["dish_n"]) for r in matches}
+undecided = [r for r in matches if (r["restaurant"], int(r["dish_n"])) not in decided]
+# A menu line is one dish.  Where the review gave a line to another dish, the earlier match of that line goes,
+# and with it the earlier dish, unless the restaurant has another line for it.
+given = {(slug, plain(it["name"])) for (slug, n), (choice, store, says) in decided.items() if choice == "approve"
+         for words in (says, fixes.get((slug, n), ("", ""))[0]) for it in lines_said(store, words)}
+before = {(r["restaurant"], int(r["dish_n"])) for r in undecided}
+undecided = [r for r in undecided if (r["restaurant"], plain(r["menu_name"])) not in given]
+replaced = sorted(before - {(r["restaurant"], int(r["dish_n"])) for r in undecided})
+matches, left_out = list(undecided), []
+for (slug, n), (choice, store, menu_says) in decided.items():
+    if choice == "approve":
+        rows, reason = approved_rows(slug, n, store, menu_says) if n in cat else ([], "not in the catalog")
+        matches += rows
+        if reason:
+            left_out.append(f"{store} {n} ({cat[n]['name'] if n in cat else '?'}): {reason}")
+used = sorted(used | {int(r["dish_n"]) for r in matches})
+
 offers = collections.defaultdict(dict)
-for r in sorted(matches, key=lambda r: (not for_lunch(r), MENU_ORDER.get(line(r).get("menu"), 3))):
+for r in sorted(matches, key=lambda r: (r.get("rank", 0), not for_lunch(r), MENU_ORDER.get(line(r).get("menu"), 3))):
     if SKIP_SOURCE.search(page(r)):
         continue
     n = int(r["dish_n"])
     o = offers[r["restaurant"]].setdefault(n, dict(d=n, names=[], price=None, lunch=False))
-    name = re.sub(r"\s+", " ", r["menu_name"]).strip()
+    name = squash(r["menu_name"])
+    # A pull often repeats the restaurant's own wording with other capitals or item codes.
+    if "lunch" in r and plain(name) in map(plain, o["names"]):
+        name = o["names"][0]
     if name not in o["names"] and len(o["names"]) < 2:
         o["names"].append(name)
     if o["price"] is None:
-        o["price"] = short_price(line(r).get("price"))
+        o["price"] = short_price(line(r)["price"]) if r.get("rank") == 1 else own_price(r)
     if for_lunch(r):
         o["lunch"] = True
 # "lunch" is written only when false: there the dish is only a starter, or only on a dinner or breakfast menu.
 for o in (o for rs in offers.values() for o in rs.values()):
     if o["lunch"]:
         del o["lunch"]
-
-# Every matched dish keeps its record, even one offered nowhere now, so a taste already saved still works.
-used = sorted({int(r["dish_n"]) for r in matches})
 
 # Similarity between offered dishes, weighted by rarity across the whole catalog.
 TAGS = ["format", "role", "protein", "starch", "method", "temp", "flavour", "texture"]
@@ -214,3 +422,17 @@ out = dict(
 with open(out_path, "w", encoding="utf-8") as f:
     json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
 print(f"{len(out['restaurants'])} restaurants, {sum(len(r['offers']) for r in out['restaurants'])} offerings, {len(used)} dishes")
+if args.decisions:
+    count = collections.Counter(choice for choice, _, _ in decided.values())
+    print(f"{count['approve']} approved, {len(left_out)} of them without an offering; {count['reject']} rejected")
+    for reason in left_out:
+        print("  no offering:", reason)
+    print(f"{len(replaced)} earlier matches left out, because the review gave their menu line to another dish:")
+    for slug, n in replaced:
+        print(f"  {slug}: {n} ({cat[n]['name']})")
+    shops = {slug for slug, _ in decided}
+    kept = collections.Counter(s for s, o in {(r["restaurant"], int(r["dish_n"])) for r in undecided} if s in shops and o in offers[s])
+    print(f"{sum(kept.values())} earlier matches at decided restaurants were neither approved nor rejected, and stay:")
+    for slug, k in sorted(kept.items()):
+        print(f"  {slug}: {k}")
+    print("no opening hours, so never suggested:", ", ".join(s for s in sorted(offers) if s in rest and not hours.get(s)) or "none")

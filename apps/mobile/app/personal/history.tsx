@@ -1,86 +1,63 @@
 /** Journal: dishes eaten (newest first) and restaurants been to, from the on-device log. */
 
 import React, { useMemo } from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
-import DishVisual from '../../src/personal/components/DishVisual';
-import { Tag } from '../../src/personal/components/Ui';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { journal, restaurantVisits } from '../../src/personal/events';
+import { Heading } from '../../src/personal/components/Ui';
+import { JournalRows } from '../../src/personal/home/YouContent';
 import { usePersonal } from '../../src/personal/PersonalProvider';
+import { useAccount } from '../../src/personal/source';
+import Txt from '../../src/personal/taste/Txt';
+import { JOURNAL_WORDS } from '../../src/server/AccountSettings';
 import { C } from '../../src/personal/theme';
 
-function dateLabel(windowKey: string): string {
-  const [y, m, d] = windowKey.split('#')[0].split('-').map(Number);
-  return new Date(y, m - 1, d, 12).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
 export default function HistoryScreen() {
-  const { data, events } = usePersonal();
+  const { events } = usePersonal();
+  const account = useAccount();
   const entries = useMemo(() => journal(events), [events]);
   const places = useMemo(() => restaurantVisits(events), [events]);
   const newCount = entries.filter((e) => e.isNew).length;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={styles.summary}>
-          {entries.length} {entries.length === 1 ? 'dish' : 'dishes'} logged · {newCount} new to you ·{' '}
-          {places.length} {places.length === 1 ? 'restaurant' : 'restaurants'}
-        </Text>
-
-        <Text style={styles.h2}>Dishes you’ve eaten</Text>
-        {entries.length === 0 && <Text style={styles.empty}>Nothing yet. Press Go on a pick, then tell Nosh what you ate.</Text>}
-        {entries.map((e) => {
-          const dish = data.ok && e.dishId !== null ? data.data.dishes[e.dishId] : undefined;
-          return (
-            <View key={e.windowKey} style={styles.row}>
-              <DishVisual dishId={e.dishId} name={e.dishName} country={dish?.country ?? '?'} size="small" />
-              <View style={styles.rowText}>
-                <Text style={styles.name}>{e.dishName}</Text>
-                <Text style={styles.meta}>
-                  {e.restaurant} · {dateLabel(e.windowKey)}
-                </Text>
-                <View style={styles.tags}>
-                  {e.isNew && <Tag label="New to you" highlight />}
-                  {e.enjoyed === true && <Tag label="Enjoyed" />}
-                  {e.enjoyed === false && <Tag label="Not for me" />}
-                  {e.outcome === 'ate_other' && <Tag label="Instead of the pick" />}
-                </View>
-              </View>
-            </View>
-          );
-        })}
-
-        <Text style={styles.h2}>Restaurants you’ve been to</Text>
-        {places.length === 0 && <Text style={styles.empty}>None yet.</Text>}
-        {places.map((p) => (
-          <View key={p.restaurant} style={styles.placeRow}>
-            <Text style={styles.name}>{p.restaurant}</Text>
-            <Text style={styles.meta}>
-              {p.visits} {p.visits === 1 ? 'visit' : 'visits'}
-            </Text>
-          </View>
-        ))}
-      </ScrollView>
-    </SafeAreaView>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="automatic">
+      <Txt style={styles.meta}>
+        {entries.length} {entries.length === 1 ? 'dish' : 'dishes'} logged · {newCount} new to you · {places.length}{' '}
+        {places.length === 1 ? 'restaurant' : 'restaurants'}
+      </Txt>
+      <Heading>Dishes you’ve eaten</Heading>
+      {entries.length === 0 && (
+        <Txt style={styles.meta}>{(account && JOURNAL_WORDS[account.journal]) ?? 'Nothing yet. Slide to go on a pick, then tell Nosh what you ate.'}</Txt>
+      )}
+      <JournalRows entries={entries} />
+      <Heading>Restaurants you’ve been to</Heading>
+      {places.length === 0 && <Txt style={styles.meta}>None yet.</Txt>}
+      {places.map((p) => (
+        <View key={p.restaurant} style={styles.place}>
+          <Txt w="semibold" style={styles.name}>
+            {p.restaurant}
+          </Txt>
+          <Txt style={styles.meta}>
+            {p.visits} {p.visits === 1 ? 'visit' : 'visits'}
+          </Txt>
+        </View>
+      ))}
+      {account && account.phoneJournal.length > 0 && (
+        <>
+          <Heading>From before your account</Heading>
+          <Txt style={styles.meta}>These lunches are only on this phone.</Txt>
+          <JournalRows entries={account.phoneJournal} />
+        </>
+      )}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg },
+  screen: { flex: 1, backgroundColor: C.bg },
   scroll: { padding: 20, gap: 10 },
-  summary: { fontSize: 14, color: C.muted },
-  h2: { fontSize: 20, fontWeight: '800', color: C.ink, marginTop: 14 },
-  empty: { fontSize: 14, color: C.muted },
-  row: { flexDirection: 'row', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.line },
-  rowText: { flex: 1, gap: 2 },
-  name: { fontSize: 16, fontWeight: '600', color: C.ink },
   meta: { fontSize: 14, color: C.muted },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  placeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    borderTopColor: C.line,
+  name: { fontSize: 16, color: C.ink, flexShrink: 1 },
+  place: {
+    flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line,
   },
 });

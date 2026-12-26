@@ -5,7 +5,7 @@
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D055, D057–D064, D067, D068 and D072 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **The app uses none of these yet**, although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D075 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -1087,7 +1087,7 @@ This build departs from rules written for the server product. The departures app
 
 ## D052 — Personal mode: the lunch ticket screen, and a reminder that names the pick
 
-- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Merged as PR #19 (2026-12-16)
+- **Status:** Accepted 2026-12-16 by the owner, for the personal build only (D051). Merged as PR #19 (2026-12-16). Amended by D065 (2026-12-23): the taste map's Today replaced the lunch ticket described here; the reminder is unchanged. Amended by D073 (2026-12-25): the reminder ends with "Open Nosh and slide to go."
 - **Date:** 2026-12-16
 - **Relates to:** D035, D037, D044, D050, D051; open questions 9 and 12
 
@@ -1212,6 +1212,32 @@ This answers open question 21 for the owner's phone only. The product's rule cam
 - Later picks in a week can be looser matches to the user's taste.
 
 **Amended by D062 (2026-12-23):** a dish the user says they ate at a lunch also counts as shown, even when Nosh never showed it, and a pick on screen also leaves once its restaurant is within 30 minutes of closing.
+
+## D056 — Personal mode: the taste map redesign
+
+- **Status:** Accepted 2026-12-22 by the owner, for the personal build only (D051). Partly implemented (2026-12-23) by D065: the three tabs, Today and the daily map; onboarding and the after-lunch screens are not redesigned. Recorded by Claude from the owner's approval of the build plan
+- **Date:** 2026-12-22
+- **Relates to:** amends D052; keeps D037, D051, D055
+
+### Decision
+
+- **One map replaces the separate screens.** Dishes are towns on a map of five flavor regions. Three views share it: Flavor country, Today and You.
+  - Note, 2026-12-22: by the owner's decision, the "Flavor country" tab is now labeled "Map".
+- **The map shows 13 towns a day,** 6 tried and 7 not, and about 3 change each day. Tried towns are in color, untried ones in pencil.
+- **Parts of D052 that this replaces:** the lunch ticket, swiping left for another pick, and tearing the stub to Go. They become the map's Today view, swiping up for another pick, and sliding to go.
+- **What stays:** how lunch is picked, the stored data, Go being final once recorded (D037), everything on the phone (D051), and a dish's week of rest (D055). The old screens keep working until the last step of the plan.
+- **New libraries:** `@shopify/react-native-skia` draws the map; `react-native-reanimated`, `react-native-worklets` and `react-native-gesture-handler` move it. They stay at the versions Expo SDK 58 expects, so that Expo Go can run them.
+- **The map is tested on the owner's phone first** (`docs/tastemap/m0-checklist.md`).
+  - Note, 2026-12-23: the owner asked for the test to ship in the personal TestFlight build. The `personal` build profile turns it on with `EXPO_PUBLIC_NOSH_MAP_TEST=1`; every other build profile leaves it off.
+
+### If the test fails
+
+Step down in this order and test again: Skia with fewer effects; `react-native-svg` with three fixed views; three still maps.
+
+### Consequences
+
+- The app gets larger, because Skia adds native code to the next TestFlight build.
+- Expo SDK 58 stays for the whole redesign.
 
 ## D057 — Offerings: cautious defaults for what is not decided
 
@@ -1514,7 +1540,7 @@ A simulation of 5,040 lunches (120 invented users for six weeks each) through th
 
 ## D063 — Onboarding: food limits and loved dishes
 
-- **Status:** Implemented on the server 2026-12-24 (D067); no app screen yet. Accepted 2026-12-23 by the owner
+- **Status:** Implemented on the server 2026-12-24 (D067); app screens behind a setting that is off by default (D074). Accepted 2026-12-23 by the owner
 - **Date:** 2026-12-23
 - **Relates to:** D032, D033, D039, D040, D053, D057; open questions 10 and 20. **Amends:** D038 (pins count toward novelty and taste)
 
@@ -1624,6 +1650,69 @@ There are at most three picks per meal. "Been here already" leaves the dish card
 - The ranking weights that turn these rules into scores are set when the policy is built, and are versioned with it (D041).
 - The owner's yes or no and the hand check of hours do not scale to a second area.
 
+## D065 — Personal mode: Today, Map and You in the taste map design
+
+- **Status:** Implemented 2026-12-23, for the personal build only (D051). The owner approved the design (D056) and asked for it in the real build. Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-23
+- **Relates to:** implements the first part of D056; amends D052; keeps D037, D050, D051, D055 and D062
+
+### Decision
+
+- **The home screen has three tabs: Map, Today and You.** One camera moves over one map between them. Today opens first and does not need the map: if the map cannot load, the pick, Go and the settings still work.
+- **Today** floods the screen with the dish's region color and shows a cut-out painting, the dish name with its flag, one line about it, the restaurant, its price and closing time. Slide (or tap) to go, swipe up (or tap) for another pick, up to three.
+- **The rules behind the pick are unchanged:** ranking, history, the five-second undo, one week of rest and the reminder use the same code and the same stored data as the lunch ticket. Distance is not shown, because the data has none.
+- **The map** shows 13 towns a day and turns over at 3 PM with Today. Only the last day's set is stored, under the new key `nosh.personal.map.v1`.
+- **The old lunch ticket** stays in the repository, unused (`src/personal/legacy/`), until the new screen has proved itself on the phone.
+- **Not redesigned yet** (onboarding and the after-lunch questions followed in D075): onboarding, the after-lunch questions, the full journal and the pick's details keep their old layout, in the new fonts and colors.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A dish's region comes from fixed word rules over its name, country and description, plus eight corrections by hand. Nobody has reviewed them |
+| 2 | Each dish has a permanent spot, one of 14 laid out in the mockup, worked out from its ID. Dishes share spots, and two on one spot never show together, so today's second or third pick can be missing from the map |
+| 3 | When the map's rules clash: today's first pick wins, then 13 towns, then an untried town in each region, then at most three changes a day. In the first days there can be more than one wild card and fewer than six tried towns |
+| 4 | Dishes named in onboarding count as tried on the map |
+| 5 | A road needs a likeness of at least 0.2, and one that would cross a third town is left out |
+| 6 | The line under the name explains the dish until one lunch is logged, then says which enjoyed dish it eats like |
+| 7 | Char and grill has its own Today colors, which the mockup did not have |
+| 8 | After the third pick: "That's today's three", with See the three again and Not today |
+| 9 | The lunch time is a small button beside the restaurant, opening a grid of times |
+| 10 | While a pick is face down, the map does not mark today's picks |
+| 11 | A painting that is new to the user has a "New to you" sticker; a familiar one has none |
+| 12 | You shows the number of lunches, new dishes, countries and restaurants, not a taste title such as "The noodle loyalist". (D073: dishes tried in place of new dishes) |
+| 13 | Long names on the map wrap to two lines or are cut; the town's card shows the whole name |
+| 14 | On screens that cannot scroll, text grows by at most 15% with the phone's text size |
+
+### Consequences
+
+- 110 cut-out paintings (10.6 MB) and the fonts join the app. The old paintings stay too: the map and journal use them.
+- A dish without a painting shows a pencil bowl.
+- Changing the region rules or the spots moves towns the user already knows.
+- After adding a painting, cut it out with `apps/mobile/scripts/cut_dishes.py`, then run `npm run gen-dish-images`.
+
+## D066 — Personal mode: agent-approved San Mateo dishes in the lunch-pick data
+
+- **Status:** Proposed 2026-12-24 by the agent, for the personal build only (D051). Implemented in the same change, after the owner asked for the approved dishes in the next TestFlight build
+- **Date:** 2026-12-24
+- **Relates to:** D034, D051, D054, D057, D062
+
+### Decision
+
+- **The lunch-pick build can take decisions** on dishes at restaurants (`--decisions`), made on a pull of delivery menus. An approved dish becomes an offering, a rejected one is left out, and every match nobody decided on stays as it was, with one exception. Without the option the build is unchanged.
+- **A menu line is one dish.** Where the review gave a line to another dish, the earlier match of that line is dropped. The earlier dish goes too, unless the restaurant has another line for it. Names are compared by their words, without capitals, punctuation, item codes and, beside Latin words, any other script.
+- **The decisions came from agent reviews, not from the owner by hand.** The app says that agents have reviewed only some matches. This publishes nothing: no server offering is approved by it (D057).
+- **An approved dish shows the line that was reviewed:** the restaurant's own copy of it first, for wording and price, then the pull's, then the restaurant's other lines for the dish. So where the own menu words the line differently, the delivery price is shown. An own price from a side section counts too, but a side is not a lunch. Delivery prices can be higher than the restaurant's. A price of zero is shown as unknown. A line in the pull that costs over three times another line of the same name is taken for a tray, and shows the price of the cheapest one. A line that says it serves two or more gives no price, unless there is a smaller line.
+- **D062's section rules apply only to the restaurant's own menu.** The pull's "section" lists option groups ("Choose a size / Extra sauce"), so those rules would drop real mains. In the pull, trays, half pans and children's portions are recognized by the line's name. An approved dish that the restaurant's own menu has only as a starter, a side or a dinner dish stays in the data but is not suggested for lunch; one found only in the pull is treated as lunch when the catalog says it is a main for lunch.
+- **What no rule can find is corrected by hand** in a small private file (`--line-fixes`): another line to show for an approved dish, or that it is not a lunch there. The decisions themselves are not changed.
+- **A restaurant keeps the name the phone already knows,** matched by address and name.
+
+### Consequences
+
+- 25 paintings were added, which makes 135. Most new dishes still have none and show the pencil bowl.
+- The map's region rules (D065) are unchanged. Most of the new pizzas fall in Curry and comfort, beside Pizza Margherita, which was there already.
+- A restaurant without opening hours is in the data but is never suggested.
+
 ## D067 — Dish onboarding and suggestions on the server: the choices behind the code
 
 - **Status:** Implemented 2026-12-24; choices by the agent, awaiting the owner. What it lists as waiting for confirmed meals was built the same day (D068)
@@ -1682,8 +1771,6 @@ D063 and D064 say what to build. These are the choices made while building it. `
 - **Date:** 2026-12-24
 - **Relates to:** D033, D036, D037, D038, D039, D044, D046, D048, D057, D061, D063, D064 and D067; open questions 13, 16 and 28
 
-D056, D065, D066 and another D067 are on app branches that are not merged.
-
 ### Decision
 
 D038 and D064 say what to build. These are the choices made while building it. `ARCHITECTURE.md` has the tables and routes.
@@ -1727,13 +1814,115 @@ D038 and D064 say what to build. These are the choices made while building it. `
 - Meals go with product data and with the account. A purge of menus keeps them, because they hold no menu wording or price.
 - The journal and every answer load all of the user's meals, because "new" depends on them. That is at most two meals a day.
 
+## D069 — Personal mode: the lunch area, from the phone's location or picked by hand
+
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). Amended by D070: Today also uses the distance to each restaurant, and can pick across the area's border. D071 adds many areas and a search in the list. The owner asked for both ways ("let's do both for location"). Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-25
+- **Relates to:** first use of D035's coarse meal area, as named areas; answers part of open question 11; keeps D010 (no background location) and D061 (no exact points); D068 is used by the server's after-meal answers
+
+### Decision
+
+- **Two ways to set it.** "Use my location" follows the phone while the app is open; or the user picks an area from a list. Refusing location leaves everything working.
+- **The position never leaves the phone and is never stored.** The phone compares it with a bundled list of points and keeps only the area's name. (D070: it also works out the distance to each restaurant, in memory only.) No map service is asked. The server's dish suggestions already take an area's name and never a point.
+- **Picks, passes and reminders use only the restaurants of the lunch area.** (D070: while the position is known, Today also uses those within 2 km across its border.) A lunch already chosen is not touched when the area changes.
+- **Only areas with dishes can be picked.** Elsewhere, the app says that there are no dishes yet and names the area its picks come from.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | One area per city or a few small neighbors; San Francisco, San Jose and Oakland are split into neighborhoods. Downtown San Mateo stays its own area. `areas.json` has them all, Sonoma, Napa and Solano included |
+| 2 | An area is the nearest of a few points inside its real outline. In a check on random places, this names the right area about 96% of the time; mistakes are near borders |
+| 3 | When the phone's own area has no dishes, one within 3 km that has some is used without a remark |
+| 4 | Onboarding asks where lunch is before the dishes. iOS shows its question only after "Use my location" is tapped |
+| 5 | A phone that was already set up stays on Downtown San Mateo, without location, until the user changes it in You |
+| 6 | While following, the area is checked at launch and whenever the app comes to the front. A move shows one line under the tabs |
+| 7 | If iOS stops allowing location, the last area stays and You says so |
+| 8 | Passes count only within an area, so a move starts a fresh three |
+| 9 | Reminders are planned for the last area the app knew; it cannot notice a move while closed |
+
+### Consequences
+
+- The app gains `expo-location` and one iOS permission text, so it needs a new build. It asks for location only while the app is in use, never in the background; the iOS prompt lets the user turn Precise off, and then the app asks them to pick an area.
+- Restaurants in the bundled data may carry an `area`; one without is in downtown San Mateo. The areas with dishes are those in the data file of the build (D071).
+- Area names must match the server's. When the app switches to the server, the list of areas with dishes should come from it.
+- The privacy policy must mention location use before outside testers.
+
+## D070 — Personal mode: picks by walking distance, worked out on the phone
+
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). The owner approved the idea: measure on the phone, favor places within a walk, show the walk on the card, and look across area borders. Every number and rule under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-25
+- **Relates to:** amends D069 (which restaurants Today uses, and what is worked out from the position); keeps D010 (no background location), D052 and D055 (a pick shown, or named by a reminder that has come, leads) and D061
+
+### Decision
+
+- **While "Use my location" is on, the phone works out how far each restaurant is.** The position is still never stored and never leaves the phone. The distances exist in memory only: they are not in storage, settings, events, notifications or logs.
+- **Today favors a short walk and shows it,** such as "$18 · till 3:00 · 6 min walk". It can also pick a restaurant across the area's border when that is close by.
+- **Everything else is as in D069:** an area picked by hand, a lunch that is tomorrow, and location off or refused have no distance, no walking time and the same order as before.
+- **Reminders are planned without distance,** because the phone cannot know where the user will be.
+- **The pick on screen does not change.** A position that comes later only reorders the picks not shown yet. The exception is a pick shown before the day of its lunch (default 10).
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A walk is the straight line × 1.3 at 4.8 km an hour, rounded up to a minute |
+| 2 | The score is unchanged up to 10 minutes, falls in a straight line to half at 30, and stays there. A place without an exact point gets × 0.8. Equal scores: not shown recently first, then the nearer one |
+| 3 | A restaurant in another area counts within 2 km in a straight line. Go saves the city of the restaurant's own area |
+| 4 | Of two restaurants with one name, only the nearer counts, except that the branch already on screen, or the one a reminder meant, stays |
+| 5 | Over 30 minutes the card says miles; over 5 km, nothing. The pick's details say "About a 6 minute walk", because it is an estimate |
+| 6 | Distances need a position that is exact to 200 m and, when it is a stored one, at most 2 minutes old. A worse one still names the area, by D069's limits |
+| 7 | Distances are forgotten when location is turned off or refused, when the area is picked by hand, on Erase, when a newer position is too rough for them, and after 30 minutes without a new look |
+| 8 | When the app comes to the front and this lunch has no pick yet, Today waits for the position for up to 2.5 seconds ("One moment"). It does not wait when a pick was shown for this lunch on its own day or its reminder has come, or after Go or Not today |
+| 9 | A pick already shown at a restaurant just across the border stays available for that lunch without a position, and the lunch's reminder names it. (D071: until the phone knows it is more than 3 km away) |
+| 10 | After 3 PM Today shows tomorrow's pick, chosen without distance. While the app follows the phone, that pick may change once the day has come and distances are known: Today then picks by distance, and a reminder still ahead names the new pick. Go, Not today, passes and a reminder that has already come stay as they are. "See the three again" brings back the same three, also those passed the evening before. The app keeps a list of these early picks on the phone until the next evening's list takes its place; it holds dish numbers and restaurant names, never a distance |
+
+### Consequences
+
+- Restaurants in the bundled data may carry `at`, the point of their own street address. `apps/mobile/scripts/add_places.py` writes it from a private file. Until that has run, no walking time shows and the order does not change.
+- Reminders name a pick for each coming lunch in advance. Once a reminder has come, its pick leads Today (D052). Before that, with distances known, Today picks by distance, and the reminder then names the pick that was on screen.
+- The app remembers which branch was on screen only while it runs. After a restart, a pick at a chain can show another branch of the same name.
+- The iOS permission text changed, so it needs a new build.
+
+## D071 — Personal mode: many areas in one data file
+
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). The owner asked for all the Bay Area counties we have, not only downtown San Mateo. Every number and rule under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet, and no build has the larger data yet
+- **Date:** 2026-12-25
+- **Relates to:** builds on D069 (areas) and D070 (distance), and amends D070's default 9; keeps D010, D052 and D055
+
+### Decision
+
+- **The app takes one data file with many areas.** It is sized for up to 4,000 restaurants in 75 areas with 2,500 dishes. Files made before this still load and behave as before.
+- **The data can say which areas are ready.** Only those can be picked. A restaurant in another area can still be picked across a border (D070).
+- **Independent places come before chains.** The data marks a chain; without marks nothing changes.
+- **A long list of areas can be searched,** by area, city or county.
+- **The sources are named in You,** when the data lists them.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A chain's dishes count × 0.4, so a chain is picked mostly where no independent place fits reasonably. With equal scores an independent place goes first, also before a nearer chain |
+| 2 | With more than 12 areas, the list has a search field and shows the area in use on top. With 12 or fewer it is as before |
+| 3 | A search ignores case, accents and punctuation. When it matches a city that neither the area's name nor its heading says, the row shows that city. Areas with the words in their own name come first |
+| 4 | A pick or pass made in an area the phone has since left stops counting once the phone knows that the restaurant is more than 3 km away in a straight line. Until then it stays, as in D070. The same goes for a pick that a reminder has named |
+| 5 | After a move, the day's map drops untried dishes that the new area does not serve and fills their places. Dishes you have tried stay |
+| 6 | Picks and passes are still kept by dish and restaurant name. A dish passed at a chain therefore stays passed at another branch of it, also in another area, for that lunch. Go saves the address of the branch on screen. |
+
+### Consequences
+
+- Some opening hours come from OpenStreetMap, under the Open Database License. You shows its credit with a working link. Before outside testers, check whether the license also requires sharing the table of hours.
+- An address in the data names its town when that is not the first one of its area ("…, Millbrae, CA"), so that directions go to the right town.
+- The data file's new fields are `ready` (area IDs), `credits` (lines of text) and, on a restaurant, `chain: true`. All are optional.
+- Roads between dishes are looked up when needed, not all at launch, and the pick in front is found without sorting every candidate. The picks and the map come out the same.
+- The app keeps in memory which restaurants the phone has left behind, until the next exact position, an area picked by hand, or Erase. Like the distances, it is never saved. After a restart, passes from the area just left count again until the phone has said where it is.
+- A larger file makes the app larger and its first start slower. How much can only be measured on an iPhone.
+
 ## D072 — Picks near the user: the server offers, the phone chooses
 
 - **Status:** Implemented on the server 2026-12-25; choices by the agent, awaiting the owner. The app does not use it yet
 - **Date:** 2026-12-25
-- **Relates to:** D034, D037, D057, D061, D064, D067 and D068; open questions 11 and 26. D069 and D070 (on an app branch, not merged) are the same idea on the phone alone
-
-D056, D065, D066, D069 to D071 and another D067 are on app branches that are not merged.
+- **Relates to:** D034, D037, D057, D061, D064, D067 and D068; open questions 11 and 26. D069 and D070 (personal mode) are the same idea on the phone alone
 
 ### Decision
 
@@ -1794,6 +1983,129 @@ D056, D065, D066, D069 to D071 and another D067 are on app branches that are not
 - The server's list must be made again when the app's list changes.
 - San Francisco with every place around it is the largest list. On invented data of the full size (5,000 places, 75,000 published dishes) it took about 4 seconds and 160 MB, and five at once 270 MB, more than the server's 256 MB. Look at this again before that much is published.
 
+## D073 — Personal mode: small fixes after the review of 25 December
+
+- **Status:** Implemented 2026-12-25, for the personal build only (D051). Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-25
+- **Relates to:** amends D052 (the reminder's last sentence), D065 (its default 12) and D075 (its defaults 1 and 4); keeps D037, D038, D055 and D070
+
+### Decision
+
+- **A lunch can be answered from the start of its own day, not before.** After 3 PM the app shows tomorrow's pick, and "I'm back" let the user log it as eaten the evening before, for good. The button, the pill for an unanswered lunch and links now wait for the day, and the event log itself refuses an answer while the lunch's day is still ahead.
+- **You lists every loved dish,** pinned or enjoyed at lunch, and each can be removed. The lunches stay in the journal.
+- **"Dishes tried" and countries are counted one way,** by the same code, on the after-lunch map and in You.
+- **A question left open closes when its day ends,** and records nothing.
+- **A name on the map can be tapped wherever the map puts it.**
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A lunch can be answered at any time on its own day, by the phone's calendar, and on any later day. The time chosen for the pick does not matter, so someone who eats early need not wait |
+| 2 | The evening before, a line stands in place of "I'm back": "Tomorrow, after lunch, tell Nosh how it went." A link to such a lunch opens Today |
+| 3 | A lunch already logged too early stays as it was recorded. "Did you enjoy it?" waits for its day too |
+| 4 | Removing a dish enjoyed at lunch adds an event (`unlove`) and changes no earlier one. For the ranking the dish then counts as tried, not as loved. Enjoying it at a later lunch puts it back. Removing a pinned dish unpins it, as "Change pinned dishes" does. There is no question before removing |
+| 5 | The list is called "Dishes you love", like the line after lunch. Dishes from lunches say "Enjoyed at lunch". The button below it is now "Change pinned dishes", because it opens only the pins |
+| 6 | "Dishes tried" counts every dish eaten or loved, once: pinned dishes too, as on the map. You shows it in place of "new dishes". The journal still says how many were new |
+| 7 | The reminder ends with "Open Nosh and slide to go." Its title and the rest are unchanged |
+| 8 | An open question closes at 3 PM and at midnight, or when the app is next opened after that. The pill then asks about the lunch, and a half-typed dish is kept until the app closes. If only "Did you enjoy it?" was open, the pill asks that, until the app closes |
+| 9 | A name's tap area grows to 44 points where no other name or town is in the way |
+
+### Consequences
+
+- `unlove` is a new event type in the existing log (`nosh.personal.events.v1`): the lunch window, the dish and the time. There is no new storage key and nothing to migrate. An older build ignores the event, so there the dish is loved again.
+- A dish both pinned and enjoyed at lunch leaves the list only when it is removed there. Unpinning it alone leaves it as enjoyed.
+
+## D074 — The taste map app with an account: picks, history and settings from the server
+
+- **Status:** Implemented 2026-12-25 behind a build setting that is off by default. The owner asked to connect the app to the server. Every choice under "Defaults" was made by the agent and awaits the owner. Checked against the real API on a developer's machine with invented data, in a browser. It has not run on an iPhone, no build has been made, and it has not talked to the deployed server
+- **Date:** 2026-12-25
+- **Relates to:** gives D051's app the server's dish loop (D063, D064, D067, D068, D072); keeps D037 (what an answer means), D061 (deletion), D065 (the home screen), D069 and D070 (location and walking distance), and D073 except as the table says
+
+### Decision
+
+- **One setting, `EXPO_PUBLIC_NOSH_SOURCE=server`, with `EXPO_PUBLIC_NOSH_MODE=personal`.** Without it, the app works as before: everything on the phone, no account.
+- **The same screens for both.** One file, `src/personal/source.ts`, chooses between the phone's hooks and the server's. The screens do not know which one they have.
+- **The position never leaves the phone.** The server lists what it could pick in and around the lunch area; the phone chooses by distance and names its choice (D072). The server learns the area and the chosen restaurant, and the chosen restaurant hints at where the user is.
+- **A phone already in use moves in.** Its owner signs in and answers two questions, food limits and price. The pinned and enjoyed dishes and the lunch time go to the account. The old journal stays on the phone, readable below the account's, and is not sent.
+- **Signing out, erasing the data and deleting the account are in You.** Erasing removes the server's data first, then the phone's. The same account can then start over.
+
+### What differs from the version on the phone
+
+| On the phone | With the server |
+|---|---|
+| No account | Sign-in with a code by email |
+| Three picks are known at once: the next one is named, and passed ones can be seen again | One pick at a time. Another and Not today are final once they are saved |
+| Works fully offline | Shows the last pick offline. An answer needs a connection |
+| The lunch time can be changed for one day | One lunch time for every day, in You |
+| Reminders name the pick of each coming day | Only the next lunch's pick can be named, once it exists. Later days get general words |
+| No price limit or food limits | Both; when only the price is in the way, one button raises it for one lunch |
+| Pins from the dishes of the area | Pins from well-known dishes, and a search in the whole catalog |
+| Every loved dish can be removed (D073) | Only pinned ones. The server cannot take back that a dish was enjoyed at lunch, so those have no button |
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | Not today waits five seconds before it is sent, as Go does, so that it can be undone |
+| 2 | A pick opened before the day of its lunch gives way to a closer one under D070's rules: position known, not yet on screen that day, reminder not yet come |
+| 3 | A pick the server takes back is replaced with the line "That pick is gone. Here's another." |
+| 4 | Without a connection the user stays signed in, and the app says that there is no connection. An account that moved in on this phone opens with its last pick |
+| 5 | The phone keeps the last lunch, the list of ready areas, the number of the last user and the numbers of the accounts that moved in. Signing out removes the lunch and the reminders |
+| 6 | The old journal on the phone shows only for the account that moved in first. A second account on the same phone starts from nothing |
+| 7 | A new phone of an account that is set up asks only where lunch is |
+| 8 | Way out after Go (dine in, takeout, delivery) is remembered on the phone only: the server does not keep it |
+| 9 | The preview of onboarding under Developer is hidden: it has no account to show |
+| 10 | The app itself keeps to D073's rule that no lunch is answered before its own day. The server does not check it |
+| 11 | Signing out waits at most four seconds for the network, then removes the sign-in from this phone |
+
+### Consequences
+
+- Before a build for others, the EAS project needs the API address, the Supabase address and publishable key, and the privacy policy address. The build stops when one is missing. Nothing of it is in the repository.
+- The question iOS asks about location still says that only the area's name is kept. That stays true on the phone; the owner may want it to mention the server too.
+- The server can correct an after-lunch answer, but the app has no screen for it yet.
+
+## D075 — Personal mode: onboarding and after lunch in the taste map design
+
+- **Status:** Implemented 2026-12-24, for the personal build only (D051). The owner approved the design (D056) and asked for these parts in the TestFlight build. Every row under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
+- **Date:** 2026-12-24
+- **Relates to:** implements the next part of D056; amends D065 (its "Not redesigned yet" list and the rule that the map stays put within a day); keeps D037, D038, D050, D051, D055, D062 and D066
+
+This was D067 on the app branch until 2026-12-26, when the branch met the server's own D067. Older commit messages and builds call it D067.
+
+### Decision
+
+- **Onboarding** has four steps: welcome, pin the dishes you love, the weekday nudge, and the first pick, reached by a flight over the map. "Change dishes" in You opens the pin step alone.
+- **After lunch** happens on the home screen, not on a separate one: "On your way" (dine in, takeout, delivery, and "I'm back"), "Did you eat it?", "Did you enjoy it?", then the map pulls back and the new town turns to color. The reminder pill for an unanswered lunch opens the same questions.
+- **What is recorded is unchanged:** the same events with the same IDs, the same settings and the same five-second undo. Tests drive the old and the new screens and compare what they store.
+- **Replay onboarding,** in You under Developer, shows the whole flow on storage in memory. It saves nothing and schedules no reminder. It exists only in builds with `EXPO_PUBLIC_NOSH_MAP_TEST=1`.
+- **Not redesigned yet:** the full journal and the pick's details.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | A half-typed answer to "What did you eat?" is kept until the app closes. (D073: the question itself closes when its day ends.) Tapping a reminder while changing pinned dishes drops unsaved changes, as before |
+| 2 | Dine in, Takeout and Delivery wait until the five seconds to undo are over, because Go is not saved before that |
+| 3 | "On your way" shows the restaurant, time, address and price, and no walking time, because the data has none. A pick for the next day says "Set for tomorrow" |
+| 4 | On the after-lunch map, "dishes tried" and countries count pinned dishes as well as eaten ones; You still counts lunches only (D073: You counts the same way). A typed dish that Nosh does not know counts once, with no country and no town |
+| 5 | The titles after lunch are "New to you!", "Now you know", "Good lunch" and "Fair enough". "Opens a road" shows only when the likeness data supports it. The first answer is final: there is no "Change answer" |
+| 6 | The line about the next pick says it appears after 3 PM, and adds the nudge's day and time when it is on |
+| 7 | A dish just eaten joins today's map at once in place of another town, unless today's first pick holds its spot |
+| 8 | The reminder pill stays under the tabs; the mockup had it above the sheet |
+| 9 | Pinning offers 40 dishes, painted ones first, then the most familiar; search looks at dish names only. At least one pin is needed the first time, none when changing them |
+| 10 | The small map while pinning shows 14 towns. A second dish on a taken spot borrows a free one in its region, so its place on the home map can differ |
+| 11 | "Not now" keeps the nudge's time and leaves it off. Its days are plain text, Monday to Friday |
+| 12 | The first pick lands face up, and says which pinned dish it eats like, even before the first lunch |
+| 13 | The back arrow while changing pinned dishes leaves without saving |
+| 14 | In the replay the first pick can only be looked at, and "Finish preview" ends it |
+
+### Consequences
+
+- An address that opened the old after-lunch screen (`/personal/confirm`) now opens the questions on the home screen.
+- If the map cannot load, the questions and onboarding still work, without it.
+- An after-lunch answer is ignored for the first 0.4 seconds after its question appears. Answers are final and each question's buttons take the place of the last one's, so the second half of a double tap could otherwise record an answer nobody gave.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -1810,7 +2122,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 8. **Price ceiling (D026).** **Answered by D064 (2026-12-23):** a firm limit in dollars on the dish's menu price.
 9. **Response meanings for dishes.** **Answered by D064 (2026-12-23):** Another and Not today are not dislikes; only the after-meal answer changes taste. "Been here" leaves the card.
 10. **Explicit constraints.** **Answered by D063 (2026-12-23):** seven food limits under "Anything you don't eat?", and no allergy setting. The policy never overrides them.
-11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for dishes by D072 (2026-12-25):** the app sends a named area, and no position or distance reaches the server.
+11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for dishes by D072 (2026-12-25):** the app sends a named area, and no position or distance reaches the server. **For the personal build by D069 and D070 (2026-12-25):** named areas, set by location or by hand; distances are worked out on the phone and never stored.
 12. **Notifications (D035, D044).** The pilot starts with a nudge about 15 minutes before the scheduled eating time, as a hypothesis to test (D044); the lasting send time is open. Also open: what a dish-naming notification may show, and whether it offers actions.
 13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog. **Chosen for now by the agent (D068), awaiting the owner:** the app gets the restaurant's other published dishes to choose from, or the user types a name. A typed name that is exactly one catalog dish is stored as that dish; any other stays as the user's own words, and nothing is added to the catalog.
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.

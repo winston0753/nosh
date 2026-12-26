@@ -37,6 +37,61 @@ export function parseShown(raw: string | null): ShownPicks {
   }
 }
 
+/** Storage key for `EarlyPicks`. */
+export const EARLY_KEY = 'nosh.personal.early.v1';
+
+/**
+ * Picks on screen only before the day of their lunch, while following the phone
+ * (D070).  They were chosen without distances, so on the day itself a place
+ * closer by may still take their turn.  One lunch at a time.
+ */
+export interface EarlyPicks {
+  windowKey: string;
+  picks: string[];
+}
+export const NOT_EARLY: EarlyPicks = { windowKey: '', picks: [] };
+
+export function parseEarly(raw: string | null): EarlyPicks {
+  if (!raw) return NOT_EARLY;
+  try {
+    const v = JSON.parse(raw) as Partial<EarlyPicks> | null;
+    if (typeof v?.windowKey !== 'string' || !Array.isArray(v.picks)) return NOT_EARLY;
+    return { windowKey: v.windowKey, picks: v.picks.filter((n) => typeof n === 'string') };
+  } catch {
+    return NOT_EARLY;
+  }
+}
+
+export const earlyFor = (early: EarlyPicks, windowKey: string): string[] => (early.windowKey === windowKey ? early.picks : []);
+
+/** The early picks after this one was on screen: `ahead` says that its lunch was still on another day. */
+export function markEarly(early: EarlyPicks, shown: ShownPicks, windowKey: string, pick: string, ahead: boolean): EarlyPicks {
+  const picks = earlyFor(early, windowKey);
+  if (!ahead) return picks.includes(pick) ? { windowKey, picks: picks.filter((p) => p !== pick) } : early;
+  return shown[windowKey]?.includes(pick) ? early : { windowKey, picks: [...picks, pick] };
+}
+
+/** "See the three again" on the day itself: the passed picks come back as they were, so they are early no longer and lead in their old order.  Null when none was early. */
+export function bringBack(shown: ShownPicks, early: EarlyPicks, windowKey: string, passed: readonly string[]): { shown: ShownPicks; early: EarlyPicks } | null {
+  const picks = earlyFor(early, windowKey);
+  if (!picks.some((p) => passed.includes(p))) return null;
+  return {
+    shown: { ...shown, [windowKey]: [...passed, ...(shown[windowKey] ?? []).filter((p) => !passed.includes(p))] },
+    early: { windowKey, picks: picks.filter((p) => !passed.includes(p)) },
+  };
+}
+
+/** With the early picks of this lunch last: a pick shown on the day itself leads them, in the reminder too. */
+export const earlyLast = (shown: ShownPicks, early: EarlyPicks, windowKey: string): ShownPicks =>
+  putLast(shown, windowKey, earlyFor(early, windowKey));
+
+/** With these picks after the others of this lunch.  The same object when they already are. */
+export function putLast(shown: ShownPicks, windowKey: string, last: readonly string[]): ShownPicks {
+  const picks = shown[windowKey] ?? [];
+  const next = [...picks.filter((p) => !last.includes(p)), ...picks.filter((p) => last.includes(p))];
+  return next.every((p, i) => p === picks[i]) ? shown : { ...shown, [windowKey]: next };
+}
+
 /** Whole calendar days from window `a` to window `b` ("YYYY-MM-DD#lunch"); UTC, so no daylight-saving slips. */
 export function daysBetween(a: string, b: string): number {
   const day = (k: string) => {

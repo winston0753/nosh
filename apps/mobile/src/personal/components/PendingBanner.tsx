@@ -1,10 +1,9 @@
-/** An earlier lunch with Go and no after-meal answer yet. */
+/** An earlier lunch with Go and no after-meal answer yet.  Part of the old lunch ticket; the new Today has `PendingPill`. */
 
 import { router } from 'expo-router';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import type { MealSession, PickSnapshot } from '../events';
-import { C } from '../theme';
 
 export function dayLabel(windowKey: string): string {
   const [date] = windowKey.split('#');
@@ -42,8 +41,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: C.sun,
+    backgroundColor: '#f4b33c',
   },
-  title: { fontWeight: '700', color: C.sunInk, fontSize: 14 },
-  body: { color: C.sunInk, fontSize: 13 },
+  title: { fontWeight: '700', color: '#2a1606', fontSize: 14 },
+  body: { color: '#2a1606', fontSize: 13 },
 });

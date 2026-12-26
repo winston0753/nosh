@@ -72,9 +72,10 @@ function ScheduleEditor({ initial, isFirstRun }: { initial: ScheduleForm; isFirs
     setForm((f) => ({ ...f, [meal]: { ...f[meal], ...patch } }));
 
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: async () =>
       client!.putMealSchedule(
-        toScheduleUpdate(form, Intl.DateTimeFormat().resolvedOptions().timeZone),
+        // Read again, for the price limit that this form does not show.
+        toScheduleUpdate(form, Intl.DateTimeFormat().resolvedOptions().timeZone, await client!.getMealSchedule()),
       ),
     onSuccess: (schedule) => {
       qc.setQueryData(userKey(userId, 'schedule'), schedule);

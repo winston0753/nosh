@@ -9,7 +9,7 @@ This repository holds the parts that are built today:
 | Part | What it does | Where |
 |---|---|---|
 | **Suggestion API** | Ranks restaurants for a meal window, runs the Go / Another / Not today / Been here session, and records visits, ratings, history and progress | [`services/api/`](services/api/) |
-| **Dish suggestions (server only)** | Onboarding answers, dish search, one dish at one restaurant in a pilot area, and what the user ate afterwards. Downtown San Mateo dishes are published on the live server, but the app does not use it yet | [`services/api/app/suggestions/dishes.py`](services/api/app/suggestions/dishes.py), [`services/api/app/meals/`](services/api/app/meals/), [`services/api/app/recommendations/`](services/api/app/recommendations/) |
+| **Dish suggestions (server only)** | Onboarding answers, dish search, one dish at one restaurant in a pilot area, and what the user ate afterwards. Downtown San Mateo dishes are published on the live server, but the app uses it only behind a setting that is off by default (D074) | [`services/api/app/suggestions/dishes.py`](services/api/app/suggestions/dishes.py), [`services/api/app/meals/`](services/api/app/meals/), [`services/api/app/recommendations/`](services/api/app/recommendations/) |
 | **Mobile app** | Sign-in, meal-time setup, the suggestion screen, visit confirmation, history and progress | [`apps/mobile/`](apps/mobile/) |
 | **Dish catalog** | Labelling rules, a report on how the catalog was generated and scored, and a 500-dish sample. The API project has its tables, loader and batch scorer | [`catalog/`](catalog/), [`services/api/app/catalog/`](services/api/app/catalog/) |
 | **Dish-first prototypes** | Two web pages: a phone-first lunch pick that suggests one dish at a real San Mateo restaurant, and a catalog explorer | [`prototypes/`](prototypes/) |
@@ -231,9 +231,9 @@ Two settings are needed before outside testers (D061):
 
 ### Personal build (owner only)
 
-An owner-only build that runs entirely on one iPhone (D051). It needs a private data file and the owner's Expo and Apple accounts, so it can't be built from this repository alone; the steps below are the owner's runbook. It is the lunch-pick loop as an app: pick dishes you enjoy, get one dish at one downtown San Mateo restaurant for lunch, press Go, say how you're getting it, and tell Nosh afterwards what you ate. Everything stays on the phone: the San Mateo data is built into the app, and your history and settings are saved on the device. There is no sign-in and no server. Without the setting below, the app is the normal app.
+An owner-only build that runs entirely on one iPhone (D051). It needs a private data file and the owner's Expo and Apple accounts, so it can't be built from this repository alone; the steps below are the owner's runbook. It is the lunch-pick loop as an app: pick dishes you enjoy, get one dish at one nearby restaurant for lunch, press Go, say how you're getting it, and tell Nosh afterwards what you ate. Everything stays on the phone: the restaurant data is built into the app, and your history and settings are saved on the device. There is no sign-in and no server. Without the setting below, the app is the normal app.
 
-The San Mateo data is private, so it is not in this repository. You copy it into the app folder first; Git ignores it there, but EAS still uploads it when it builds the app.
+The restaurant data is private, so it is not in this repository. You copy it into the app folder first; Git ignores it there, but EAS still uploads it when it builds the app.
 
 1. Install and copy the data (once, and again whenever the data changes):
 
@@ -250,6 +250,16 @@ The San Mateo data is private, so it is not in this repository. You copy it into
    (cd ../.. && python3 prototypes/lunch-pick/build_data.py data/pilot san-mateo-downtown /tmp/lunch-pick.json)
    npm run copy-pilot-data -- /tmp/lunch-pick.json
    ```
+
+   To show walking times (D070), add each restaurant's point to the copied file, again after every copy. `PLACES.csv` is your own private file with the columns `name,address,latitude,longitude`; never commit it:
+
+   ```bash
+   python3 scripts/add_places.py assets/pilot/data.json /path/to/PLACES.csv
+   ```
+
+   It lists the restaurants without a row and the rows without a restaurant. A restaurant without a point can still be picked, but shows no walking time.
+
+   The file can hold one area or many (D071). These fields are optional: `area` on a restaurant (an ID from `src/personal/area/areas.json`; without it, downtown San Mateo) and `chain: true`, which makes it count for less; at the top, `ready`, the IDs of the areas that can be picked (without it, every area with a restaurant that has dishes and hours), and `credits`, lines shown in You under "About this build".
 
 2. Try it in Expo Go on your phone (same Wi-Fi as the computer; scan the QR code with the Camera app):
 
@@ -268,7 +278,17 @@ The San Mateo data is private, so it is not in this repository. You copy it into
 
    Run it from `apps/mobile`. It builds the app and uploads it to App Store Connect (bundle ID `com.winstontang.nosh`) in one step. Apple then processes the build for a few minutes to an hour; open TestFlight on your iPhone and install Nosh. Each new build gets the next build number automatically. The first build was uploaded this way on 2026-12-16.
 
-What it does: Today is a lunch ticket that fits one screen: the dish picture, its name, the restaurant, its closing time, the listed price and the dish's home country (D052). Swipe the ticket left (or tap Another) for the next pick, up to three per lunch. Pull down or tap the ticket's stub to Go; you have five seconds to undo. An optional setting shows the ticket face down until you turn it over. The weekday lunch reminder (turn it on during setup or in Settings; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens that ticket. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?", and a journal of dishes and the restaurants you've been to. Erase everything from Settings. Deleting the app deletes its data.
+**With an account and the server (D074).** The same app can take its picks, journal and settings from the API. Without this setting nothing changes. Against a local API with `AUTH_LOCAL_DEV=true` and no Supabase settings, sign in with any UUID:
+
+   ```bash
+   EXPO_PUBLIC_NOSH_MODE=personal EXPO_PUBLIC_NOSH_SOURCE=server EXPO_PUBLIC_API_URL=http://localhost:8000 npx expo start -c
+   ```
+
+   The build profile is `server` (`npx eas-cli build -p ios --profile server`). It needs four EAS environment variables in the `production` environment, listed in `apps/mobile/.env.example`: the API address, the Supabase address and publishable key, and the privacy policy address. The dish data file is still bundled, for the map. Your position never leaves the phone; the server gets the lunch area and the chosen restaurant, which hints at where you are.
+
+What it does: the home screen has three tabs, Map, Today and You (D065). Today fills one screen with the pick: its painting, name and home country's flag, the restaurant, the listed price and closing time. Slide the bar (or tap it) to go; you have five seconds to undo. Swipe up (or tap the pill) for the next pick, up to three per lunch. Tap the time to change it. Map shows 13 dishes a day in five flavor regions: in color if you've tried them, in pencil if not. You has your latest lunches, the dishes you love (each can be removed) and the settings. An optional setting keeps the pick face down until you turn it over. Picks come from one lunch area, which follows the phone's location while the app is open or is picked by hand (during setup or in You); only the area's name is kept (D069). The list has the areas with dishes in your data file; with more than 12 it can be searched by area, city or county (D071). While it follows the phone, today's picks favor places within a walk, also just across the area's border, and the card says how long the walk is (D070); the distances are worked out on the phone and never saved. The weekday lunch reminder (turn it on during setup or in You; 11:45 by default) names the pick, with a title such as "Feeling Thai today?", and has no action buttons; tapping it opens Today. Also: Not today, "Dine in, takeout or delivery?" (Apple Maps directions, the restaurant's website, or a DoorDash / Uber Eats / Grubhub search for the restaurant, which stands in until real delivery links exist), "Did you eat it?" and "Did you enjoy it?" (both on the home screen, at any time on the lunch's own day or later, after which the map shows the dish's town in color; D075, D073), and a journal of dishes and the restaurants you've been to. In a build with `EXPO_PUBLIC_NOSH_MAP_TEST=1`, You → Developer → Replay onboarding shows the setup again without saving anything. Erase everything from You. Deleting the app deletes its data.
+
+After adding or changing a painting in `apps/mobile/assets/dishes/`, cut it out with `apps/mobile/scripts/cut_dishes.py` (its header says how), then run `npm run gen-dish-images` from `apps/mobile`.
 
 ### Cuisine-policy simulation
 
@@ -421,8 +441,8 @@ services/api/
   tests/              Unit and integration tests
 apps/mobile/
   app/                Screens: sign-in, suggestion, schedule, history, progress, settings, confirmation
-  app/personal/       Personal-mode screens (D051): onboarding, today's ticket, confirmation, journal, settings
-  src/                API client, auth, hooks and components; src/personal/ holds personal mode's logic
+  app/personal/       Personal-mode screens (D051): onboarding, the home screen (Map, Today, You), confirmation, journal, settings
+  src/                API client, auth, hooks and components; src/personal/ holds personal mode's logic, src/server/ its server source (D074)
 catalog/              Dish catalog rules, run report, 500-dish sample and answer-key corrections
 prototypes/           Dish-first web prototypes: lunch pick and catalog explorer
 spike/                Cuisine-policy simulation

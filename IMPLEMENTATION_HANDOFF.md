@@ -1,7 +1,7 @@
 # Nosh Implementation Handoff
 
 - **Last updated:** 2026-12-25
-- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064, D067, D068 and D072). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4), and after-meal answers (part of Milestone 5). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but no app screen uses the dish routes.** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
+- **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064, D067, D068 and D072). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4), and after-meal answers (part of Milestone 5). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but no build uses the dish routes: the app can, behind a setting that is off by default (D074).** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
 
 This file tells the next person (or Claude session) what exists, what has been agreed but not built, and what is only history. It keeps those three apart on purpose:
 
@@ -95,7 +95,9 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Notifications.** Two tables only. No worker, no device routes. `expo-notifications` is used only by personal mode, for its local reminder.
 
-**Personal mode (D051, added 2026-12-11).** An owner-only build (`EXPO_PUBLIC_NOSH_MODE=personal`) runs a dish-first loop entirely on the phone from bundled, git-ignored San Mateo data, with no sign-in or server. It uses `expo-notifications` for a local weekday reminder. D052 (2026-12-16) made the Today screen a one-screen lunch ticket and made the reminder name the pick. D055 (2026-12-21) offers each dish once per lunch and halves the score of a dish shown in the past seven days. It has 110 dish pictures and the real app icon, and was uploaded to TestFlight on 2026-12-16. It does not implement any milestone below; the server-backed pilot plan is unchanged.
+**Personal mode (D051, added 2026-12-11).** An owner-only build (`EXPO_PUBLIC_NOSH_MODE=personal`) runs a dish-first loop entirely on the phone from bundled, git-ignored San Mateo data, with no sign-in or server. It uses `expo-notifications` for a local weekday reminder. D052 (2026-12-16) made the Today screen a one-screen lunch ticket and made the reminder name the pick. D055 (2026-12-21) offers each dish once per lunch and halves the score of a dish shown in the past seven days. It has 135 dish pictures (25 of them added on 2026-12-24) and the real app icon, and was first uploaded to TestFlight on 2026-12-16. It does not implement any milestone below; the server-backed pilot plan is unchanged.
+
+**The server source for that app (D074, added 2026-12-25).** With `EXPO_PUBLIC_NOSH_SOURCE=server` as well, the same screens use an account: `apps/mobile/src/server/` has the client, the hooks, the sign-in and the move from the phone's data. It is off by default, needs the API of D063 to D068 and D072, and has only been checked in a browser against a local API. Next: set the EAS environment variables, make a build with the `server` profile, and try it on an iPhone.
 
 **Deletion.** `DELETE /v1/me/product-data` removes the user's product data but not their Supabase sign-in identity. `DELETE /v1/me/account` removes both, and needs `SUPABASE_SERVICE_ROLE_KEY` on the server (D061).
 
@@ -119,8 +121,8 @@ The milestones are an ordered queue. Work goes in this order; Milestone 2 is und
 |---|---|---|
 | 1 | Catalog schema, identity rules, seed, evaluation set | Built and merged (PR #22, 2026-12-21) |
 | 2 | Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel | Started: the `menu_items` table, loader and purge (PR #25) and the offering tables, mapping, review and publishing (PR #27) are merged; the San Mateo index and the source experiment are not built |
-| 3 | Dish onboarding and profile | Server built (2026-12-24, D067); no app screens |
-| 4 | Dish ranking with an additive proposals migration | Server built (2026-12-24, D067); no app screens, and not yet tried on real data through the API |
+| 3 | Dish onboarding and profile | Server built (2026-12-24, D067); app screens behind a setting that is off by default (D074) |
+| 4 | Dish ranking with an additive proposals migration | Server built (2026-12-24, D067); app screens behind a setting that is off by default (D074), and not yet tried on real data through the API |
 | 5 | Single-commit refactor, dish experience, rewards | Started: after-meal answers are built on the server (2026-12-24, D068). Rewards, the refactor and the app's part are not |
 | 6 | Notification worker and meal area | Not started |
 | 7 | Minimal journal and avatar | Not started |

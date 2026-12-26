@@ -1,6 +1,6 @@
 /**
- * Shape of the bundled pilot data file (assets/pilot/data.json), built by
- * prototypes/lunch-pick/build_data.py.  Dish IDs are numbers; JSON object keys
+ * Shape of the bundled pilot data file (assets/pilot/data.json).  It can hold one
+ * area or the whole Bay Area; files from before areas existed still load.  Dish IDs are numbers; JSON object keys
  * carry them as strings.
  */
 
@@ -25,11 +25,17 @@ export interface Offer {
 
 export interface Restaurant {
   name: string;
+  /** ID of the area it is in (area/areas.json); missing means downtown San Mateo. */
+  area?: string;
   address: string;
+  /** [latitude, longitude] of that street address; missing when it is only roughly known. */
+  at?: [number, number];
   cuisine: string;
   website: string | null;
   hours: Partial<Record<DayKey, OpenSpan[]>>;
   offers: Offer[];
+  /** A branch of a chain: it counts for less (D071). */
+  chain?: true;
 }
 
 export interface Dish {
@@ -50,6 +56,10 @@ export type Neighbour = [number, number, string];
 export interface PilotData {
   area: string;
   built: string;
+  /** IDs of the areas that can be picked; missing means every area with a restaurant that can be suggested. */
+  ready?: string[];
+  /** Who the data comes from, one line each, as the sources ask to be named. */
+  credits?: string[];
   restaurants: Restaurant[];
   dishes: Record<string, Dish>;
   nb: Record<string, Neighbour[]>;

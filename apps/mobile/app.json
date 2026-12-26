@@ -31,6 +31,16 @@
           "color": "#ff5a1f"
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Nosh uses your location while the app is open to pick lunch near you. Your phone works out the area and how far the walk is. Your position never leaves the phone, and only the area’s name is kept.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
+        }
+      ],
       "expo-status-bar"
     ],
     "experiments": {

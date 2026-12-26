@@ -1,15 +1,17 @@
-/** About this pick: the restaurant's address, today's hours, the menu wording and its website. */
+/** About this pick: the dish, the restaurant's address, today's hours, the menu wording and its website. */
 
 import * as Linking from 'expo-linking';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { walkNote } from '../area/nearby';
 import { formatMinutes } from '../data';
 import { takeoutUrl } from '../links';
 import type { Candidate } from '../rank';
-import { T } from '../theme';
+import { INK, SOFT } from '../taste/theme';
+import Txt from '../taste/Txt';
 import type { DayKey } from '../types';
 import Sheet from './Sheet';
-import { TicketButton } from './TicketButton';
+import { Button } from './Ui';
 
 /** "11:00 AM–3:00 PM · 5:00 PM–10:00 PM", or null when closed all day. */
 export function hoursLabel(spans: readonly (readonly [number, number])[] | undefined): string | null {
@@ -37,12 +39,13 @@ export default function PickInfoSheet({ c, day, onClose }: Props) {
     <Sheet visible={!!c} title={r?.name ?? ''} onClose={onClose}>
       {c && r && (
         <View style={styles.body}>
-          <Row label="ADDRESS" value={r.address} />
-          {hours && <Row label="HOURS THAT DAY" value={hours} />}
-          <Row label="ON THE MENU AS" value={menuWording(c.offer.names, c.dish.name)} />
-          <Row label="WHY THIS" value={c.why} />
-          {site && <TicketButton label="Restaurant website" onPress={() => Linking.openURL(site)} />}
-          <Text style={styles.note}>Dish matches are generated and not yet reviewed; check the menu before you go.</Text>
+          <Row label="What it is" value={c.dish.desc} />
+          <Row label="Address" value={[r.address, walkNote(c.km)].filter(Boolean).join('\n')} />
+          {hours && <Row label="Hours that day" value={hours} />}
+          <Row label="On the menu as" value={menuWording(c.offer.names, c.dish.name)} />
+          <Row label="Why this" value={c.why} />
+          {site && <Button label="Restaurant website" onPress={() => Linking.openURL(site)} />}
+          <Txt style={styles.note}>Dish matches are generated, and AI agents have reviewed only some; check the menu before you go.</Txt>
         </View>
       )}
     </Sheet>
@@ -52,8 +55,8 @@ export default function PickInfoSheet({ c, day, onClose }: Props) {
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.row} accessible accessibilityLabel={`${label.toLowerCase()}: ${value}`}>
-      <Text style={styles.key}>{label}</Text>
-      <Text style={styles.value}>{value}</Text>
+      <Txt w="bold" style={styles.key}>{label}</Txt>
+      <Txt style={styles.value}>{value}</Txt>
     </View>
   );
 }
@@ -61,7 +64,7 @@ function Row({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   body: { gap: 12 },
   row: { gap: 2 },
-  key: { fontSize: 11, fontWeight: '700', letterSpacing: 0.9, color: T.key },
-  value: { fontSize: 15, color: T.ink },
-  note: { fontSize: 12, color: T.key },
+  key: { fontSize: 13, color: SOFT },
+  value: { fontSize: 16, lineHeight: 21, color: INK },
+  note: { fontSize: 13, color: SOFT },
 });

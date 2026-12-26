@@ -82,9 +82,11 @@ export function validateScheduleForm(form: ScheduleForm): string | null {
 /**
  * Build the full-replacement body.  Both meals are always sent so a turned-off
  * meal keeps its times for next time; the API needs a non-empty day list even
- * for a disabled meal, so it falls back to weekdays.
+ * for a disabled meal, so it falls back to weekdays.  This form has no price limit
+ * in dollars (D064), so the stored one goes back as it is: left out, it would be reset.
  */
-export function toScheduleUpdate(form: ScheduleForm, timeZone: string): MealScheduleUpdate {
+export function toScheduleUpdate(form: ScheduleForm, timeZone: string, stored?: MealSchedule): MealScheduleUpdate {
+  const limitOf = (m: MealType) => stored?.meals.find((x) => x.meal_type === m)?.price_limit_cents;
   const meals: MealPlanInput[] = MEAL_ORDER.map((m) => ({
     meal_type: m,
     enabled: form[m].enabled,
@@ -92,6 +94,7 @@ export function toScheduleUpdate(form: ScheduleForm, timeZone: string): MealSche
     local_window_end: form[m].end,
     active_days: form[m].days.length > 0 ? [...form[m].days].sort((a, b) => a - b) : WEEKDAYS,
     price_ceiling: form[m].priceCeiling,
+    ...(limitOf(m) !== undefined && { price_limit_cents: limitOf(m) }),
   }));
   return { time_zone: timeZone, meals };
 }

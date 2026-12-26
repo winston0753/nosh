@@ -1,5 +1,75 @@
 # Project Notes
 
+## 2026-12-26 — The app branch joined to the server's area work
+
+`server-switch/app` now contains `server-switch/nearby-options` (D072), so that both can go into `main`. Two decisions were called D067: the server's, already on `main`, keeps the number, and personal mode's onboarding and after lunch is now D075. Only the number changed.
+
+## 2026-12-25 — The app joined to the server, behind a setting (D074)
+
+Branch `server-switch/app`, on top of D071. App only; no API, migration or dependency change. Off by default. **Not built or uploaded, not run on an iPhone, and not connected to the deployed server.**
+
+- `src/personal/source.ts` is the one place that chooses. `src/server/ServerRoot.tsx` asks for the sign-in, `Account.tsx` decides what an account still has to be asked and then gives the screens its history and settings through `PersonalContext`, and `MoveIn.tsx` has the questions. `screenToday.ts` turns the server's Today into the words and buttons the screens draw.
+- New build profile `server` in `eas.json`; new setting in `.env.example`.
+- `AuthProvider` now sends a token only for its own user. With `keepOffline` (server source only) it also keeps the user signed in without a connection: Supabase reports no session when an old one cannot be renewed, which would have shown the sign-in.
+- The older schedule screen reset the price limit, because it left it out. It now sends the stored one back.
+- Checked in a browser against the real API with invented data, at two phone sizes: every step from sign-in to the journal, no connection, a pick that is gone, a price raise, a holiday, a closer pick the next morning, erase and start over. Fixed after looking: the words under "Where's lunch?" were too long for their space, the slow start claimed to know that the server had been asleep, and a holiday told the user to change their limits.
+- Tests stand where `fetch` is (`src/server/__fixtures__/fakeServer.ts`), so the real client is under test. `src/server/__tests__/app.test.tsx` drives the whole app.
+- After joining the small fixes (D073): the questions wait for the lunch's day and close with it, also when a link comes before the server's lunches are loaded. You lists loved dishes from the account; no `unlove` is sent or saved.
+- Fixed in review: signing out without a connection could leave an old Supabase session on the phone, so the next start signed the user back in; two settings changed at once could lose one; an answer to a lunch that was not loaded yet could never be saved; the first account could see another account's pins while its own were loading; a sign-out that failed left "One moment" on screen for good.
+- Signing out uses a private function of `@supabase/auth-js` (`_removeSession`), because there is no public one. `authProvider.test.tsx` runs Supabase's own code, so an update that changes it fails there.
+- Still open: an iPhone run, real email codes, real notifications, and a slide and swipe by hand.
+
+## 2026-12-25 — Small fixes after the review (D073)
+
+Branch `tastemap/small-fixes`, with `personal/walking-distance` (`0ec1cc2`, D071) merged in. Personal build only; no API, migration, ranking, storage-key or dependency change; one new event type, `unlove`. **Not built or uploaded, and not yet run on an iPhone.**
+
+- Names on the map no longer cover pins, towns or each other. `placeLabels` in `map/labels.ts` tries places under, above and beside each town, on one line or two, and cuts a name only when nothing else fits. Region names step aside too.
+- After Not today, the road no longer shows through the faded dish: the painting has a backing in the background's color.
+- The kung pao cut-out has its whole plate again.
+- Tomorrow's lunch can no longer be logged tonight. `canAnswer` in `events.ts` is the one rule: from the start of the lunch's own day, by local date, whatever time was chosen. The event store throws `LunchNotYetError` for an earlier answer, whatever the screen does. A false lunch already on the phone stays there: nothing removes single lunches.
+- `lovedDishes` in `events.ts` is the one list of loved dishes, for You, the ranking, reminders and the map. `tally` in `afterLunch/logic.ts` is the one count, for the payoff and You.
+- The canvas tells the screen where it put the names (`onNames`), and `map/targets.ts` works out the tap areas, also while pinning in onboarding. Until the names are placed, or without a map, the old areas under the bowls stay.
+- A question still open at 3 PM or on a later day closes. "Did you enjoy it?" moves to the reminder pill, in memory only, because the pill otherwise covers only lunches with no answer at all.
+- The map keeps its last four sets of name places (`placeLabelsOnce`), because every saved event makes a new, equal list of towns. Without a JIT, as on the phone, one set takes about 40 ms in Node on a computer, and up to 160 ms; it runs only when the map changes.
+- Existing tests changed: those that answered a lunch before its day now run on that day or later; the one that kept a question open past 3 PM now expects it to close. The tests that compare the old and new after-lunch screens pass unchanged.
+- `npx expo install --check` and `expo-doctor` were not run: this network refuses Expo's servers, and no dependency changed.
+
+## 2026-12-25 — Many areas in one data file (D071)
+
+Branch `personal/walking-distance`, on top of D070. Personal build only; no API, migration, event, storage-key or dependency change. **Not built or uploaded, and not yet run on an iPhone.** The larger data file is made elsewhere and is not in a build yet.
+
+- New optional data fields: `ready`, `credits` and, on a restaurant, `chain`. Old files load unchanged.
+- The list of areas is one component (`AreaPicker`) for You and onboarding. Its search field is the one onboarding used for dishes, now `components/SearchField.tsx`. `Sheet` now stays above the keyboard.
+- A list a sheet is opened from also gets the first tap in that sheet, so the You tab and the settings screen need `keyboardShouldPersistTaps="handled"` too.
+- `__fixtures__/manyAreas.ts` makes invented data at the top of the expected size. Median times in node, inside Jest, for the largest area (246 restaurants, 25 liked dishes), before and after: `buildAtlas` 89 and 6 ms; `lunchPicks` 42 and 8 ms; `planReminders` 85 and 7 ms; the next day's map 99 and 9 ms. A first map took 225 and now 26 ms with a long history, which only happens when the saved map is lost.
+- Old and new code were compared on some 500 maps and 120 rankings of invented data without chains: the same answers.
+- Found while checking moves between areas: a pick made at home stayed in front at work, because D070 keeps picks across a border up to 7 km from the area; and the map kept untried dishes the new area does not serve. Both are fixed (D071, defaults 4 and 5).
+- Found in review, with the larger data: `areas.json` had Mountain View near Martinez and no points in El Cerrito, because the source of the outlines has only other places of those names. Someone in Mountain View was taken to be in Los Altos or Palo Alto. Both now have points placed by hand (`gen_areas.py`).
+- `add_areas.py` now writes the town in an address when it is not the area's first one ("…, Millbrae, CA"). Without it, directions went to that street in Burlingame.
+- Not measured: how long an iPhone needs to load a file this size. Hermes compiles invented data of the full size (8 MB) to 5 MB. The keyboard over the list can only be judged on a phone.
+
+## 2026-12-25 — Picks by walking distance (D070)
+
+Branch `personal/walking-distance`, from `personal/location` (`e1eb3e2`). Personal build only; no API, migration, event or dependency change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- New code: `src/personal/area/nearby.ts` (pure) and `scripts/add_places.py`, which writes each restaurant's point into the private data. Without points the order and the card stay as they were.
+- One new storage key, `nosh.personal.early.v1`: picks shown before the day of their lunch, which may still give way to a closer place on the day (D070, default 10). Erase removes it.
+- `usePersonal()` now has two lists: `data`, the lunch area's restaurants, for reminders, the map and onboarding; and `nearby`, for Today, which can reach across the border. `phone.ts` is still the only file that asks for a position.
+- Today waits up to 2.5 seconds for the position before the first pick of a lunch, because a pick on screen stays. This also applies when the app comes back to the front, not only at launch.
+- A reminder's pick leads from the second the reminder is due, while the app is open too, not at the next half-minute tick.
+- “Picks are from …” is not shown over a pick from across the border.
+- The permission text in `app.json` now mentions the walk. `npx expo install --check` and `expo-doctor` did not run, because the network refused Expo's server.
+- Fixed from D069: 7 points in `areas.json` lay outside the Bay Area, because their towns share a name with places elsewhere in California. Someone there would have been told they were in a Bay Area area.
+
+## 2026-12-25 — Lunch area from the phone's location or picked by hand (D069)
+
+Branch `personal/location`, from `tastemap/onboarding-afterlunch` (`99f3c3d`). Personal build only; no API, migration, ranking or event-ID change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- New code: `src/personal/area/` and `src/personal/onboarding/AreaStep.tsx`. `scripts/gen_areas.py` builds `areas.json` from public outlines; it needs shapely, scipy and numpy.
+- `PersonalProvider` hands every screen only the restaurants of the lunch area, so ranking and reminders are unchanged code. A Go now also saves the area's city, for the map and delivery links.
+- `expo-location` `~58.0.24` is new (the version SDK 58 names), so this needs a new native build. `npx expo install --check` and `expo-doctor` did not run, because the network refused Expo's server.
+- To add an area's dishes, give its restaurants an `area` in the bundled data. `build_data.py` does not write one yet.
+
 ## 2026-12-25 — Picks near the user, on the server (D072)
 
 Branch `server-switch/nearby-options`, from `main` at `1e79d3e`. Migration `0012`. Server only: no app change, nothing deployed, and no real offering published.
@@ -23,6 +93,38 @@ The owner approved and ran it.
 - Checked from outside: healthy, the new routes are there, and requests without a valid sign-in are refused. Not tested: a real sign-in, a real suggestion, or an account deletion.
 - **The menus expire around 2027-01-21** (the loader's placeholder of 30 days). The dishes then leave the index until a new pull is loaded and mapped.
 - The app does not use the live server yet.
+
+## 2026-12-24 — Onboarding and after lunch in the taste map design (D075)
+
+Branch `tastemap/onboarding-afterlunch`, from `personal/san-mateo-approved` (`55e8fa7`). Personal build only; no API, migration, ranking, storage-key or event change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- New code: `src/personal/onboarding/` and `src/personal/afterLunch/`, with the after-lunch sheets in `src/personal/home/`. `app/personal/confirm.tsx` only sends the user to the home screen's questions.
+- The old onboarding, "On your way" and after-lunch screens are kept as test fixtures (`src/personal/__fixtures__/`). `afterLunch.test.tsx` and `onboarding.test.tsx` drive old and new against the same storage and compare what is recorded.
+- You → Developer → Replay onboarding shows the flow without saving anything (builds with `EXPO_PUBLIC_NOSH_MAP_TEST=1`).
+- Checked as web screenshots at two phone sizes. The keyboard, gestures, map memory and animation speed can only be judged on a phone. `npx expo install --check` and `expo-doctor` did not run, because the network refused Expo's server; no dependency changed.
+- An independent review then fixed: a double tap that answered the next question; a double tap on Done or Back while changing dishes, which went back twice; tomorrow's pick counting as shown while a question covered it at 3 PM; the replay's home screen being open to VoiceOver, whose switches would have reached the real reminders; and a flight to Today that ignored a tab chosen just before it.
+
+## 2026-12-24 — Lunch-pick data takes the approved San Mateo dishes (D066)
+
+Branch `personal/san-mateo-approved`, from `tastemap/today`. Personal build only; no API, migration or ranking change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- `build_data.py` has new options: `--decisions` with `--pull`, `--line-fixes`, `--catalog` and `--hours`. `decisions_csv.py` makes the decisions file from the workbook. Commands are in `prototypes/README.md`.
+- The decisions are 490 approvals and 66 rejections made by agents; every approval has an offering. The data goes from 32 to 51 restaurants, 507 to 874 offerings and 384 to 621 dishes. No dish record is lost.
+- Four earlier matches are dropped because the review gave their menu line to another dish; the build prints them.
+- After a review of the first version, menu lines are compared by their words, without item codes, punctuation or a second language. That gave 21 more approved dishes the restaurant's own price and wording. An approved dish now shows the reviewed line before the restaurant's other lines for it, and a line that serves two or more gives no price. 98 offerings changed; every change was read.
+- Showing the reviewed line first has a cost: 22 approved dishes changed from an own price to a delivery price, because the own menu has no line with the reviewed words. For some it has the same dish in slightly other words (as "Moon-pie" for "Moonpie").
+- Two approved dishes at one restaurant were children's meals that no rule could tell from the adult ones. They are corrected in a private file, read with `--line-fixes`.
+- At the 43 restaurants with hours there are 345 dishes to suggest for lunch (mains, 277 different ones); 187 of them have a painting.
+- **Pictures:** 25 new paintings and cut-outs, 135 in all; the cut-outs are now 12.9 MB. Five pale plates and bowls needed a hand-fitted rim (`RIMS` in `cut_dishes.py`), and the plate of 2012 runs off its painting's left edge.
+- **Hours are missing** for 8 of the 51 restaurants even with the hours gathered on 2026-12-24, so the app never suggests those.
+- The app's notes on where menus come from and what was reviewed were corrected.
+
+## 2026-12-24 — Taste map: swipes between tabs work on Today's card
+
+Branch `tastemap/today`. Found by the owner on the TestFlight build of `c581bee`. **Not yet run on an iPhone.**
+
+- Only the words of an unanswered pick could be swiped; after Go, face down, skipped, "today's three" and "nothing open" could not. One swipe area now covers Today's whole card in every state, and the "did you eat it?" pill. The slide bar keeps its own drag: the tab swipe waits for it.
+- `homeScreen.test.tsx` checks each state, with stand-ins for the gesture library.
 
 ## 2026-12-24 — After-meal answers on the server, part of Milestone 5 (D068)
 
@@ -58,6 +160,26 @@ Branch `deploy/fly-api`, from `main` at `48010fa`. No migration, route or rankin
 - **PostGIS must be in the `extensions` schema.** Left alone, migration 0001 puts it in `public`, where the `anon` role can then write to `spatial_ref_sys`. `alembic/env.py` now stops with an explanation instead. No merged migration was changed.
 - **Checked** on Supabase's own Postgres image (17.6), as its `postgres` role and over TLS: migrations up, down and up, `alembic check`, and the integration tests. On the live server: both health checks pass, requests without a valid token get 401, and Supabase's Data API refuses the product tables. **Not checked:** a real sign-in, account deletion, and the wait when the machine wakes.
 - **Open:** the interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are public in production. A database function added to `public` later would be callable through Supabase's Data API, because 0002's default revoke does not cover PUBLIC there; none exists today.
+
+## 2026-12-23 — Taste map: Map, Today and You are the personal home (D065)
+
+Branch `tastemap/today`, from `tastemap/m0-map-risk-test`. Personal mode only; no API, migration or ranking change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- **New:** `src/personal/map/` (regions, permanent spots, the day's 13 towns, roads, camera, Skia drawing), `src/personal/home/` (the screens), `src/personal/taste/` (colors, fonts, words), `useToday.ts` (the old ticket's behavior without its look) and `lunchPicks.ts` (the next picks, by replaying the same ranking).
+- **Pictures:** 110 cut-outs, 10.6 MB of WebP, made on a computer by `scripts/cut_dishes.py`.
+- **Checked:** Jest mounts the home screen in every state, with stand-ins for the native libraries. The iPhone bundle exports in both modes and `expo prebuild` runs. Today and Map were rendered in Chrome with the real data at iPhone SE, standard and Pro Max sizes; that showed names overlapping on the map (now `map/labels.ts`) and the sticker touching Not today, both fixed.
+- **Not checked:** anything on iOS, including WebP pictures, gestures and the Dynamic Island.
+- **Fixed after an independent review:** the home screen's swipe callbacks were not compiled for the UI thread (`workletBuild.test.ts` now compiles every file that moves things and checks), and a reminder tapped over another personal screen opened a second home; it now goes back to the open one.
+- **Real data:** 178 lunch dishes; the largest region has 27% of them.
+- The old ticket is in `src/personal/legacy/`, still tested, not used. The developer's "Map test" row still works.
+
+## 2026-12-23 — Taste map: the map test goes into the personal TestFlight build (D056)
+
+Branch `tastemap/m0-map-risk-test`, with `main` at `48010fa` merged in. **Not built or uploaded yet, and Skia has not run in a native build of this app.**
+
+- The owner asked for the map test to ship in the personal TestFlight build. Until now it showed only in Expo Go and development bundles.
+- New build-time switch `EXPO_PUBLIC_NOSH_MAP_TEST=1`, set only in the `personal` profile of `eas.json` and read in `src/personal/mapTest/enabled.ts`.
+- The build also needs fresh pilot data (D062): build the data again and copy it in first (README).
 
 ## 2026-12-23 — Milestone 3 and 4 questions answered by the owner (D063, D064)
 
@@ -122,6 +244,15 @@ Branch `docs/d053-pass-marks`, from `main`. **Docs only: no code changed.** File
 
 - **Owner (2026-12-22):** "95 should be one score. fine as built." The 95% for the six judgement fields is one pooled score; the scorer also reports each field. The 90% exact-match marks apply to each must-be-right fact in each batch, as D053 is written: with 8 or 9 key dishes no miss is allowed, with 10 one is. No change to the scorer.
 - `CLAUDE.md` and `AGENTS.md` still list these two points as awaiting the owner; they are left for the session editing those files.
+
+## 2026-12-22 — Taste map, step 0: the map risk test (D056)
+
+Branch `tastemap/m0-map-risk-test`, from `main` at `adaf9ee`. **Not yet run on a phone.** The owner runs it with `docs/tastemap/m0-checklist.md`.
+
+- New hidden screen `/personal/map-test`, opened from a Developer row in Settings. The row and the screen exist only in Expo Go or a development bundle. Code: `apps/mobile/src/personal/mapTest/`. It reads the pilot data and stores nothing. It is throwaway.
+- The map and Skia load only when the screen opens.
+- Reanimated, Gesture Handler and Worklets came in through Expo Router at newer versions than SDK 58 expects (4.8.1, 3.5.1, 0.14.1). They are now direct dependencies at 4.7.1, ~3.3.0 and 0.13.3. Skia 2.14.0 is new.
+- No existing screen, storage key, reminder or ranking code changed, apart from the Settings row.
 
 ## 2026-12-22 — Milestone 2, second slice: offerings, review and mapping
 

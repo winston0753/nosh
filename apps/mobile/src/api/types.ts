@@ -12,6 +12,8 @@ export interface MealPlanInput {
   active_days: number[]; // 0=Mon … 6=Sun
   price_ceiling: PriceCeiling | null; // null = no limit
   notifications_enabled?: boolean;
+  /** The most a dish may cost (D064); null = any price. */
+  price_limit_cents?: number | null;
 }
 
 /** 1 ($) to 4 ($$$$). */
@@ -22,7 +24,8 @@ export interface MealScheduleUpdate {
   meals: MealPlanInput[];
 }
 
-export interface MealPlan extends Required<MealPlanInput> {
+export interface MealPlan extends Required<Omit<MealPlanInput, 'price_limit_cents'>> {
+  price_limit_cents?: number | null;
   time_zone: string;
   version: number;
   updated_at: string;
