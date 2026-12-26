@@ -38,12 +38,12 @@ const hours = Object.fromEntries(DAYS.map((d) => [d, [[660, 900]]])) as Record<D
 const PAINTED = 1; // a catalog ID that has a painting
 const UNPAINTED = 900_001;
 const LOVED = 900_020; // known from elsewhere: no restaurant here serves it
-const dish = (name: string, desc: string, country = 'Vietnam') => ({ name, country, role: 'main', meal: 'either', desc, fam: 1 });
+const dish = (name: string, desc: string, country = 'Vietnam') => ({ name, country, role: 'main', meal: 'either', desc, fam: 3 });
 const place = (name: string, d: number) => ({
   name, address: '1 Example St', cuisine: 'x', website: 'https://example.com', hours, offers: [{ d, names: ['x'], price: '13.50' }],
 });
 
-/** The first dish leads, because it has the most familiar rank. */
+/** The first dish leads, because the others are far less known. */
 function pilot(first: number): PilotData {
   const others: [number, ReturnType<typeof dish>][] = [
     [900_010, dish('Test curry', 'Curry over rice.', 'India')],

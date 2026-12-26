@@ -133,6 +133,53 @@ export function recentDishes(windowKey: string, { shown, announced, events }: Re
   return [...out];
 }
 
+/** A dish at an earlier lunch: on screen, named by a reminder, answered or eaten. */
+export interface PastPick {
+  /** Lunch days before the lunch being ranked: 1 for the last one. */
+  ago: number;
+  dishId: number;
+  /** Set when lunch was meant to be, or was, at this restaurant: the first pick, the one the reminder named, Go, and what was eaten. */
+  restaurant: string | null;
+}
+
+/** How far back `pastPicks` looks, in lunch days. */
+export const PAST_LUNCHES = 5;
+
+/**
+ * Lunch days from window `a` to a later window `b`.  Weekends hardly count, because
+ * lunches are mostly on weekdays: from Friday to Monday is one, as is any next day.
+ */
+export function lunchesApart(a: string, b: string): number {
+  const [y, m, d] = a.split('#')[0].split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const days = daysBetween(a, b);
+  if (days <= 0) return days;
+  let weekdays = Math.floor(days / 7) * 5;
+  for (let i = 1; i <= days % 7; i += 1) if ((first + i) % 7 !== 0 && (first + i) % 7 !== 6) weekdays += 1;
+  return Math.max(1, weekdays);
+}
+
+/** The last lunches before `windowKey`, for the rests of `variety.ts`, and how many lunches Nosh was used for before it. */
+export function pastPicks(windowKey: string, { shown, announced, events }: RecentInput): { before: PastPick[]; lunches: number } {
+  const before: PastPick[] = [];
+  const windows = new Set<string>();
+  const add = (k: string, dishId: number | null, restaurant: string | null) => {
+    if (daysBetween(k, windowKey) < 1) return;
+    windows.add(k);
+    const ago = lunchesApart(k, windowKey);
+    if (dishId !== null && ago <= PAST_LUNCHES) before.push({ ago, dishId, restaurant });
+  };
+  const placeOf = (pick: string) => pick.slice(pick.indexOf('@') + 1);
+  for (const [k, picks] of Object.entries(shown)) picks.forEach((p, i) => add(k, dishOf(p), i === 0 ? placeOf(p) : null));
+  for (const [k, pick] of Object.entries(announced)) add(k, dishOf(pick), placeOf(pick));
+  for (const e of events) {
+    if (e.type === 'response') add(e.windowKey, e.dishId, e.action === 'go' ? e.restaurant : null);
+    // "Didn't go" says nothing about where the user ate.
+    if (e.type === 'confirm') add(e.windowKey, e.dishId, e.outcome === 'didnt_go' ? null : e.restaurant);
+  }
+  return { before, lunches: windows.size };
+}
+
 /**
  * Picks already shown for this lunch and not passed, in the order they were
  * shown.  The first one still available leads, so the pick does not change

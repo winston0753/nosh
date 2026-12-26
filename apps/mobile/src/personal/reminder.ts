@@ -25,7 +25,7 @@ import { DECK_SIZE } from './deck';
 import { sessionFor, tasteInputs, type NoshEvent } from './events';
 import { LUNCH_WINDOW_END, currentLunchWindow, localDate } from './mealWindow';
 import { candidateKey, topPick, type Candidate } from './rank';
-import { RECENT_DAYS, daysBetween, openPicks, recentDishes, type ShownPicks } from './recent';
+import { RECENT_DAYS, daysBetween, openPicks, pastPicks, recentDishes, type ShownPicks } from './recent';
 import type { PilotData, Restaurant } from './types';
 
 export interface ReminderSettings {
@@ -160,6 +160,7 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
     // the reminder's time, the text is generic rather than naming another dish.
     const seenPicks = openPicks(input.shown ?? {}, lw.key, skip);
     const open = data ? picksIn(data, seenPicks) : seenPicks;
+    const past = { shown: input.shown ?? {}, announced: named, events };
     const best = data
       ? topPick(
           data,
@@ -168,7 +169,8 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
             minute: Math.max(lw.defaultMinute, lw.nowMinute),
             liked: taste.liked,
             tried: taste.tried,
-            recent: recentDishes(lw.key, { shown: input.shown ?? {}, announced: named, events }),
+            recent: recentDishes(lw.key, past),
+            turn: { date: lw.date, ...pastPicks(lw.key, past) },
             skip,
             penalties: session.penalties,
           },

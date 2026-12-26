@@ -15,7 +15,7 @@ import { lunchPicks } from './lunchPicks';
 import { LUNCH_LAST_SLOT } from './mealWindow';
 import { usePersonal } from './PersonalProvider';
 import { candidateKey, type Candidate } from './rank';
-import { recentDishes } from './recent';
+import { pastPicks, recentDishes } from './recent';
 
 type Toggle = 'not_today' | 'undo_not_today' | 'reset_passes';
 
@@ -114,19 +114,20 @@ export function useToday(): Today | null {
   }, [events, wk, data]);
   const taste = useMemo(() => tasteInputs(settings.seeds, events), [settings.seeds, events]);
   const recent = useMemo(() => recentDishes(wk, { shown, announced, events }), [wk, shown, announced, events]);
+  const turn = useMemo(() => ({ date: lunch.date, ...pastPicks(wk, { shown, announced, events }) }), [wk, lunch.date, shown, announced, events]);
   const picks = useMemo(
     () =>
       data.ok
         ? lunchPicks({
             data: data.data,
             windowKey: wk,
-            rank: { day: lunch.day, minute: arrival, liked: taste.liked, tried: taste.tried, recent, distances },
+            rank: { day: lunch.day, minute: arrival, liked: taste.liked, tried: taste.tried, recent, distances, turn },
             session,
             shown: { [wk]: [...settled] },
             announced: promised ? { [wk]: promised } : {},
           })
         : { passed: [], open: [] },
-    [data, wk, lunch.day, arrival, taste, recent, distances, session, settled, promised],
+    [data, wk, lunch.day, arrival, taste, recent, distances, turn, session, settled, promised],
   );
   const pending = useMemo(() => pendingConfirmations(events, wk, now)[0] ?? null, [events, wk, now]);
 

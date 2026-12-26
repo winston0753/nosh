@@ -19,11 +19,15 @@
  *    minutes counts for less (D070).
  * 7. A chain's dishes count for less (×0.4), so independent places come first and a
  *    chain fills in where little else fits (D071).  It needs a mark in the data.
- * 8. Ties break by not shown recently, then an independent place, then the nearer
+ * 8. With a `turn`, which every pick in the app has, the dish's own score comes from
+ *    `variety.ts` in place of 2 and the restaurant part of 5: each lunch has its own
+ *    kind of pick and its own loved dish, and what the last lunches had rests (D076).
+ * 9. Ties break by not shown recently, then an independent place, then the nearer
  *    one, then dish ID, then restaurant name.
  */
 
 import { kmTo, walkFactor, type Distances } from './area/nearby';
+import { fitsFor, type Fit, type Kind, type Turn } from './variety';
 import type { DayKey, Dish, Offer, PilotData, Restaurant } from './types';
 
 export const LIKED_SCORE = 0.42;
@@ -50,6 +54,8 @@ export interface RankInput {
   penalties: Readonly<Record<string, number>>;
   /** How far each restaurant is; without it, distance plays no part. */
   distances?: Distances | null;
+  /** The date and the last lunches, so that each day points somewhere else (D076).  Without it, the most alike dish always wins. */
+  turn?: Turn;
 }
 
 export interface Candidate {
@@ -67,6 +73,8 @@ export interface Candidate {
   /** When it closes (null: not known), and the loved dish it eats like (null: none), if the server said so (D074). */
   closes?: number | null;
   like?: { name: string; shared: readonly string[] } | null;
+  /** How far from the loved dishes it is; missing while nothing is loved, and for the server's picks. */
+  kind?: Kind;
 }
 
 export interface RankResult {
@@ -107,6 +115,14 @@ function bestLikes(data: PilotData, liked: readonly number[]): Map<number, Like>
   return best;
 }
 
+/** Why a dish fits, in words that are true of it whatever the day asked for. */
+function reason(data: PilotData, { kind, like }: Fit): string {
+  const name = like && data.dishes[like.id]?.name;
+  if (!kind) return 'Popular nearby. Add dishes you enjoy to tailor this.';
+  if (kind === 'broader' || !name) return 'Something further out: not like the dishes you love.';
+  return `${kind === 'familiar' ? 'Eats like' : 'A step from'} ${name}${like.shared ? `: both built on ${like.shared}` : ''}.`;
+}
+
 /** Every dish that can be suggested, scored but in no order. */
 function scoreLunch(data: PilotData, input: RankInput): { candidates: Candidate[]; openCount: number } {
   const { day, minute: t } = input;
@@ -117,7 +133,8 @@ function scoreLunch(data: PilotData, input: RankInput): { candidates: Candidate[
   const liked = new Set(input.liked);
   const recent = new Set(input.recent ?? []);
   const passed = new Set(input.skip.map((k) => Number(k.split('@')[0])));
-  const likes = bestLikes(data, input.liked);
+  const fits = turnFits(data, input, open.map((x) => x.r));
+  const likes = fits ? null : bestLikes(data, input.liked);
   const cands: Candidate[] = [];
 
   for (const { r, until } of open) {
@@ -128,14 +145,18 @@ function scoreLunch(data: PilotData, input: RankInput): { candidates: Candidate[
       if (passed.has(o.d)) continue;
       let s: number;
       let why: string;
-      if (liked.has(o.d)) {
+      const fit = fits?.dish(o.d);
+      if (fit) {
+        s = fit.score;
+        why = liked.has(o.d) ? 'One you already enjoy.' : reason(data, fit);
+      } else if (liked.has(o.d)) {
         s = LIKED_SCORE;
         why = 'One you already enjoy.';
       } else if (!input.liked.length) {
         s = 0.3 + (4 - (d.fam ?? 3)) * 0.05;
         why = 'Popular nearby. Add dishes you enjoy to tailor this.';
       } else {
-        const like = likes.get(o.d);
+        const like = likes?.get(o.d);
         s = like?.score ?? 0;
         const fromDish = like && data.dishes[like.from];
         why = fromDish
@@ -144,7 +165,7 @@ function scoreLunch(data: PilotData, input: RankInput): { candidates: Candidate[
       }
       if (tried.has(o.d)) s *= TRIED_FACTOR;
       if (recent.has(o.d)) s *= RECENT_FACTOR;
-      s *= Math.pow(ANOTHER_PENALTY, input.penalties[r.name] ?? 0);
+      s *= fits ? fits.place(r.name) : Math.pow(ANOTHER_PENALTY, input.penalties[r.name] ?? 0);
       if (km !== undefined) s *= walkFactor(km);
       if (r.chain) s *= CHAIN_FACTOR;
       cands.push({
@@ -157,11 +178,22 @@ function scoreLunch(data: PilotData, input: RankInput): { candidates: Candidate[
         openUntil: until,
         isNew: !liked.has(o.d) && !tried.has(o.d),
         ...(km !== undefined && { km }),
+        ...(fit?.kind && { kind: fit.kind }),
       });
     }
   }
 
   return { candidates: cands, openCount: open.length };
+}
+
+/** Null without a `turn`. */
+function turnFits(data: PilotData, { turn, liked, skip, penalties }: RankInput, open: readonly Restaurant[]): ReturnType<typeof fitsFor> | null {
+  if (!turn) return null;
+  const passed = [...new Set(skip.map((k) => Number(k.split('@')[0])))];
+  const ids = new Set<number>();
+  for (const r of open) for (const o of r.offers) if (o.lunch !== false && isLunchMain(data.dishes[o.d]) && !passed.includes(o.d)) ids.add(o.d);
+  const passedPlaces = new Set(Object.keys(penalties).filter((name) => penalties[name] > 0));
+  return fitsFor({ data, liked, passed, passedPlaces, ids, turn });
 }
 
 /** Which of two candidates goes first. */
