@@ -6,12 +6,12 @@
  */
 
 import React from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert, AppState, Text } from 'react-native';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import TodayScreen from '../../../app/personal/index';
 import { pilotFixture } from '../__fixtures__/pilotFixture';
 import { EVENTS_KEY, memoryStorage, type NoshEvent } from '../events';
-import { PersonalProvider } from '../PersonalProvider';
+import { PersonalProvider, usePersonal } from '../PersonalProvider';
 import { ANNOUNCED_KEY } from '../reminder';
 import { SETTINGS_KEY } from '../settings';
 
@@ -213,6 +213,51 @@ describe('an app left open since the morning', () => {
 });
 
 describe('tear to Go', () => {
+  it('says that the user is on the way from the slide until Go is saved, or undone', async () => {
+    const ways: (string | null)[] = [];
+    function Way() {
+      const { onWay } = usePersonal();
+      const key = onWay && `${onWay.windowKey} ${onWay.minute}`;
+      React.useEffect(() => void ways.push(key), [key]);
+      return null;
+    }
+    const storage = storageWith({ revealPick: false });
+    let r: ReactTestRenderer | undefined;
+    await act(async () => {
+      r = create(
+        <PersonalProvider data={{ ok: true, data: pilotFixture }} storage={storage} clock={monday9}>
+          <TodayScreen />
+          <Way />
+        </PersonalProvider>,
+      );
+    });
+    await act(async () => undefined);
+    const screen = r as ReactTestRenderer;
+    await slide(screen);
+    await press(screen, 'undo-go');
+    await slide(screen);
+    expect(saved(storage)).toHaveLength(0);
+    await wait(5100);
+    expect(saved(storage)).toHaveLength(1);
+    expect(ways).toEqual([null, `${WK} 735`, null, `${WK} 735`, null]);
+    await act(async () => screen.unmount());
+  });
+
+  it('a slide whose undo ran out while iOS had stopped the app counts, also after its lunch', async () => {
+    let now = monday9();
+    const storage = storageWith({ revealPick: false });
+    const listen = AppState.addEventListener as jest.Mock;
+    listen.mockClear();
+    const r = await render(storage, () => now);
+    await slide(r);
+    now = new Date(2026, 11, 14, 15, 20);
+    jest.setSystemTime(Date.now() + 6 * 3_600_000); // no timer ran meanwhile
+    await act(async () => listen.mock.calls.forEach(([, fn]) => fn('active')));
+    await wait(1);
+    expect(saved(storage)).toEqual([expect.objectContaining({ id: `${WK}:go` })]);
+    await act(async () => r.unmount());
+  });
+
   it('records Go only after the five-second undo runs out, then shows the hand-off', async () => {
     const storage = storageWith({ revealPick: false });
     const r = await render(storage);

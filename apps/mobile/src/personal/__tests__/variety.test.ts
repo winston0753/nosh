@@ -12,7 +12,7 @@ import { alike, broken, cousins, play, type Day } from '../__fixtures__/weeks';
 import { dataIn, FIRST_AREA, readyAreas } from '../area/areas';
 import { eventIds, type NoshEvent } from '../events';
 import { rankLunch, topPick, type RankInput } from '../rank';
-import { lunchesApart, pastPicks } from '../recent';
+import { addShown, lunchesApart, pastPicks } from '../recent';
 import { planReminders } from '../reminder';
 import { eatsLike, pickCaption, pickClue } from '../taste/copy';
 import type { DayKey, OpenSpan, PilotData } from '../types';
@@ -160,6 +160,16 @@ describe('the last lunches', () => {
     expect(lunchesApart(WK, WK)).toBe(0);
   });
 
+  it('stay the same when saving today’s pick drops the picks too old to keep', () => {
+    // Shown eight days ago, on a Saturday, which is only five lunch days before a Sunday.
+    const shown = { '2027-01-02#lunch': ['11@Place 1'] };
+    const sunday = '2027-01-10#lunch';
+    const before = pastPicks(sunday, { shown, announced: { '2027-01-02#lunch': '11@Place 1' }, events: [] });
+    const saved = addShown(shown, sunday, '20@Place 2');
+    expect(saved).not.toHaveProperty('2027-01-02#lunch');
+    expect(pastPicks(sunday, { shown: saved, announced: {}, events: [] })).toEqual(before);
+  });
+
   it('come from what was shown, named, answered and eaten; a restaurant only when lunch was meant to be there', () => {
     const at = '2027-01-08#lunch';
     const events = [
@@ -168,7 +178,7 @@ describe('the last lunches', () => {
       { id: eventIds.confirm('2027-01-07#lunch'), at: '', type: 'confirm', windowKey: '2027-01-07#lunch', outcome: 'didnt_go', dishId: null, dishName: null, restaurant: 'E', isNew: false, firstPick: false },
     ] as NoshEvent[];
     const { before, lunches } = pastPicks(WK, { shown: { [at]: ['1@A', '3@C'], [WK]: ['9@Z'], '2026-12-01#lunch': ['8@Y'] }, announced: { [at]: '1@A' }, events });
-    expect(lunches).toBe(3);
+    expect(lunches).toBe(2); // the one shown in December is too long ago to be kept
     expect(before).toEqual([
       { ago: 1, dishId: 1, restaurant: 'A' }, { ago: 1, dishId: 3, restaurant: null }, { ago: 1, dishId: 1, restaurant: 'A' },
       { ago: 1, dishId: 3, restaurant: null }, { ago: 1, dishId: 4, restaurant: 'D' },

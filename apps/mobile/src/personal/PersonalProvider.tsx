@@ -7,6 +7,7 @@
 
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -29,6 +30,7 @@ import {
   type KeyValueStorage,
   type NoshEvent,
 } from './events';
+import type { OnWay } from './checkIn';
 import { withinLimits } from './limits';
 import { currentLunchWindow, localDate, type LunchWindow } from './mealWindow';
 import { MAP_KEY, parseDaySet, sameDaySet, type DaySet } from './map/mapDay';
@@ -76,6 +78,11 @@ export interface PersonalContextValue {
   settings: PersonalSettings;
   events: NoshEvent[];
   now: Date;
+  /** Reads the clock now.  After a sleep, a tapped notification can come before iOS says that the app is active. */
+  catchUp: () => void;
+  /** The slide whose undo is still running.  In memory only. */
+  onWay: OnWay | null;
+  setOnWay: (next: OnWay | null) => void;
   lunch: LunchWindow;
   /** Pick each scheduled reminder named, by lunch window ("dishId@restaurant"). */
   announced: AnnouncedPicks;
@@ -169,6 +176,8 @@ export function PersonalProvider({ children, data: everything, storage, clock = 
   const [seen, setSeen] = useState<{ windowKey: string; ahead: boolean; places: Restaurant[] }>({ windowKey: '', ahead: false, places: [] });
   const settingsQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [now, setNow] = useState(() => clock());
+  const tickRef = useRef<() => void>(() => undefined);
+  const [onWay, setOnWay] = useState<OnWay | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -208,6 +217,7 @@ export function PersonalProvider({ children, data: everything, storage, clock = 
       last = time.getTime();
       setMeasured((m) => (m && time.getTime() - m.at > DISTANCE_AGE_MS ? null : m));
     };
+    tickRef.current = tick;
     const timer = setInterval(tick, TICK_MS);
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
@@ -438,6 +448,7 @@ export function PersonalProvider({ children, data: everything, storage, clock = 
     setElsewhere(use ? null : here ? `in ${here.name}` : 'where you are');
     return found;
   };
+  const catchUp = useCallback(() => tickRef.current(), []);
   const dropLook = () => {
     look.current += 1;
   };
@@ -466,6 +477,9 @@ export function PersonalProvider({ children, data: everything, storage, clock = 
     settings,
     events,
     now,
+    catchUp,
+    onWay,
+    setOnWay,
     lunch,
     announced,
     promised,

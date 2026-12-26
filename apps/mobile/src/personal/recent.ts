@@ -159,7 +159,11 @@ export function lunchesApart(a: string, b: string): number {
   return Math.max(1, weekdays);
 }
 
-/** The last lunches before `windowKey`, for the rests of `variety.ts`, and how many lunches Nosh was used for before it. */
+/**
+ * The last lunches before `windowKey`, for the rests of `variety.ts`, and how many lunches Nosh was used for before it.
+ * Shown and named picks count for RECENT_DAYS, as they are kept no longer: dropping an older one
+ * when today's pick is saved must not change today's other picks.
+ */
 export function pastPicks(windowKey: string, { shown, announced, events }: RecentInput): { before: PastPick[]; lunches: number } {
   const before: PastPick[] = [];
   const windows = new Set<string>();
@@ -170,8 +174,9 @@ export function pastPicks(windowKey: string, { shown, announced, events }: Recen
     if (dishId !== null && ago <= PAST_LUNCHES) before.push({ ago, dishId, restaurant });
   };
   const placeOf = (pick: string) => pick.slice(pick.indexOf('@') + 1);
-  for (const [k, picks] of Object.entries(shown)) picks.forEach((p, i) => add(k, dishOf(p), i === 0 ? placeOf(p) : null));
-  for (const [k, pick] of Object.entries(announced)) add(k, dishOf(pick), placeOf(pick));
+  const kept = (k: string) => daysBetween(k, windowKey) <= RECENT_DAYS;
+  for (const [k, picks] of Object.entries(shown)) if (kept(k)) picks.forEach((p, i) => add(k, dishOf(p), i === 0 ? placeOf(p) : null));
+  for (const [k, pick] of Object.entries(announced)) if (kept(k)) add(k, dishOf(pick), placeOf(pick));
   for (const e of events) {
     if (e.type === 'response') add(e.windowKey, e.dishId, e.action === 'go' ? e.restaurant : null);
     // "Didn't go" says nothing about where the user ate.

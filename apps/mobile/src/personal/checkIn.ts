@@ -2,8 +2,10 @@
  * The check-in after lunch (D076): one local notification, an hour after the time of a
  * lunch the user slid to go for, asking whether they ate it.  Planning is pure.
  *
- * It exists only while a saved Go has no answer, so an undone slide never has one and an
- * answer takes it away.  Its ID is the lunch's, so there is never more than one.
+ * It exists only while a Go has no answer, so an undone slide keeps none and an
+ * answer takes it away.  The five seconds in which a slide can be undone count as a Go
+ * already, because the user may leave for a maps app before they are over and iOS then
+ * stops this one; Undo cancels it.  Its ID is the lunch's, so there is never more than one.
  */
 
 import { canAnswer, sessionFor, type MealSession, type NoshEvent } from './events';
@@ -20,6 +22,14 @@ export const ASK_DAYS = 7;
 /** Whether Today still offers to answer this lunch. */
 export const stillAsked = (windowKey: string, today: string) => daysBetween(windowKey, today) <= ASK_DAYS;
 
+/** A slide whose undo is still running: Go is not saved yet. */
+export interface OnWay {
+  windowKey: string;
+  dishName: string;
+  /** The lunch time chosen for the pick. */
+  minute: number;
+}
+
 export interface PlannedCheckIn {
   identifier: string;
   windowKey: string;
@@ -34,10 +44,12 @@ function checkInTime(windowKey: string, minute: number): Date {
   return new Date(y, m - 1, d, 0, minute + CHECK_IN_AFTER);
 }
 
-export function planCheckIns(events: readonly NoshEvent[], now: Date): PlannedCheckIn[] {
+export function planCheckIns(events: readonly NoshEvent[], now: Date, onWay: OnWay | null = null): PlannedCheckIn[] {
   const keys = new Set(events.flatMap((e) => (e.type === 'response' && e.action === 'go' ? [e.windowKey] : [])));
+  if (onWay) keys.add(onWay.windowKey);
   return [...keys].flatMap((windowKey) => {
-    const { go, confirm } = sessionFor(events, windowKey);
+    const { go: saved, confirm } = sessionFor(events, windowKey);
+    const go = saved ?? onWay;
     if (!go || confirm) return [];
     const at = checkInTime(windowKey, go.minute);
     if (at <= now) return []; // too late to ask: the pill on Today does

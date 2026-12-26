@@ -1,7 +1,7 @@
 /**
  * Keeps the check-in after lunch in step with the history and its switch.  It runs at
- * once, not after a pause like the reminders: after Go the user often leaves for a maps
- * app, and iOS may then stop this one.  It never asks for permission.
+ * once, from the slide on, not after a pause like the reminders: the user often leaves for
+ * a maps app right away, and iOS may then stop this one.  It never asks for permission.
  */
 
 import { useEffect, useState } from 'react';
@@ -11,7 +11,7 @@ import { usePersonal } from './PersonalProvider';
 import { enqueueReminderWork, reminderEpoch } from './reminderQueue';
 
 export function useCheckInSync(): void {
-  const { ready, settings, events } = usePersonal();
+  const { ready, settings, events, onWay } = usePersonal();
   const { askAfter } = settings;
   const [permissionTick, setPermissionTick] = useState(0);
   useEffect(() => onReminderPermissionGranted(() => setPermissionTick((n) => n + 1)), []);
@@ -24,10 +24,10 @@ export function useCheckInSync(): void {
       const allowed = askAfter && (await hasNotificationPermission());
       // A later run has newer events, and after Erase there is nothing to ask about.
       if (!newest || epoch !== reminderEpoch()) return;
-      await applyCheckIns(notificationsApi, allowed ? planCheckIns(events, new Date()) : []);
+      await applyCheckIns(notificationsApi, allowed ? planCheckIns(events, new Date(), onWay) : []);
     }).catch(() => console.warn('Nosh: could not schedule the question after lunch.'));
     return () => {
       newest = false;
     };
-  }, [ready, askAfter, events, permissionTick]);
+  }, [ready, askAfter, events, onWay, permissionTick]);
 }

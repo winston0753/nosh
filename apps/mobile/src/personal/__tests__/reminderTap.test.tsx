@@ -116,3 +116,16 @@ it('a check-in opens the question of its lunch, and one already answered only To
   await tapReminder(5, WENT);
   expect([...homes.values()]).toEqual([`${WENT}~nosh-lunch-15`]);
 });
+
+it('a check-in that wakes the app the next day still opens its question', async () => {
+  jest.useFakeTimers({ doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'clearImmediate', 'queueMicrotask', 'nextTick', 'performance'] });
+  try {
+    jest.setSystemTime(new Date(2026, 11, 13, 20)); // gone for the evening before
+    screen = await open('/personal');
+    jest.setSystemTime(new Date(2026, 11, 14, 14)); // the tap comes before iOS says that the app is active
+    await tapReminder(6, WENT);
+    expect([...homes.values()]).toEqual([`${WENT}~nosh-lunch-16`]);
+  } finally {
+    jest.useRealTimers();
+  }
+});

@@ -2143,7 +2143,7 @@ A dish was scored by its best likeness to any loved dish, so the nearest cousins
 | 7 | Within a kind, the more alike dish leads a little, a loved dish itself comes after its cousins, and a number from the date changes the order from day to day |
 | 8 | A broader pick counts fully at familiarity 1, × 0.8 at 2, × 0.35 at 3, and × 0.15 beyond. "Well known" is the catalog's guess, so the card does not say "popular nearby" |
 | 9 | With no loved dishes there are no kinds; the best known dishes take turns under the same rests |
-| 10 | The check-in comes 60 minutes after the lunch time chosen for the pick, on that lunch's own day only. It says "How was lunch?" and "Did you eat the lamb tikka masala? Tap to tell Nosh." |
+| 10 | The check-in comes 60 minutes after the lunch time chosen for the pick, on that lunch's own day only. It says "How was lunch?" and "Did you eat the lamb tikka masala? Tap to tell Nosh." It is scheduled from the slide on, because the user may leave for a maps app before the five seconds to undo are over; Undo cancels it |
 | 11 | It has its own switch in You, "Ask how lunch was", on by default. It works with the nudge off, but only while iOS already allows notifications: Nosh never asks for permission because of it |
 | 12 | An unanswered lunch is offered on Today for seven days. After that it stays in the history without an answer |
 | 13 | The holidays are New Year's Day, Memorial Day, Independence Day, Labor Day, Thanksgiving, Christmas Eve, Christmas Day and New Year's Eve. Days off moved to a Monday are not included |
@@ -2155,10 +2155,11 @@ A dish was scored by its best likeness to any loved dish, so the nearest cousins
 ### Consequences
 
 - In the same 1,460 simulated lunches, 2 first picks were a cousin of one from the two lunches before, 30 were at the same restaurant, and no lunch had two cousins among its three.
-- With one loved dish or few restaurants, the mix has fewer familiar picks than 2:2:1, because cousins rest.
-- Food facts are generated and unreviewed, and the rule hides too much rather than too little: "Pork" also hides cheeseburgers, because a patty does not say its meat. "Meat and fish" leaves about 43 lunch dishes in downtown San Mateo out of 382. You says that Nosh guesses, and makes no promise about allergies.
+- With one loved dish or few restaurants, the mix has fewer familiar picks than 2:2:1, because cousins rest. In the nine-county data (80 areas, two loved sets, 10 weekdays each), downtown San Mateo and the other large areas kept close to the plan; in areas with under 60 dishes well over half of the first picks were broader.
+- Food facts are generated and unreviewed, and the rule hides too much rather than too little: "Pork" also hides cheeseburgers, because a patty does not say its meat. "Meat and fish" leaves 27 lunch dishes in downtown San Mateo out of 287 in the nine-county data. With a $15 limit as well, 30 of the 80 areas have a weekday with fewer than three picks, and 6 have one with none. You says that Nosh guesses, and makes no promise about allergies.
 - **The data files made so far have no food marks.** Until `add_limits.py` has run on the file, a build shows only the price limit.
 - New in the settings on the phone: `askAfter` and `limits`. There is no new storage key and no new event.
+- A slide whose undo ran out while iOS had stopped the app is recorded as Go on return, also when that lunch is over by then.
 - With an account (D074), the server's own rules apply. None of this changes them.
 
 

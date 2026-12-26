@@ -95,7 +95,7 @@ export interface Today {
 
 /** Null while there is no data. */
 export function useToday(): Today | null {
-  const { nearby: data, everywhere, distances, holding, area, settings, events, now, lunch, announced, promised, shown, settled, append, updateSettings } = usePersonal();
+  const { nearby: data, everywhere, distances, holding, area, settings, events, now, lunch, announced, promised, shown, settled, append, updateSettings, setOnWay } = usePersonal();
   const wk = lunch.key;
   // The lunch time is set once per window, so the pick does not drift with the
   // clock before lunch.  Once that time has passed it follows the clock, so an
@@ -201,21 +201,37 @@ export function useToday(): Today | null {
 
   // The undo countdown.  Go is appended only when it runs out.  If the screen
   // closes (or the lunch changes) first, the timers are cleared and nothing is
-  // recorded: an unconfirmed slide is not a Go.
+  // recorded: an unconfirmed slide is not a Go.  One whose time ran out while iOS had
+  // stopped the app is recorded on return, also when its lunch is over by then.
   useEffect(() => {
-    if (!leaving || leaving.committing || leaving.windowKey !== wk) return;
+    if (!leaving || leaving.committing) return;
+    const left = leaving.startedAt + UNDO_SECONDS * 1000 - Date.now();
+    if (leaving.windowKey !== wk && left > 0) {
+      const drop = setTimeout(() => setLeaving(null), 0);
+      return () => clearTimeout(drop);
+    }
     const tick = setInterval(() => setClock(Date.now()), 250);
     const commit = setTimeout(
       () => {
         recordGoRef.current(leaving);
       },
-      Math.max(0, leaving.startedAt + UNDO_SECONDS * 1000 - Date.now()),
+      Math.max(0, left),
     );
     return () => {
       clearInterval(tick);
       clearTimeout(commit);
     };
   }, [leaving, wk]);
+
+  // The question after lunch is scheduled from the slide on: the user may leave before the undo runs out.
+  const wayKey = leaving?.windowKey ?? null;
+  const wayDish = leaving?.candidate.dish.name ?? '';
+  const wayMinute = leaving?.minute ?? 0;
+  useEffect(() => {
+    if (wayKey === null) return;
+    setOnWay({ windowKey: wayKey, dishName: wayDish, minute: wayMinute });
+    return () => setOnWay(null);
+  }, [wayKey, wayDish, wayMinute, setOnWay]);
 
   if (!data.ok) return null;
 

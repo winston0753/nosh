@@ -39,8 +39,11 @@ export default function PersonalLayout() {
   );
 }
 
+/** The clock moves every 30 seconds while the app is open. */
+const STALE_MS = 60_000;
+
 function PersonalStack() {
-  const { ready, events, now } = usePersonal();
+  const { ready, events, now, catchUp, onWay } = usePersonal();
   const fonts = useTasteFonts();
 
   useEffect(() => {
@@ -58,12 +61,21 @@ function PersonalStack() {
     const id = lastResponse.notification.request.identifier;
     const { url, ask } = lastResponse.notification.request.content.data ?? {};
     if (url === REMINDER_URL && handled.current !== id + lastResponse.notification.date) {
+      if (typeof ask === 'string') {
+        if (onWay?.windowKey === ask) return; // its Go is saved in a moment
+        // Woken by the tap, the app still has the time at which it fell asleep, and the
+        // question would be refused, or closed again as soon as the clock moves on.
+        if (Math.abs(Date.now() - now.getTime()) > STALE_MS) {
+          catchUp();
+          return;
+        }
+      }
       handled.current = id + lastResponse.notification.date;
       const question = typeof ask === 'string' ? questionFor(sessionFor(events, ask), now) : null;
       // Not `navigate`, which would open a second home on top of another screen.
       router.dismissTo({ pathname: '/personal', params: question ? { ask: `${question}~${handled.current}` } : { reminder: handled.current } });
     }
-  }, [ready, lastResponse, events, now]);
+  }, [ready, lastResponse, events, now, catchUp, onWay]);
 
   if (!ready) {
     return (

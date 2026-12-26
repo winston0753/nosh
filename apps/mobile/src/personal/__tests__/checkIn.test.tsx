@@ -138,6 +138,19 @@ describe('on the phone', () => {
     expect(mockScheduled.size).toBe(0);
   });
 
+  it('is there from the slide on, for a user who leaves before the undo runs out, and goes with Undo', async () => {
+    const way = { windowKey: WK, dishName: 'Lamb tikka masala', minute: 735 };
+    await open();
+    await run(async () => ctx.setOnWay(way));
+    expect(mockScheduled.get('nosh-ate-2026-12-14')).toMatchObject({ content: { data: { ask: WK } }, trigger: { date: at(13, 15) } });
+    await run(async () => ctx.setOnWay(null)); // Undo
+    expect(mockScheduled.size).toBe(0);
+    await run(async () => ctx.setOnWay(way));
+    await run(() => ctx.append(go()));
+    await run(async () => ctx.setOnWay(null)); // saved
+    expect([...mockScheduled.keys()]).toEqual(['nosh-ate-2026-12-14']);
+  });
+
   it('has its own switch, on also for settings saved before it existed', async () => {
     expect(parseSettings('{"onboarded":true}').askAfter).toBe(true);
     await open();
@@ -186,5 +199,6 @@ describe('holidays', () => {
     expect(of(2027)).toEqual(fixed('05-31', '09-06', '11-25'));
     expect(of(2028)).toEqual(fixed('05-29', '09-04', '11-23'));
     expect(of(2029)).toEqual(fixed('05-28', '09-03', '11-22'));
+    expect(of(2030)).toEqual(fixed('05-27', '09-02', '11-28'));
   });
 });
