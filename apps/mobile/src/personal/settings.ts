@@ -20,6 +20,8 @@ export interface PersonalSettings {
   revealPick: boolean;
   /** Lunch window ("YYYY-MM-DD#lunch") the user last turned over, so reopening keeps it face up. */
   revealedWindow: string | null;
+  /** One notification after a lunch the user went for, while iOS allows notifications. */
+  askAfter: boolean;
   area: AreaSettings;
 }
 
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: PersonalSettings = {
   reminder: DEFAULT_REMINDER,
   revealPick: true,
   revealedWindow: null,
+  askAfter: true,
   area: { id: FIRST_AREA, follow: false },
 };
 
@@ -50,6 +53,7 @@ export function parseSettings(raw: string | null): PersonalSettings {
       },
       revealPick: v.revealPick !== false,
       revealedWindow: typeof v.revealedWindow === 'string' ? v.revealedWindow : null,
+      askAfter: v.askAfter !== false,
       area: { id: typeof a.id === 'string' && areaById(a.id) ? a.id : FIRST_AREA, follow: a.follow === true },
     };
   } catch {

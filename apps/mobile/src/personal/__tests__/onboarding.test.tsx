@@ -302,7 +302,7 @@ describe('Change dishes', () => {
     await press(r, 'dish-12');
     await press(r, 'dish-13');
     await press(r, 'pins-done');
-    expect(JSON.parse(storage.data[SETTINGS_KEY])).toEqual({ ...kept, seeds: [10, 13] });
+    expect(JSON.parse(storage.data[SETTINGS_KEY])).toEqual({ ...kept, askAfter: true, seeds: [10, 13] });
     expect(router.back).toHaveBeenCalledTimes(1);
     expect(phone.requestPermissionsAsync).not.toHaveBeenCalled();
   });

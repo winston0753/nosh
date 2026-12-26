@@ -9,10 +9,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { areaById, FIRST_AREA, picksIn } from './area/areas';
+import { stillAsked } from './checkIn';
 import { DECK_SIZE, hasResponse, shouldReveal, UNDO_SECONDS, undoSecondsLeft } from './deck';
 import { eventIds, pendingConfirmations, sessionFor, tasteInputs, type MealSession, type PickSnapshot } from './events';
 import { lunchPicks } from './lunchPicks';
-import { LUNCH_LAST_SLOT } from './mealWindow';
+import { localDate, LUNCH_LAST_SLOT } from './mealWindow';
 import { usePersonal } from './PersonalProvider';
 import { candidateKey, type Candidate } from './rank';
 import { pastPicks, recentDishes } from './recent';
@@ -129,7 +130,7 @@ export function useToday(): Today | null {
         : { passed: [], open: [] },
     [data, wk, lunch.day, arrival, taste, recent, distances, turn, session, settled, promised],
   );
-  const pending = useMemo(() => pendingConfirmations(events, wk, now)[0] ?? null, [events, wk, now]);
+  const pending = useMemo(() => pendingConfirmations(events, wk, now).find((s) => stillAsked(s.windowKey, localDate(now))) ?? null, [events, wk, now]);
 
   const run = useCallback(async (fn: () => Promise<unknown>): Promise<boolean> => {
     if (busyRef.current) return false;

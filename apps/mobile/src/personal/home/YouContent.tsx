@@ -10,7 +10,7 @@ import DishVisual from '../components/DishVisual';
 import { Button, Heading, Tag } from '../components/Ui';
 import { lovedDishes, type JournalEntry, type LovedDish } from '../events';
 import { mapTestEnabled } from '../mapTest/enabled';
-import { syncReminder } from '../notifications';
+import { cancelCheckIns, syncReminder } from '../notifications';
 import { usePersonal } from '../PersonalProvider';
 import { useAccount } from '../source';
 import { saveProblem } from '../../server/api';
@@ -163,6 +163,7 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
           style: 'destructive',
           onPress: async () => {
             await syncReminder({ ...r, enabled: false }, false).catch(() => undefined);
+            await cancelCheckIns().catch(() => undefined);
             await eraseAll();
             router.replace('/personal/onboarding');
           },
@@ -198,6 +199,27 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
       <Txt style={styles.hint}>
         A notification from this phone, Monday to Friday, in the phone’s own time zone. It names that lunch’s pick{account ? ' once Nosh has it' : ''}.
       </Txt>
+
+      {!account && (
+        <View style={[styles.between, styles.gapAbove]}>
+          <View style={styles.grow}>
+            <Txt w="bold" style={styles.label}>
+              Ask how lunch was
+            </Txt>
+            <Txt style={styles.hint}>One notification, an hour after a lunch you slid to go for. It needs notifications to be on for Nosh in iOS Settings.</Txt>
+          </View>
+          <Switch
+            value={settings.askAfter}
+            disabled={busy}
+            onValueChange={(v) => {
+              updateSettings({ askAfter: v }).catch(() => Alert.alert('Could not save', 'Please try again.'));
+            }}
+            trackColor={{ true: ORANGE }}
+            accessibilityLabel="Ask how lunch was"
+            testID="ask-after"
+          />
+        </View>
+      )}
 
       <View style={[styles.between, styles.gapAbove]}>
         <View style={styles.grow}>

@@ -19,11 +19,19 @@ jest.mock('expo-notifications', () => ({
 }));
 jest.mock('../notifications', () => ({ setForegroundHandler: () => undefined }));
 jest.mock('../useReminderSync', () => ({ useReminderSync: () => undefined }));
+jest.mock('../useCheckInSync', () => ({ useCheckInSync: () => undefined }));
 jest.mock('../mode', () => ({ isPersonalMode: true }));
 jest.mock('../bundledData', () => ({
   bundledPilotData: { ok: true, data: jest.requireActual('../__fixtures__/pilotFixture').pilotFixture },
 }));
-jest.mock('../deviceStorage', () => ({ deviceStorage: jest.requireActual('../events').memoryStorage({}) }));
+const WENT = '2026-12-14#lunch';
+const ANSWERED = '2026-12-11#lunch';
+jest.mock('../deviceStorage', () => {
+  const { memoryStorage, EVENTS_KEY } = jest.requireActual('../events');
+  const go = (windowKey: string) => ({ id: `${windowKey}:go`, at: '', type: 'response', windowKey, action: 'go', dishId: 10, restaurant: 'x', pick: { dishId: 10, dishName: 'x', restaurant: 'x' } });
+  const didnt = { id: 'c', at: '', type: 'confirm', windowKey: '2026-12-11#lunch', outcome: 'didnt_go', dishId: null, dishName: null, restaurant: 'x', isNew: false, firstPick: false };
+  return { deviceStorage: memoryStorage({ [EVENTS_KEY]: JSON.stringify([go('2026-12-14#lunch'), go('2026-12-11#lunch'), didnt]) }) };
+});
 jest.mock('../fonts', () => ({
   PersonalFontProvider: ({ children }: { children: React.ReactNode }) => children,
   useTasteFonts: () => undefined,
@@ -34,11 +42,11 @@ const { useLocalSearchParams } = jest.requireActual<typeof import('expo-router')
 let homesMade = 0;
 let homes = new Map<number, string | undefined>();
 function Home() {
-  const { reminder } = useLocalSearchParams<{ reminder?: string }>();
+  const { reminder, ask } = useLocalSearchParams<{ reminder?: string; ask?: string }>();
   const [id] = React.useState(() => (homesMade += 1));
   React.useEffect(() => {
-    homes.set(id, reminder);
-  }, [id, reminder]);
+    homes.set(id, ask ?? reminder);
+  }, [id, reminder, ask]);
   return null;
 }
 const Other = () => null;
@@ -58,8 +66,8 @@ async function open(location: string): Promise<ReactTestRenderer> {
   await settle();
   return screen as ReactTestRenderer;
 }
-async function tapReminder(date: number) {
-  mockTap = { notification: { date, request: { identifier: 'nosh-lunch-1', content: { data: { url: '/personal' } } } } };
+async function tapReminder(date: number, ask?: string) {
+  mockTap = { notification: { date, request: { identifier: 'nosh-lunch-1', content: { data: { url: '/personal', ask } } } } };
   await act(async () => mockHear?.());
   await settle();
 }
@@ -97,4 +105,14 @@ it('opens home when there is none to go back to', async () => {
   await tapReminder(1);
   expect([...homes]).toEqual([[1, 'nosh-lunch-11']]);
   expect(router.canGoBack()).toBe(false);
+});
+
+it('a check-in opens the question of its lunch, and one already answered only Today', async () => {
+  screen = await open('/personal/history');
+  await tapReminder(3, WENT);
+  expect([...homes.values()]).toEqual([`${WENT}~nosh-lunch-13`]);
+  await tapReminder(4, ANSWERED);
+  expect([...homes.values()]).toEqual(['nosh-lunch-14']);
+  await tapReminder(5, WENT);
+  expect([...homes.values()]).toEqual([`${WENT}~nosh-lunch-15`]);
 });

@@ -12,6 +12,7 @@ import { isServerSource } from '../server/serverMode';
 import { useAfterLunch } from './home/useAfterLunch';
 import { useDishSearch } from './onboarding/useDishSearch';
 import type { PilotData } from './types';
+import { useCheckInSync } from './useCheckInSync';
 import { useReminderSync } from './useReminderSync';
 import { useToday } from './useToday';
 
@@ -19,8 +20,12 @@ import { useToday } from './useToday';
 export const useLunch = isServerSource ? useServerLunch : useToday;
 /** The questions after lunch. */
 export const useQuestions = isServerSource ? useServerQuestions : useAfterLunch;
-/** Keeps the scheduled reminders right. */
-export const useReminders = isServerSource ? useServerReminders : useReminderSync;
+function usePhoneReminders(): void {
+  useReminderSync();
+  useCheckInSync();
+}
+/** Keeps the scheduled notifications right.  The one after lunch is only on the phone's own source. */
+export const useReminders = isServerSource ? useServerReminders : usePhoneReminders;
 /** The data whose dishes can be pinned, and a search in them. */
 export const useShelf = isServerSource ? useServerShelf : (data: PilotData) => data;
 export const useDishFinder = isServerSource ? useServerSearch : useDishSearch;

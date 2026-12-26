@@ -183,6 +183,24 @@ describe('every state of Today mounts', () => {
     expect(plain(byId(r, 'caption')?.props.children)).toBe('Eats like your test ramen: both built on broth and noodles.');
   });
 
+  it('on a holiday, says that hours may differ', async () => {
+    const holiday = await open({ clock: () => new Date(2026, 11, 24, 9) });
+    expect(plain(byId(holiday, 'holiday-note')?.props.children)).toBe('Holiday hours may differ. Call first.');
+    expect(byId(holiday, 'go')).toBeDefined();
+    expect(byId(await open(), 'holiday-note')).toBeUndefined();
+  });
+
+  it('a lunch without an answer is offered for a week', async () => {
+    const went = (windowKey: string) => ({
+      id: `${windowKey}:go`, at: '', type: 'response', windowKey, action: 'go', dishId: PAINTED, restaurant: 'Place 0',
+      pick: { dishId: PAINTED, dishName: 'Test noodle soup', restaurant: 'Place 0', address: 'x', website: null, price: null, why: 'x', isNew: true, minute: 735 },
+    });
+    const pill = async (windowKey: string) =>
+      byId(await open({ storage: memoryStorage({ ...settings(), [EVENTS_KEY]: JSON.stringify([went(windowKey)]) }) }), 'pending-banner');
+    expect(await pill('2026-12-07#lunch')).toBeDefined();
+    expect(await pill('2026-12-06#lunch')).toBeUndefined();
+  });
+
   it('a pick with a painting, and one without', async () => {
     const painted = await open();
     expect(all(painted, 'painting').length).toBeGreaterThan(0);

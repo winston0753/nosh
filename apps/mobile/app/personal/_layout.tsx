@@ -10,7 +10,9 @@ import React, { useEffect, useRef } from 'react';
 import { SafeAreaView, StyleSheet } from 'react-native';
 import { useAreaSync } from '../../src/personal/area/useAreaSync';
 import { bundledPilotData } from '../../src/personal/bundledData';
+import { questionFor } from '../../src/personal/checkIn';
 import { deviceStorage } from '../../src/personal/deviceStorage';
+import { sessionFor } from '../../src/personal/events';
 import { isPersonalMode } from '../../src/personal/mode';
 import { PersonalFontProvider, useTasteFonts } from '../../src/personal/fonts';
 import { setForegroundHandler } from '../../src/personal/notifications';
@@ -38,7 +40,7 @@ export default function PersonalLayout() {
 }
 
 function PersonalStack() {
-  const { ready } = usePersonal();
+  const { ready, events, now } = usePersonal();
   const fonts = useTasteFonts();
 
   useEffect(() => {
@@ -48,19 +50,20 @@ function PersonalStack() {
   useReminders();
   useAreaSync();
 
-  // Tapping the reminder opens Today, whichever tab the app was left on.
+  // Tapping the reminder opens Today, whichever tab the app was left on; the one after lunch also its question.
   const lastResponse = Notifications.useLastNotificationResponse();
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!ready || !lastResponse) return;
     const id = lastResponse.notification.request.identifier;
-    const url = lastResponse.notification.request.content.data?.url;
+    const { url, ask } = lastResponse.notification.request.content.data ?? {};
     if (url === REMINDER_URL && handled.current !== id + lastResponse.notification.date) {
       handled.current = id + lastResponse.notification.date;
+      const question = typeof ask === 'string' ? questionFor(sessionFor(events, ask), now) : null;
       // Not `navigate`, which would open a second home on top of another screen.
-      router.dismissTo({ pathname: '/personal', params: { reminder: handled.current } });
+      router.dismissTo({ pathname: '/personal', params: question ? { ask: `${question}~${handled.current}` } : { reminder: handled.current } });
     }
-  }, [ready, lastResponse]);
+  }, [ready, lastResponse, events, now]);
 
   if (!ready) {
     return (
