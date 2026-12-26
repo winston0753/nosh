@@ -18,7 +18,7 @@ import { SETTINGS_KEY } from '../../personal/settings';
 import { useToday } from '../../personal/useToday';
 import { FakeServer, HERE } from '../__fixtures__/fakeServer';
 import { AREAS_KEY, TODAY_KEY } from '../cache';
-import { MOVED_KEY } from '../moveIn';
+import { MOVED_KEY } from '../moveInSteps';
 import ServerRoot from '../ServerRoot';
 
 jest.mock('../serverMode', () => ({ isServerSource: true }));

@@ -12,7 +12,7 @@ import type { PilotData } from '../personal/types';
 import type { ServerApi } from './api';
 import { clearServerCache } from './cache';
 import MoveIn, { WelcomeBack } from './MoveIn';
-import { forgetAccount, markMoved, movedAccounts } from './moveIn';
+import { forgetAccount, markMoved, movedAccounts } from './moveInSteps';
 import { keys, QUERY } from './queries';
 import { reminderCame } from './reminderText';
 import { ServerContext, type Account as AccountValue, type ServerValue } from './ServerContext';

@@ -11,7 +11,7 @@ import { ServerError } from '../api';
 import { clearServerCache, loadDay, saveDay, TODAY_KEY, type ServerDay } from '../cache';
 import { chooseOption } from '../choose';
 import { blockedText } from '../day';
-import { MAX_LOVED, moveIn, MOVED_KEY, planMoveIn, saveLunchTime, savePriceLimit, withLunch, type MoveInInput } from '../moveIn';
+import { MAX_LOVED, moveIn, MOVED_KEY, planMoveIn, saveLunchTime, savePriceLimit, withLunch, type MoveInInput } from '../moveInSteps';
 import { historyEvents } from '../queries';
 import { pickText, reminderCame, serverReminders } from '../reminderText';
 import {

@@ -15,7 +15,7 @@ import Txt from '../personal/taste/Txt';
 import type { PilotData } from '../personal/types';
 import type { ServerApi } from './api';
 import FoodLimits from './FoodLimits';
-import { moveIn, phoneTimeZone, planMoveIn } from './moveIn';
+import { moveIn, phoneTimeZone, planMoveIn } from './moveInSteps';
 import PriceLimit from './PriceLimit';
 import type { FoodLimit } from './types';
 import Wait from './Wait';
