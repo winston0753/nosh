@@ -6,7 +6,7 @@ import BigBar from '../personal/home/BigBar';
 import { CREAM, INK, ORANGE } from '../personal/taste/theme';
 import Txt from '../personal/taste/Txt';
 import { saveProblem } from './api';
-import { DEFAULT_PRICE_CENTS } from './moveIn';
+import { DEFAULT_PRICE_CENTS } from './moveInSteps';
 import Page, { useSave } from './Page';
 import { limitText } from './toCandidate';
 

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { DEFAULT_LUNCH_MINUTE } from '../personal/mealWindow';
 import type { ServerApi } from './api';
-import { saveLunchTime, savePriceLimit } from './moveIn';
+import { saveLunchTime, savePriceLimit } from './moveInSteps';
 import { keys, QUERY } from './queries';
 import { clockMinute } from './toCandidate';
 import type { DishSummary, FoodLimit, Onboarding } from './types';
