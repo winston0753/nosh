@@ -30,6 +30,8 @@ export const UNKNOWN_FACTOR = 0.8;
 
 /** Chains repeat a name, sometimes within one area, so the address is part of it. */
 const placeKey = (r: Restaurant) => `${r.area ?? FIRST_AREA}|${r.name}|${r.address}`;
+/** Limits make new objects of the same restaurants. */
+export const samePlace = (a: Restaurant, b: Restaurant) => a === b || placeKey(a) === placeKey(b);
 
 export function distancesFrom(p: Point, restaurants: readonly Restaurant[]): Distances {
   return Object.fromEntries(restaurants.flatMap((r) => (r.at ? [[placeKey(r), km(p, r.at)]] : [])));
@@ -114,7 +116,7 @@ export function placesFor({ here, across, picks, near = null, announced, seen = 
     // The branch of the first pick, which leads; for one pick the area's own come first.
     const made = picks.flatMap((k) => same.find((b) => offers(b, k)) ?? [])[0];
     const kept =
-      same.find((b) => seen.includes(b)) ??
+      same.find((b) => seen.some((s) => samePlace(s, b))) ??
       (made && !own.has(made) ? made : undefined) ?? // else a pick shown before a restart would lose its dish
       (near ? (same.find((b) => own.has(b) && announced !== undefined && offers(b, announced)) ?? same.reduce((a, b) => (farTo(b) < farTo(a) ? b : a))) : undefined);
     if (kept) return r === kept;

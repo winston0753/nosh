@@ -7,11 +7,11 @@ import { accountDeletionErrorMessage } from '../auth/accountDeletion';
 import { Button, Heading } from '../personal/components/Ui';
 import { formatMinutes } from '../personal/data';
 import LunchTimeSheet from '../personal/home/LunchTimeSheet';
+import { limitList } from '../personal/limits';
 import { LUNCH_FIRST_SLOT } from '../personal/mealWindow';
 import { INK, RED_TEXT, SOFT } from '../personal/taste/theme';
 import Txt from '../personal/taste/Txt';
 import { saveProblem, sortError } from './api';
-import { limitList } from './FoodLimits';
 import type { Account } from './ServerContext';
 import { limitText } from './toCandidate';
 

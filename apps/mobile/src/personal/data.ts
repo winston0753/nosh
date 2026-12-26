@@ -23,6 +23,7 @@ export function parsePilotData(raw: unknown): PilotDataResult {
   const { restaurants, dishes, nb } = raw;
   const ready = textList(raw.ready);
   const credits = textList(raw.credits);
+  const limits = textList(raw.limits);
   if (!Array.isArray(restaurants) || !isRecord(dishes) || !isRecord(nb)) {
     return { ok: false, reason: 'invalid' };
   }
@@ -39,6 +40,7 @@ export function parsePilotData(raw: unknown): PilotDataResult {
       nb: nb as PilotData['nb'],
       ...(ready && { ready }),
       ...(credits && { credits }),
+      ...(limits && { limits }),
     },
   };
 }

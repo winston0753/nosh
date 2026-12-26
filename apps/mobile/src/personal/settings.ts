@@ -2,6 +2,7 @@
 
 import { FIRST_AREA, areaById } from './area/areas';
 import type { KeyValueStorage } from './events';
+import { NO_LIMITS, parseLimits, type Limits } from './limits';
 import { DEFAULT_REMINDER, type ReminderSettings } from './reminder';
 
 /** Where lunch is: the name of an area, never a position (D035, D069). */
@@ -22,6 +23,8 @@ export interface PersonalSettings {
   revealedWindow: string | null;
   /** One notification after a lunch the user went for, while iOS allows notifications. */
   askAfter: boolean;
+  /** What the user does not eat, and the most a dish may cost. */
+  limits: Limits;
   area: AreaSettings;
 }
 
@@ -34,6 +37,7 @@ export const DEFAULT_SETTINGS: PersonalSettings = {
   revealPick: true,
   revealedWindow: null,
   askAfter: true,
+  limits: NO_LIMITS,
   area: { id: FIRST_AREA, follow: false },
 };
 
@@ -54,6 +58,7 @@ export function parseSettings(raw: string | null): PersonalSettings {
       revealPick: v.revealPick !== false,
       revealedWindow: typeof v.revealedWindow === 'string' ? v.revealedWindow : null,
       askAfter: v.askAfter !== false,
+      limits: parseLimits(v.limits),
       area: { id: typeof a.id === 'string' && areaById(a.id) ? a.id : FIRST_AREA, follow: a.follow === true },
     };
   } catch {

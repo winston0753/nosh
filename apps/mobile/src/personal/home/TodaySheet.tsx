@@ -218,8 +218,10 @@ export default function TodaySheet(props: Props) {
     case 'closed':
       return (
         <Message
-          title="Nothing open"
-          body={`No restaurant in this area is open for lunch at ${formatMinutes(view.at)} on this day, or you’ve passed on every dish.${view.canTryLater ? ' Try another time.' : ''}`}
+          title={view.limits ? 'Nothing fits today' : 'Nothing open'}
+          body={view.limits
+            ? `Places are open at ${formatMinutes(view.at)}, but no dish ${view.hasPasses ? 'you haven’t passed ' : ''}fits your limits: ${view.limits}. Nosh keeps to them. You can change them under You.`
+            : `No restaurant in this area is open for lunch at ${formatMinutes(view.at)} on this day, or you’ve passed on every dish.${view.canTryLater ? ' Try another time.' : ''}`}
           look={look}
           width={width}
         >

@@ -114,6 +114,7 @@ describe('settings', () => {
       revealPick: true,
       revealedWindow: null,
       askAfter: true,
+      limits: { food: [], price: null },
       area: { id: 'san-mateo-downtown', follow: false },
     });
   });

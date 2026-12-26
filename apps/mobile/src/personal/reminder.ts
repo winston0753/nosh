@@ -17,7 +17,7 @@
  * ("announced") so Today shows that same dish first.
  */
 
-import { picksIn } from './area/areas';
+import { picksIn, restaurantOf } from './area/areas';
 import { placesFor } from './area/nearby';
 import { countryAdjective } from './countries';
 import { formatMinutes } from './data';
@@ -99,6 +99,8 @@ export interface ReminderPlanInput {
   /** Dishes shown and picks named so far, so a dish rests for a week (D055). */
   shown?: ShownPicks;
   announced?: AnnouncedPicks;
+  /** The data holds only what the user's limits leave: a lunch with nothing left gets no reminder (D064). */
+  limited?: boolean;
   count?: number;
 }
 
@@ -159,7 +161,10 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
     // A pick already on screen for this lunch stays.  If it cannot be ranked at
     // the reminder's time, the text is generic rather than naming another dish.
     const seenPicks = openPicks(input.shown ?? {}, lw.key, skip);
-    const open = data ? picksIn(data, seenPicks) : seenPicks;
+    const here = data ? picksIn(data, seenPicks) : seenPicks;
+    // One that a limit chosen since leaves out makes way.
+    const offered = (k: string) => data?.restaurants.some((r) => r.name === restaurantOf(k) && r.offers.some((o) => candidateKey(o.d, r.name) === k));
+    const open = input.limited ? here.filter(offered) : here;
     const past = { shown: input.shown ?? {}, announced: named, events };
     const best = data
       ? topPick(
@@ -177,6 +182,7 @@ export function planReminders(input: ReminderPlanInput): PlannedReminder[] {
           open,
         )
       : undefined;
+    if (data && input.limited && !best) continue;
     const top = best && (!open.length || open.includes(candidateKey(best.dishId, best.restaurant.name))) ? best : null;
     const announced = top ? candidateKey(top.dishId, top.restaurant.name) : null;
     if (announced) named[lw.key] = announced;

@@ -2,13 +2,14 @@
 
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
 import AreaSheet from '../area/AreaSheet';
 import PrivacyPolicyLink from '../../components/PrivacyPolicyLink';
 import DishVisual from '../components/DishVisual';
 import { Button, Heading, Tag } from '../components/Ui';
 import { lovedDishes, type JournalEntry, type LovedDish } from '../events';
+import { knownLimits, LIMITS, PRICES, type FoodLimit, type Limits } from '../limits';
 import { mapTestEnabled } from '../mapTest/enabled';
 import { cancelCheckIns, syncReminder } from '../notifications';
 import { usePersonal } from '../PersonalProvider';
@@ -18,7 +19,7 @@ import type { Account } from '../../server/ServerContext';
 import { AccountLeave, AccountLimits, ABOUT, withMapCredit } from '../../server/AccountSettings';
 import { formatReminderTime, shiftReminder, type ReminderSettings } from '../reminder';
 import DishCut from './DishCut';
-import { Cross } from './icons';
+import { Check, Cross } from './icons';
 import { INK, ORANGE, RED_TEXT, RULE, SHEET, SOFT } from '../taste/theme';
 import Txt from '../taste/Txt';
 
@@ -121,6 +122,99 @@ function LovedList({ account }: { account: Account | null }) {
         );
       })}
     </View>
+  );
+}
+
+/** One choice of a few: small words on cream, with an orange edge and a check when it is on. */
+function Choice({ label, on, role, spoken, testID, onPress }: {
+  label: string; on: boolean; role: 'checkbox' | 'radio'; spoken?: string; testID: string; onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.choice, on && styles.chosen]}
+      accessibilityRole={role}
+      accessibilityLabel={spoken ?? label}
+      accessibilityState={{ checked: on }}
+      testID={testID}
+    >
+      <Txt w={on ? 'bold' : 'medium'} style={styles.choiceText}>
+        {label}
+      </Txt>
+      {on && (
+        <View style={styles.tick}>
+          <Check color="#ffffff" size={12} />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+/** What to leave out of every pick, and the most a dish may cost (D076).  Off until chosen. */
+function LimitChoices() {
+  const { data, settings, updateSettings } = usePersonal();
+  const { food, price } = settings.limits;
+  // Two quick taps: the second builds on the first, not on what is still being saved.
+  const wanted = useRef<Limits>(settings.limits);
+  useEffect(() => {
+    wanted.current = settings.limits;
+  }, [settings.limits]);
+  const save = (next: Limits) => {
+    const was = settings.limits;
+    wanted.current = next;
+    updateSettings({ limits: next }).catch(() => {
+      wanted.current = was;
+      Alert.alert('Could not save', 'Please try again.');
+    });
+  };
+  const toggle = (id: FoodLimit) => {
+    const now = wanted.current;
+    const has = now.food.includes(id);
+    save({ ...now, food: LIMITS.map((l) => l.id).filter((l) => (l === id ? !has : now.food.includes(l))) });
+  };
+  const known = data.ok ? knownLimits(data.data) : [];
+  // One chosen in another build stays here, so that it can be taken off.
+  const foods = LIMITS.filter((l) => known.includes(l) || food.includes(l.id));
+  const blind = foods.some((l) => !known.includes(l));
+  return (
+    <>
+      {foods.length > 0 && (
+        <>
+          <Heading>Anything you don’t eat?</Heading>
+          <View style={styles.choices} testID="food-limits">
+            {foods.map(({ id, label, note }) => (
+              <Choice
+                key={id}
+                label={label}
+                spoken={note ? `${label}, ${note.toLowerCase()}` : label}
+                on={food.includes(id)}
+                role="checkbox"
+                testID={`limit-${id}`}
+                onPress={() => toggle(id)}
+              />
+            ))}
+          </View>
+          {blind && <Txt style={styles.body}>This build’s dishes aren’t marked for what you chose, so Nosh has no picks.</Txt>}
+          <Txt style={styles.hint}>
+            Nosh uses dish descriptions to guess. It can be wrong, so check with the restaurant if it matters.
+          </Txt>
+        </>
+      )}
+      <Heading>Most a dish may cost</Heading>
+      <View style={styles.choices} accessibilityRole="radiogroup" testID="price-limits">
+        {PRICES.map((p) => (
+          <Choice
+            key={String(p)}
+            label={p === null ? 'Any price' : `$${p}`}
+            on={price === p}
+            role="radio"
+            testID={`price-${p ?? 'any'}`}
+            onPress={() => save({ ...wanted.current, price: p })}
+          />
+        ))}
+      </View>
+      <Txt style={styles.hint}>The menu price, before tax and tip. With a limit, dishes without a listed price are left out.</Txt>
+    </>
   );
 }
 
@@ -240,7 +334,7 @@ export function SettingsContent({ previewed = false }: { previewed?: boolean }) 
         />
       </View>
 
-      {account && <AccountLimits account={account} />}
+      {account ? <AccountLimits account={account} /> : <LimitChoices />}
 
       <Heading>Where you eat lunch</Heading>
       <Txt style={styles.body} testID="area-name">
@@ -334,6 +428,14 @@ const styles = StyleSheet.create({
   time: { fontSize: 50, lineHeight: 56, letterSpacing: -1.5, color: INK },
   off: { opacity: 0.45 },
   half: { fontSize: 22, letterSpacing: 0 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 4 },
+  choice: {
+    minHeight: 44, borderRadius: 22, borderWidth: 2, borderColor: RULE, backgroundColor: SHEET, flexDirection: 'row', alignItems: 'center',
+    gap: 8, paddingHorizontal: 14,
+  },
+  chosen: { borderColor: ORANGE },
+  choiceText: { fontSize: 15.5, color: INK },
+  tick: { width: 20, height: 20, borderRadius: 10, backgroundColor: ORANGE, alignItems: 'center', justifyContent: 'center' },
   steps: { flexDirection: 'row', gap: 8 },
   step: {
     width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: INK, backgroundColor: SHEET, alignItems: 'center',

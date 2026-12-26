@@ -4,24 +4,12 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import BigBar from '../personal/home/BigBar';
 import { Check } from '../personal/home/icons';
+import { LIMITS } from '../personal/limits';
 import { CREAM, INK, ORANGE, RULE, SOFT } from '../personal/taste/theme';
 import Txt from '../personal/taste/Txt';
 import { saveProblem } from './api';
 import Page, { useSave } from './Page';
 import type { FoodLimit } from './types';
-
-const LIMITS: readonly { id: FoodLimit; label: string; note?: string }[] = [
-  { id: 'meat_and_fish', label: 'Meat and fish', note: 'Vegetarian' },
-  { id: 'pork', label: 'Pork' },
-  { id: 'beef', label: 'Beef' },
-  { id: 'fish', label: 'Fish' },
-  { id: 'shellfish', label: 'Shellfish' },
-  { id: 'dairy', label: 'Dairy' },
-  { id: 'spicy', label: 'Spicy food' },
-];
-
-/** "Pork, Shellfish" */
-export const limitList = (limits: readonly FoodLimit[]) => LIMITS.filter((l) => limits.includes(l.id)).map((l) => l.label).join(', ');
 
 interface Props {
   value: readonly FoodLimit[];

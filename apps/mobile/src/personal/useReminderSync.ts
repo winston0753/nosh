@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { isLimited } from './limits';
 import { hasNotificationPermission, notificationsApi, onReminderPermissionGranted } from './notifications';
 import { usePersonal } from './PersonalProvider';
 import { applyReminders, mergeAnnounced, planReminders } from './reminder';
@@ -31,6 +32,7 @@ export function useReminderSync(): void {
   useEffect(() => onReminderPermissionGranted(() => setPermissionTick((n) => n + 1)), []);
 
   const { reminder, seeds } = settings;
+  const limited = isLimited(settings.limits);
   useEffect(() => {
     // While Today waits for the phone's position, a plan would name a pick before Today does.
     if (!ready || holding) return;
@@ -41,7 +43,7 @@ export function useReminderSync(): void {
         const allowed = reminder.enabled && (await hasNotificationPermission());
         const { announced: prev, saveAnnounced: save } = latest.current;
         const plan = allowed
-          ? planReminders({ reminder, now, data: data.ok ? data.data : null, across, seeds, events, shown, announced: prev })
+          ? planReminders({ reminder, now, data: data.ok ? data.data : null, across, limited, seeds, events, shown, announced: prev })
           : [];
         if (epoch !== reminderEpoch()) return; // erased meanwhile
         const next = mergeAnnounced(prev, plan, reminder, now);
@@ -62,5 +64,5 @@ export function useReminderSync(): void {
       });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [ready, holding, data, across, reminder, seeds, events, shown, lunch.key, permissionTick]);
+  }, [ready, holding, data, across, limited, reminder, seeds, events, shown, lunch.key, permissionTick]);
 }

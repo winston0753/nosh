@@ -16,7 +16,7 @@ import React, {
 } from 'react';
 import { AppState } from 'react-native';
 import { AREAS, areaById, dataIn, picksIn, readyAreas as areasWithDishes, restaurantOf, type Area, type Point } from './area/areas';
-import { acrossBorder, leftBehind, placesFor, type Distances } from './area/nearby';
+import { acrossBorder, leftBehind, placesFor, samePlace, type Distances } from './area/nearby';
 import type { FindArea, Found } from './area/phone';
 import type { PilotDataResult } from './data';
 import {
@@ -29,6 +29,7 @@ import {
   type KeyValueStorage,
   type NoshEvent,
 } from './events';
+import { withinLimits } from './limits';
 import { currentLunchWindow, localDate, type LunchWindow } from './mealWindow';
 import { MAP_KEY, parseDaySet, sameDaySet, type DaySet } from './map/mapDay';
 import { ANNOUNCED_KEY, fireTime, firedPicks, parseAnnounced, type AnnouncedPicks } from './reminder';
@@ -59,7 +60,7 @@ import {
 
 export interface PersonalContextValue {
   data: PilotDataResult;
-  /** The restaurants of every area, for a lunch chosen somewhere else. */
+  /** The restaurants of every area with all their dishes, whatever the limits: for a lunch chosen somewhere else, or before a limit. */
   everywhere: PilotDataResult;
   /** The restaurants Today picks from: `data`, and with `distances` also those close by in another area. */
   nearby: PilotDataResult;
@@ -141,7 +142,7 @@ const TICK_MS = 30_000;
 
 const systemClock = () => new Date();
 
-export function PersonalProvider({ children, data: bundled, storage, clock = systemClock, areas }: Props) {
+export function PersonalProvider({ children, data: everything, storage, clock = systemClock, areas }: Props) {
   const [store] = useState(() => new EventStore(storage, undefined, clock));
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState<PersonalSettings>(DEFAULT_SETTINGS);
@@ -224,6 +225,10 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     const timer = setTimeout(() => setWaiting(false), HOLD_MS);
     return () => clearTimeout(timer);
   }, [ready, waiting]);
+
+  // Everything below picks, plans and draws from what the user's limits leave.
+  const { limits } = settings;
+  const bundled = useMemo<PilotDataResult>(() => (everything.ok ? { ok: true, data: withinLimits(everything.data, limits) } : everything), [everything, limits]);
 
   /** One after another, each on top of the last, so that no two saves lose a change.  `wanted` is asked when its turn comes; `also` changes with it on screen. */
   const queueSettings = (patch: Partial<PersonalSettings> | ((was: PersonalSettings) => Partial<PersonalSettings>), wanted: () => boolean = () => true, also: () => void = () => undefined) => {
@@ -335,7 +340,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     setEvents([]);
   };
 
-  const readyAreas = useMemo(() => areas ?? (bundled.ok ? areasWithDishes(bundled.data) : []), [areas, bundled]);
+  const readyAreas = useMemo(() => areas ?? (everything.ok ? areasWithDishes(everything.data) : []), [areas, everything]);
   // A saved area can lose its dishes in a later build.
   const area = readyAreas.find((a) => a.id === settings.area.id) ?? readyAreas[0] ?? areaById(settings.area.id) ?? AREAS[0];
   const data = useMemo<PilotDataResult>(
@@ -366,7 +371,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
     return distances && last.length ? picks.filter((p) => !last.includes(p)) : picks;
   }, [shown, early, wk, distances]);
   const across = useMemo(
-    () => (bundled.ok && follow ? acrossBorder(bundled.data, area).filter((r) => !behind.includes(r)) : []),
+    () => (bundled.ok && follow ? acrossBorder(bundled.data, area).filter((r) => !behind.some((b) => samePlace(b, r))) : []),
     [bundled, follow, area, behind],
   );
   const nearby = useMemo<PilotDataResult>(() => {
@@ -451,7 +456,7 @@ export function PersonalProvider({ children, data: bundled, storage, clock = sys
 
   const value: PersonalContextValue = {
     data,
-    everywhere: bundled,
+    everywhere: everything,
     nearby,
     distances,
     position,
