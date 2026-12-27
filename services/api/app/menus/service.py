@@ -157,12 +157,13 @@ async def load_menus(
     db: AsyncSession,
     pull: Pull,
     *,
-    expires_after: timedelta,
+    expires_after: timedelta | None,
     apply: bool,
     replace_same_day: bool = False,
 ) -> LoadReport:
     """Store each menu, replacing what an older pull stored for the same store.
 
+    With ``expires_after=None`` the menus have no time limit (D076).
     A dry run does the same writes and takes them back, so it also finds what
     the database would refuse.
     """
@@ -175,7 +176,7 @@ async def load_menus(
 
 
 async def _load(
-    db: AsyncSession, pull: Pull, expires_after: timedelta, replace_same_day: bool
+    db: AsyncSession, pull: Pull, expires_after: timedelta | None, replace_same_day: bool
 ) -> LoadReport:
     report = LoadReport()
     point = cast(Place.location, Geometry)
@@ -228,7 +229,7 @@ async def _load(
             continue
         # MealMe can give a restaurant a new id.  It is still the same branch.
         old = old or by_key.get(store.key)
-        expires_at = store.retrieved_at + expires_after
+        expires_at = None if expires_after is None else store.retrieved_at + expires_after
         items = Counter(
             (*(getattr(item, name) for name in _ITEM_COLUMNS), expires_at) for item in store.items
         )
@@ -301,7 +302,7 @@ async def _write_store(
     store: PulledStore,
     old: Any,
     kept_place_id: uuid.UUID | None,
-    expires_at: datetime,
+    expires_at: datetime | None,
 ) -> None:
     source_id = await _write_branch(db, store, old, kept_place_id)
     await db.execute(delete(MenuItem).where(MenuItem.place_source_id == source_id))

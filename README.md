@@ -139,7 +139,7 @@ DATABASE_URL=postgresql+asyncpg://nosh:nosh_dev@localhost:5432/nosh_dev \
 
 Loading the same pull again changes nothing; a newer pull replaces a store's items. The report lists every store that was skipped or left alone, and every stored one that this pull can no longer load, which keeps its old menu. Loader options:
 
-- `--expires-after-days <days>`: default 30, a placeholder until a licence states a term.
+- `--expires-after-days <days>`: only for a source whose terms set a limit. By default menus have none and are used until a newer pull or a purge (D076).
 - `--accept-review <area>/<slug>`: load a store whose match needs review. Repeat it for each store.
 - `--replace-same-day`: pulls carry a date but no time, so a different menu from the day already stored is left out unless you add this. A new dish match or expiry applies without it.
 - `--without-matches`: ignore `dish_matches.csv`.

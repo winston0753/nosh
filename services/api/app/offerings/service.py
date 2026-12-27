@@ -19,10 +19,12 @@ from sqlalchemy import (
     Select,
     and_,
     any_,
+    case,
     delete,
     exists,
     func,
     insert,
+    or_,
     select,
     update,
 )
@@ -185,7 +187,7 @@ async def _map(db: AsyncSession) -> MapReport:
     )
     for item_id, place_id, name, description, expires_at in items:
         report.lines += 1
-        report.expired_lines += expires_at <= now
+        report.expired_lines += expires_at is not None and expires_at <= now
         places.add(place_id)
         found = catalog.map_line(name, description, cuisines.get(place_id, ()))
         if found.outcome is Outcome.ASK_OWNER:
@@ -735,7 +737,8 @@ class PublishReport:
 def _usable_line(sources: Collection[str], expiry_grace: timedelta) -> ColumnElement[bool]:
     return and_(
         MenuItem.source.in_(sources),
-        MenuItem.expires_at + expiry_grace > func.now(),
+        # No expiry means no time limit (D076).
+        or_(MenuItem.expires_at.is_(None), MenuItem.expires_at + expiry_grace > func.now()),
         OfferingEvidence.line_key == any_(DishOffering.reviewed_lines),
     )
 
@@ -747,6 +750,7 @@ def published_offerings(
 
     Each row has ``offering_id``, ``place_id``, ``dish_id``, ``published_at``, and
     the ``sources``, ``retrieved_at`` and ``expires_at`` of its usable menu lines.
+    ``expires_at`` is None if one of those lines has no time limit (D076).
     ``sources`` and ``expiry_grace`` come from the settings (D057).  Whether the
     place is open now is a separate input that this does not know.
     """
@@ -758,7 +762,10 @@ def published_offerings(
             DishOffering.published_at,
             func.array_agg(MenuItem.source.distinct()).label("sources"),
             func.max(MenuItem.retrieved_at).label("retrieved_at"),
-            func.max(MenuItem.expires_at).label("expires_at"),
+            case(
+                (func.bool_or(MenuItem.expires_at.is_(None)), None),
+                else_=func.max(MenuItem.expires_at),
+            ).label("expires_at"),
         )
         .join(Dish, Dish.id == DishOffering.dish_id)
         .join(OfferingEvidence, OfferingEvidence.offering_id == DishOffering.id)
