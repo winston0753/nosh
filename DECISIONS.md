@@ -5,7 +5,7 @@
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D076 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D077 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -626,7 +626,7 @@ A dish the user tried and did not enjoy still counts as tried; a falling enjoyme
 
 ## D034 — Supply model: a published dish-offering index built offline
 
-- **Status:** Accepted. Partly implemented (2026-12-22, migration 0007): provider menu items with source, retrieval time and expiry, a loader for a MealMe pull, and a purge by source; (migration 0008) mapping to the catalog, the owner's review and publishing, with the choices recorded in D057. The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, and `dish_v1` ranks them (D067). Amended by D064 (2026-12-23, not implemented): the pilot uses hours from restaurants' own sites, with no live check
+- **Status:** Accepted. Partly implemented (2026-12-22, migration 0007): provider menu items with source, retrieval time and expiry, a loader for a MealMe pull, and a purge by source; (migration 0008) mapping to the catalog, the owner's review and publishing, with the choices recorded in D057. The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, and `dish_v1` ranks them (D067). Amended by D076 (2026-12-26): a menu has an expiry only if its source's terms set one. Amended by D064 (2026-12-23, not implemented): the pilot uses hours from restaurants' own sites, with no live check
 - **Date:** 2026-11-10
 - **Supersedes:** D021, D022, and D027 as the supply model
 
@@ -639,7 +639,7 @@ Live place status and opening hours are a separate eligibility input. They can m
 Data falls into three classes, kept apart:
 
 1. **Shared catalog** — owned by Nosh (dishes, aliases, and their facts; D040 as amended by D046).
-2. **Provider content** — anything obtained from an outside source. Every item is tagged with its source, retrieval date, and expiry, and all content from one source can be purged on its own.
+2. **Provider content** — anything obtained from an outside source. Every item is tagged with its source and retrieval date, and an expiry if the source sets one (D076), and all content from one source can be purged on its own.
 3. **Personal data** — what a user tells Nosh or does in it.
 
 One rule from D022 is kept: Google content other than place IDs is not stored.
@@ -1213,7 +1213,7 @@ This answers open question 21 for the owner's phone only. The product's rule cam
 
 **Amended by D062 (2026-12-23):** a dish the user says they ate at a lunch also counts as shown, even when Nosh never showed it, and a pick on screen also leaves once its restaurant is within 30 minutes of closing.
 
-**Amended by D076 (2026-12-26):** dishes much like those of the last lunches, and their restaurants, rest too; and a pick on screen leaves when a food or price limit chosen since leaves it out.
+**Amended by D077 (2026-12-26):** dishes much like those of the last lunches, and their restaurants, rest too; and a pick on screen leaves when a food or price limit chosen since leaves it out.
 
 ## D056 — Personal mode: the taste map redesign
 
@@ -1305,6 +1305,7 @@ Until then, step 2 of D054 does not apply and those lines go to the owner.
 
 ### Consequences
 
+- Amended by D076 (2026-12-26): row 2 still holds for a menu with an expiry, but menus no longer get one by default.
 - Open question 25 is answered by rows 2 and 3: an expired menu withdraws an offering at once, and an offering counts as derived from provider content, so it goes with its source.
 - Changing 1 or 2 is a setting. Changing 3, 4, 5 or 12 is a small code change. Changing 6 to 9, 11 or 13 changes which offerings the next mapping finds.
 - Each real restaurant menu needs the owner's review before anything from it can be suggested, until row 4's later direction applies. `notes.md` (2026-12-22) has the size of that work.
@@ -1467,7 +1468,7 @@ The loader never overwrites a reviewed fact, so marking first would block the co
 ### Consequences
 
 - Open question 31 is answered on which app comes first and on a missing link. Whether choosing delivery changes which offerings are eligible stays open.
-- A link from a source is provider content: it carries its source, retrieval date and expiry, and it goes when that source is purged (D034).
+- A link from a source is provider content: it carries its source, retrieval date and, if the source's terms set one, expiry (D076), and it goes when that source is purged (D034).
 
 ## D061 — Privacy work required before outside testers
 
@@ -2108,7 +2109,32 @@ This was D067 on the app branch until 2026-12-26, when the branch met the server
 - If the map cannot load, the questions and onboarding still work, without it.
 - An after-lunch answer is ignored for the first 0.4 seconds after its question appears. Answers are final and each question's buttons take the place of the last one's, so the second half of a double tap could otherwise record an answer nobody gave.
 
-## D076 — Personal mode: a different direction each day, a question after lunch, and limits
+## D076 — Menus have no time limit unless their source sets one
+
+- **Status:** Implemented 2026-12-26 (migration `0013`). Not yet on the live server
+- **Date:** 2026-12-26
+- **Relates to:** amends D034 (every provider item had an expiry) and D057, row 2; keeps D042 and the purge by source
+
+### Context
+
+The menu loader gave every menu 30 days, a placeholder until a licence stated a term. No source has stated one. The live server's dishes would have stopped being suggested around 2027-01-21, although nothing had changed at the restaurants. The owner decided to remove the limit.
+
+### Decision
+
+- A stored menu is used until a newer pull of that restaurant replaces it, or until its source or restaurant is purged. Its age never withdraws a dish.
+- `menu_items.expires_at` may be empty, which means no limit. Migration `0013` clears the placeholder on every stored line.
+- The loader's `--expires-after-days` stays, without a default, for a source whose terms set a limit. Such a menu still leaves the index when it expires (D057, row 2).
+- The source and retrieval date are still stored with every line, and one source can still be removed on its own.
+
+### Consequences
+
+A dish that a restaurant has dropped, or a price it has changed, stays in Nosh until the next pull. Nothing asks for that pull: when to pull again is not decided. A restaurant missing from a newer pull keeps its old menu, and the loader lists it.
+
+Server code older than this change treats an empty expiry as expired and suggests no dishes on the new schema. So a rollback of the code alone, past this change, empties the index: fix forward instead.
+
+## D077 — Personal mode: a different direction each day, a question after lunch, and limits
+
+This was D076 on the app branch until 2026-12-27; `main` had given that number to the menu time limit first. Commit messages before that date use the old number.
 
 - **Status:** Implemented 2026-12-26, for the personal build only (D051). The owner asked for picks that go "in a different direction day to day" and approved the afternoon check-in, the holiday note and the two limits. Every number and rule under "Defaults" was chosen by the agent and awaits the owner. It has not run on an iPhone yet
 - **Date:** 2026-12-26
@@ -2161,7 +2187,6 @@ A dish was scored by its best likeness to any loved dish, so the nearest cousins
 - New in the settings on the phone: `askAfter` and `limits`. There is no new storage key and no new event.
 - A slide whose undo ran out while iOS had stopped the app is recorded as Go on return, also when that lunch is over by then.
 - With an account (D074), the server's own rules apply. None of this changes them.
-
 
 ## Open questions
 

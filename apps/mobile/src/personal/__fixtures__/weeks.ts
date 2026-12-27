@@ -1,4 +1,4 @@
-/** Plays lunches day after day through the app's own picks, and checks what D076 promises. */
+/** Plays lunches day after day through the app's own picks, and checks what D077 promises. */
 
 import { sessionFor, tasteInputs, type NoshEvent } from '../events';
 import { lunchPicks } from '../lunchPicks';

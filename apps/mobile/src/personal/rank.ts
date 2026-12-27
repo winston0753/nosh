@@ -21,7 +21,7 @@
  *    chain fills in where little else fits (D071).  It needs a mark in the data.
  * 8. With a `turn`, which every pick in the app has, the dish's own score comes from
  *    `variety.ts` in place of 2 and the restaurant part of 5: each lunch has its own
- *    kind of pick and its own loved dish, and what the last lunches had rests (D076).
+ *    kind of pick and its own loved dish, and what the last lunches had rests (D077).
  * 9. Ties break by not shown recently, then an independent place, then the nearer
  *    one, then dish ID, then restaurant name.
  */
@@ -54,7 +54,7 @@ export interface RankInput {
   penalties: Readonly<Record<string, number>>;
   /** How far each restaurant is; without it, distance plays no part. */
   distances?: Distances | null;
-  /** The date and the last lunches, so that each day points somewhere else (D076).  Without it, the most alike dish always wins. */
+  /** The date and the last lunches, so that each day points somewhere else (D077).  Without it, the most alike dish always wins. */
   turn?: Turn;
 }
 

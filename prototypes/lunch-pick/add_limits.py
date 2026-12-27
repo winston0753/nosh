@@ -1,4 +1,4 @@
-"""Mark which dishes the app's food limits leave out, in a finished data file of the personal build (D076).
+"""Mark which dishes the app's food limits leave out, in a finished data file of the personal build (D077).
 
     python3 prototypes/lunch-pick/add_limits.py DATA.json OUT.json --catalog catalog.json
 

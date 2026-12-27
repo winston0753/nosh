@@ -167,7 +167,7 @@ An **offering** is one dish that one branch serves. The **published offering ind
 - The index is built offline, in this order: sources → adapters → branch match → source-backed menu items → mapping to the dish catalog → review → published offering.
 - Meal-time ranking reads only published offerings.
 - Live place status and opening hours can make an offering ineligible right now. They never prove that a restaurant serves a dish. The pilot uses hours from restaurants' own sites, rechecked monthly, with no live check (D064).
-- Content from outside sources is tagged with its source, retrieval date, and expiry, and each source's content can be purged on its own.
+- Content from outside sources is tagged with its source and retrieval date, and an expiry if the source's terms set one, and each source's content can be purged on its own.
 - Google content other than place IDs is not stored (kept from D022).
 - Whether a source's content may be stored, processed, and displayed is measured by the source experiment (§12), never assumed.
 
@@ -356,7 +356,7 @@ D028's target of about $50/month is superseded. The new figure is decided after 
 ### Supply and eligibility
 
 - No published offerings in the meal area, or none eligible now.
-- An offering's menu evidence has expired, or the branch closed, moved, or changed its menu.
+- An offering's menu evidence has passed a time limit set by its source's terms (D076), or the branch closed, moved, or changed its menu.
 - Live status says closed while the menu says the dish exists (live status wins for eligibility; it never proves the dish exists).
 - One restaurant appears under several source records, or a menu item maps ambiguously.
 - A menu item names only a generic dish ("fried rice") when the catalog has several qualified dishes (never guess; mapped by D054's rule, and asked of the owner when neither the description nor the restaurant's cuisine settles it).
@@ -458,7 +458,7 @@ These are not decided. The full, canonical list is "Open questions" at the end o
 22. **Answered by D046 (2026-11-17):** there is no variant level; a newly named version is its own dish and counts as personally new (Q22).
 23. **Answered by D064 (2026-12-23):** Nosh loosens its own rules first, then says that nothing fits (Q23).
 24. Planned schema details. How variants are stored is **answered by D046** (no variant level). System-superseded proposals, correction events and the existing proposal columns are **answered by D064 (2026-12-23)** (Q24).
-25. **Answered by D057 (2026-12-22):** an offering leaves the index when the menu behind it expires, and is deleted when its only source is purged (Q25).
+25. **Answered by D057 (2026-12-22):** an offering leaves the index when the menu behind it expires (since D076 a menu has an expiry only if its source's terms set one), and is deleted when its only source is purged (Q25).
 26. What "scheduled eating time" means when the schedule stores a window (Q26).
 27. When the pick is prepared, how long it stays valid, and what shows before one exists (Q27).
 28. The exact rule for counting first-pick meals (Q28).

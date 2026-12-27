@@ -1,6 +1,6 @@
 # Project Notes
 
-## 2026-12-26 — A different direction each day, a question after lunch, and limits (D076)
+## 2026-12-26 — A different direction each day, a question after lunch, and limits (D077)
 
 Branch `tastemap/variety-and-settings`, from `main` at `d5a8269`. Personal build only; no API, migration, event, storage-key or dependency change. **Not built or uploaded, and not yet run on an iPhone.**
 
@@ -13,6 +13,15 @@ Branch `tastemap/variety-and-settings`, from `main` at `d5a8269`. Personal build
 - `limits.ts` filters the data in `PersonalProvider`, so ranking, reminders, map and pinning needed no rule of their own. `everywhere` keeps all dishes, for the after-lunch answers. The limits make new restaurant objects, so branches are now compared by name and address.
 - `prototypes/lunch-pick/add_limits.py` marks a finished data file, with the server's `food_limits.py`. Its tests are in `services/api/tests/test_add_limits.py`. Run it last.
 - Existing tests changed: `repeats.test.tsx` and `homeScreen.test.tsx` had invented dishes that are cousins or equally well known, which the new rules treat differently.
+
+## 2026-12-26 — Menus no longer expire (D076)
+
+Branch `menus/no-expiry`, from `main` at `d5a8269`. The owner asked for it. Server only. **Not deployed:** until it is, the live server still has the old dates (around 2027-01-21).
+
+- Migration `0013` makes `menu_items.expires_at` optional and empties it. It drops the column and adds it again: an update would rewrite every row, and the live database is small.
+- The loader sets an expiry only with `--expires-after-days`. The purge by source is unchanged.
+- Loading a pull again that was stored before the migration changes nothing.
+- After the deploy, the server cannot be rolled back to older code without losing every dish suggestion (D076). During the deploy itself this lasts only until the new machine starts.
 
 ## 2026-12-26 — The app branch joined to the server's area work
 

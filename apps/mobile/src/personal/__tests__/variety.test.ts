@@ -1,5 +1,5 @@
 /**
- * Each day's picks point somewhere else (D076): 20 weekdays of first picks, played
+ * Each day's picks point somewhere else (D077): 20 weekdays of first picks, played
  * through the app's own code, on invented dishes and, where there is one, on the private
  * data file.  That file is never in the repository, so those tests are skipped elsewhere:
  *

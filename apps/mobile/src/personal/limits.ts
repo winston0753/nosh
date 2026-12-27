@@ -1,5 +1,5 @@
 /**
- * What the user does not eat, and the most a dish may cost (D063, D064, D076).  Both are
+ * What the user does not eat, and the most a dish may cost (D063, D064, D077).  Both are
  * applied to the data before anything is ranked, planned or drawn, so no rule can bring
  * a dish back.  Pure.
  *

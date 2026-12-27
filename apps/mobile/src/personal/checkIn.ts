@@ -1,5 +1,5 @@
 /**
- * The check-in after lunch (D076): one local notification, an hour after the time of a
+ * The check-in after lunch (D077): one local notification, an hour after the time of a
  * lunch the user slid to go for, asking whether they ate it.  Planning is pure.
  *
  * It exists only while a Go has no answer, so an undone slide keeps none and an

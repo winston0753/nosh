@@ -150,7 +150,7 @@ function Choice({ label, on, role, spoken, testID, onPress }: {
   );
 }
 
-/** What to leave out of every pick, and the most a dish may cost (D076).  Off until chosen. */
+/** What to leave out of every pick, and the most a dish may cost (D077).  Off until chosen. */
 function LimitChoices() {
   const { data, settings, updateSettings } = usePersonal();
   const { food, price } = settings.limits;

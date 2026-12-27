@@ -77,12 +77,12 @@ def area(tmp_path: Path) -> Path:
 async def _load(
     db: AsyncSession, area: Path, slug: str, *names: str, days_ago: int = 2, **changes: Any
 ) -> None:
-    """Store one restaurant's menu, retrieved some days ago, for 30 days."""
+    """Store one restaurant's menu, retrieved some days ago, with no time limit."""
     ids = {"a": "1", "b": "2"}
     retrieved_on = str(TODAY - timedelta(days=days_ago))
     lines = [line(name, **changes) for name in names]
     write_store(area, slug, ids[slug], lines, retrieved_on=retrieved_on)
-    await load_menus(db, read_pull(area.parent), expires_after=timedelta(days=30), apply=True)
+    await load_menus(db, read_pull(area.parent), expires_after=None, apply=True)
 
 
 async def _map(db: AsyncSession) -> MapReport:
@@ -205,6 +205,37 @@ async def test_no_source_may_be_published_until_the_setting_names_it(
     await _publish(offering_db)
     assert await _index(offering_db) == [4]
     assert await _index(offering_db, sources=()) == []
+
+
+async def test_a_menu_without_an_expiry_stays_until_a_newer_pull(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Pad Thai", days_ago=400)
+    assert (await _map(offering_db)).expired_lines == 0
+    await _decide(offering_db, "approve")
+    await _publish(offering_db)
+    (row,) = await offering_db.execute(published_offerings(sources=[MEALME], expiry_grace=NO_GRACE))
+    assert (row.dish_id, row.expires_at) == (4, None)
+
+    await _load(offering_db, area, "a", "Soup")
+    await _map(offering_db)
+    assert await _index(offering_db) == []
+
+
+async def test_one_line_without_an_expiry_keeps_an_offering(
+    offering_db: AsyncSession, area: Path
+) -> None:
+    await _load(offering_db, area, "a", "Pad Thai", "Special Pad Thai")
+    await _map(offering_db)
+    await _decide(offering_db, "approve")
+    await _publish(offering_db)
+    dated = update(MenuItem).where(MenuItem.name == "Special Pad Thai")
+    for days in (30, -1):
+        await offering_db.execute(dated.values(expires_at=datetime.now(UTC) + timedelta(days=days)))
+        rows = await offering_db.execute(
+            published_offerings(sources=[MEALME], expiry_grace=NO_GRACE)
+        )
+        assert [(row.dish_id, row.expires_at) for row in rows] == [(4, None)]
 
 
 async def test_expired_lines_leave_the_index_at_once(offering_db: AsyncSession, area: Path) -> None:

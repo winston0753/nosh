@@ -172,7 +172,7 @@ The downtown San Mateo dishes, reviewed by agents on the owner's delegation, wer
 **Done looks like:**
 
 - A branch registry (the existing `places` and `place_sources` tables, reused) plus menu-item and offering tables (built), keeping the three data classes apart: shared catalog, provider content, personal data. An offering counts as derived from provider content and is deleted when its only source is purged (D057).
-- Every piece of provider content carries its source, retrieval date, and expiry, and all content from one source can be purged on its own.
+- Every piece of provider content carries its source and retrieval date, and an expiry if the source sets one (D076), and all content from one source can be purged on its own.
 - A hand-verified index of published offerings for downtown San Mateo.
 - In parallel, the source-comparison experiment: 40 newly drawn restaurants run through each vendor trial and through crawling restaurants' own sites. The 20 in downtown San Mateo decide the result, by the marks in D058; the 20 elsewhere are for information. The sample is fixed in writing before anyone looks those restaurants up. A first vendor trial (MealMe, 2026-12-13, outside the repository) has already run: it found about 18 of the 40 restaurants. D058 sets that result aside.
 - Datafiniti, MealMe, and RelevantData are candidates only. No source is selected, and no vendor's prices or coverage are assumed. No vendor has confirmed any rights; for MealMe, see the planning assumption in D042.
@@ -320,7 +320,7 @@ These match `DECISIONS.md`. They apply to all new work.
 - **North Star** (D033): confirmed personally-new dishes tried per active user. Tried and enjoyed are separate signals; enjoyment rate is a guardrail.
 - **LLMs offline only** (D041, amending D006). LLMs may help build the catalog and map menus, each with its own evaluation set. Meal-time ranking is deterministic and makes no LLM call.
 - **Published offering index** (D034). Meal-time ranking reads only published offerings. Live place status and hours can make an offering ineligible; they never establish that a dish is served.
-- **Three data classes, kept apart** (D034): shared catalog, provider content (tagged with source, retrieval date, expiry; purgeable by source), and personal data.
+- **Three data classes, kept apart** (D034): shared catalog, provider content (tagged with source and retrieval date, and an expiry if the source sets one (D076); purgeable by source), and personal data.
 - **Google content other than place IDs is not stored** (D034, keeping one D022 rule).
 - **Meal area is a coarse cell, never a point** (D035). Foreground location only; no background location, geofencing, or continuous tracking (D010, D017).
 - **Go is intent, not a visit, and is final for the meal window** (D037). The system may supersede only unanswered proposals, recorded separately from user responses. An accepted proposal is never replaced silently.

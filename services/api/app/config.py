@@ -87,7 +87,7 @@ class Settings(BaseSettings):
     # Dish offerings.  The owner accepted both cautious defaults (D057).
     # Comma-separated menu sources whose offerings may be published.  Empty: none.
     offering_publishable_sources: str = ""
-    # Days a published offering outlives the expiry of its last menu line.
+    # Days a published offering outlives the expiry of its last menu line, if it has one.
     offering_expiry_grace_days: int = Field(default=0, ge=0)
 
     # App

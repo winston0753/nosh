@@ -1,5 +1,5 @@
 /**
- * What makes each day's picks point somewhere else (D076).  Pure and deterministic:
+ * What makes each day's picks point somewhere else (D077).  Pure and deterministic:
  * everything comes from the date, the loved dishes and the last lunches.
  *
  * - Every lunch has a kind.  Monday to Friday always has two familiar picks (a loved

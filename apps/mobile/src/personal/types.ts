@@ -21,7 +21,7 @@ export interface Offer {
   price: string | null;
   /** False when the dish is only a starter there, or only on a dinner or breakfast menu; missing means lunch is fine. */
   lunch?: boolean;
-  /** Food limits that leave it out because of the menu's own words, besides the dish's `no` (D076). */
+  /** Food limits that leave it out because of the menu's own words, besides the dish's `no` (D077). */
   no?: string[];
 }
 
