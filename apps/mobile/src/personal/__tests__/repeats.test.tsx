@@ -6,7 +6,7 @@ import TodayScreen from '../../../app/personal/index';
 import { EVENTS_KEY, memoryStorage, type NoshEvent } from '../events';
 import { PersonalProvider, usePersonal, type PersonalContextValue } from '../PersonalProvider';
 import { candidateKey, rankLunch, type RankInput } from '../rank';
-import { SHOWN_KEY, addShown, daysBetween, parseShown, recentDishes } from '../recent';
+import { SHOWN_KEY, addShown, daysBetween, parseShown, pastPicks, recentDishes } from '../recent';
 import { firedPicks, mergeAnnounced, planReminders } from '../reminder';
 import { SETTINGS_KEY } from '../settings';
 import type { DayKey, OpenSpan, PilotData } from '../types';
@@ -39,7 +39,7 @@ const data: PilotData = {
   dishes: Object.fromEntries(
     [1, 2, 3, 4, 5].map((n) => [n, { name: `Dish ${n}`, country: 'Japan', role: 'main', meal: 'either', desc: 'x', fam: 1 }]),
   ),
-  nb: { '1': [[2, 0.37, 'x'], [3, 0.35, 'x'], [4, 0.3, 'x'], [5, 0.28, 'x']] },
+  nb: { '1': [[2, 0.29, 'x'], [3, 0.28, 'x'], [4, 0.27, 'x'], [5, 0.26, 'x']] },
 };
 const base: RankInput = { day: 'mon', minute: 735, liked: [1], tried: [], skip: [], penalties: {} };
 const WK = '2026-12-14#lunch';
@@ -132,14 +132,15 @@ describe('reminders', () => {
 
   it('names the pick Today ranks first, given the same history', () => {
     const shown = { '2026-12-11#lunch': ['1@A', '2@C'] };
-    const top = rankLunch(data, { ...base, recent: recentDishes(WK, { ...none, shown }) }).candidates[0];
+    const past = { ...none, shown };
+    const top = rankLunch(data, { ...base, recent: recentDishes(WK, past), turn: { date: '2026-12-14', ...pastPicks(WK, past) } }).candidates[0];
     expect(planReminders({ ...input, shown })[0].announced).toBe(candidateKey(top.dishId, top.restaurant.name));
   });
 
   it('a dish named by a reminder that already fired rests', () => {
     const p = planReminders({ ...input, now: new Date(2026, 11, 14, 12), announced: { [WK]: '1@A' } });
     expect(p[0].windowKey).toBe('2026-12-15#lunch');
-    expect(p[0].announced).toBe('2@C');
+    expect(p[0].announced).toBe('4@E');
   });
 });
 
@@ -237,7 +238,7 @@ describe('Today screen', () => {
     const mon = await open(storage, 14);
     await another(mon);
     await another(mon);
-    expect(parseShown(storage.data[SHOWN_KEY])).toEqual({ [WK]: ['1@A', '2@C', '3@D'] });
+    expect(parseShown(storage.data[SHOWN_KEY])).toEqual({ [WK]: ['1@A', '3@D', '2@C'] });
     await act(async () => mon.unmount());
 
     const tue = await open(storage, 15);
@@ -252,7 +253,7 @@ describe('Today screen', () => {
     await press(r, 'see-again');
     for (let i = 0; i < 3; i += 1) await another(r);
     const passed = JSON.parse(storage.data[EVENTS_KEY]).filter((e: { action: string }) => e.action === 'another');
-    expect(passed.map((e: { dishId: number }) => e.dishId)).toEqual([1, 2, 3, 1, 2, 3]);
+    expect(passed.map((e: { dishId: number }) => e.dishId)).toEqual([1, 3, 2, 1, 3, 2]);
     await act(async () => r.unmount());
   });
 

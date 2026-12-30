@@ -89,7 +89,7 @@ function ShownMarker({ windowKey, pick, place }: { windowKey: string; pick: stri
 export interface HomeProps {
   /** Changes when a lunch reminder was tapped: the app then shows Today, whatever tab it was on. */
   openToday?: string;
-  /** A lunch window to ask about. */
+  /** A lunch window to ask about; anything after "~" only makes a second tap on the same one count. */
   askAbout?: string;
   /** Straight from onboarding: start on the map and fly to the first pick. */
   arrive?: boolean;
@@ -316,7 +316,7 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
     if (openToday !== undefined) leaveRef.current(TODAY);
   }, [openToday]);
   useEffect(() => {
-    if (askAbout !== undefined) askRef.current(askAbout);
+    if (askAbout !== undefined) askRef.current(askAbout.split('~')[0]);
   }, [askAbout]);
   useEffect(() => {
     if (previewed !== undefined) leaveRef.current(YOU);

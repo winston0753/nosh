@@ -38,12 +38,12 @@ const hours = Object.fromEntries(DAYS.map((d) => [d, [[660, 900]]])) as Record<D
 const PAINTED = 1; // a catalog ID that has a painting
 const UNPAINTED = 900_001;
 const LOVED = 900_020; // known from elsewhere: no restaurant here serves it
-const dish = (name: string, desc: string, country = 'Vietnam') => ({ name, country, role: 'main', meal: 'either', desc, fam: 1 });
+const dish = (name: string, desc: string, country = 'Vietnam') => ({ name, country, role: 'main', meal: 'either', desc, fam: 3 });
 const place = (name: string, d: number) => ({
   name, address: '1 Example St', cuisine: 'x', website: 'https://example.com', hours, offers: [{ d, names: ['x'], price: '13.50' }],
 });
 
-/** The first dish leads, because it has the most familiar rank. */
+/** The first dish leads, because the others are far less known. */
 function pilot(first: number): PilotData {
   const others: [number, ReturnType<typeof dish>][] = [
     [900_010, dish('Test curry', 'Curry over rice.', 'India')],
@@ -181,6 +181,24 @@ describe('every state of Today mounts', () => {
     };
     const r = await open({ storage: memoryStorage({ ...settings({ seeds: [LOVED] }), [EVENTS_KEY]: JSON.stringify([ate]) }) });
     expect(plain(byId(r, 'caption')?.props.children)).toBe('Eats like your test ramen: both built on broth and noodles.');
+  });
+
+  it('on a holiday, says that hours may differ', async () => {
+    const holiday = await open({ clock: () => new Date(2026, 11, 24, 9) });
+    expect(plain(byId(holiday, 'holiday-note')?.props.children)).toBe('Holiday hours may differ. Call first.');
+    expect(byId(holiday, 'go')).toBeDefined();
+    expect(byId(await open(), 'holiday-note')).toBeUndefined();
+  });
+
+  it('a lunch without an answer is offered for a week', async () => {
+    const went = (windowKey: string) => ({
+      id: `${windowKey}:go`, at: '', type: 'response', windowKey, action: 'go', dishId: PAINTED, restaurant: 'Place 0',
+      pick: { dishId: PAINTED, dishName: 'Test noodle soup', restaurant: 'Place 0', address: 'x', website: null, price: null, why: 'x', isNew: true, minute: 735 },
+    });
+    const pill = async (windowKey: string) =>
+      byId(await open({ storage: memoryStorage({ ...settings(), [EVENTS_KEY]: JSON.stringify([went(windowKey)]) }) }), 'pending-banner');
+    expect(await pill('2026-12-07#lunch')).toBeDefined();
+    expect(await pill('2026-12-06#lunch')).toBeUndefined();
   });
 
   it('a pick with a painting, and one without', async () => {

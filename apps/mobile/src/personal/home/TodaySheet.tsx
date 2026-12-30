@@ -7,10 +7,12 @@ import { walkLabel } from '../area/nearby';
 import { countryAdjective, flagEmoji } from '../countries';
 import { formatMinutes, formatPrice } from '../data';
 import { journal, type NoshEvent } from '../events';
+import { HOLIDAY_NOTE, holidayOn } from '../holidays';
 import type { LunchWindow } from '../mealWindow';
 import type { Candidate } from '../rank';
 import { pickCaption, pickClue, titleSize, TRACKING } from '../taste/copy';
-import { MAX_TEXT_SCALE, type RegionKey } from '../taste/theme';
+import { useAccount } from '../source';
+import { INK, MAX_TEXT_SCALE, ORANGE, SHEET, type RegionKey } from '../taste/theme';
 import Txt from '../taste/Txt';
 import type { PilotData } from '../types';
 import type { Today } from '../useToday';
@@ -96,6 +98,8 @@ function Pick(p: Props & { pick: Candidate }) {
   const lunches = journal(events).length;
   const closes = closesAt(pick, lunch, today.minute);
   const walk = walkLabel(pick.km);
+  // With an account, the server has its own rule for holidays.
+  const holiday = useAccount() === null && holidayOn(lunch.date) !== null;
   const facts = [formatPrice(pick.offer.price), closes === null ? null : `till ${short(closes)}`, walk].filter((f) => f !== null);
   return (
     <>
@@ -125,6 +129,13 @@ function Pick(p: Props & { pick: Candidate }) {
           </Pressable>
           {today.canChangeTime && <TimeChip today={today} lunch={lunch} look={look} onPress={onTime} />}
         </View>
+        {holiday && (
+          <View style={styles.note}>
+            <Txt w="semibold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={styles.noteText} testID="holiday-note">
+              {HOLIDAY_NOTE}
+            </Txt>
+          </View>
+        )}
       </View>
       <SlideToGo swipe={swipe} width={room} look={look} dishId={pick.dishId} restaurant={pick.restaurant.name} disabled={today.busy} onGo={onGo} />
     </>
@@ -207,8 +218,10 @@ export default function TodaySheet(props: Props) {
     case 'closed':
       return (
         <Message
-          title="Nothing open"
-          body={`No restaurant in this area is open for lunch at ${formatMinutes(view.at)} on this day, or you’ve passed on every dish.${view.canTryLater ? ' Try another time.' : ''}`}
+          title={view.limits ? 'Nothing fits today' : 'Nothing open'}
+          body={view.limits
+            ? `Places are open at ${formatMinutes(view.at)}, but no dish ${view.hasPasses ? 'you haven’t passed ' : ''}fits your limits: ${view.limits}. Nosh keeps to them. You can change them under You.`
+            : `No restaurant in this area is open for lunch at ${formatMinutes(view.at)} on this day, or you’ve passed on every dish.${view.canTryLater ? ' Try another time.' : ''}`}
           look={look}
           width={width}
         >
@@ -231,6 +244,8 @@ const styles = StyleSheet.create({
   fact: { fontSize: 15, lineHeight: 20 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 40, borderRadius: 20, borderWidth: 1.5, paddingHorizontal: 12 },
   chipText: { fontSize: 13.5 },
+  note: { alignSelf: 'flex-start', borderRadius: 16, borderWidth: 2, borderColor: ORANGE, backgroundColor: SHEET, paddingHorizontal: 12, paddingVertical: 5 },
+  noteText: { fontSize: 14, lineHeight: 18, color: INK },
   start: { alignItems: 'flex-start' },
   message: { gap: 10 },
 });

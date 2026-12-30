@@ -8,14 +8,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { areaById, FIRST_AREA, picksIn } from './area/areas';
+import { areaById, dataIn, FIRST_AREA, picksIn } from './area/areas';
+import { stillAsked } from './checkIn';
 import { DECK_SIZE, hasResponse, shouldReveal, UNDO_SECONDS, undoSecondsLeft } from './deck';
 import { eventIds, pendingConfirmations, sessionFor, tasteInputs, type MealSession, type PickSnapshot } from './events';
+import { isLimited, limitWords } from './limits';
 import { lunchPicks } from './lunchPicks';
-import { LUNCH_LAST_SLOT } from './mealWindow';
+import { localDate, LUNCH_LAST_SLOT } from './mealWindow';
 import { usePersonal } from './PersonalProvider';
-import { candidateKey, type Candidate } from './rank';
-import { recentDishes } from './recent';
+import { candidateKey, topPick, type Candidate, type RankInput } from './rank';
+import { pastPicks, recentDishes } from './recent';
 
 type Toggle = 'not_today' | 'undo_not_today' | 'reset_passes';
 
@@ -45,7 +47,8 @@ export type TodayView =
   | { kind: 'third' }
   /** Plain words and what can be done about it; only the server source has it (D074). */
   | { kind: 'message'; title: string; body: string; actions: TodayAction[] }
-  | { kind: 'closed'; at: number; canTryLater: boolean; hasPasses: boolean };
+  /** `limits`: the user's own, in words, when a dish would be left without them. */
+  | { kind: 'closed'; limits?: string; at: number; canTryLater: boolean; hasPasses: boolean };
 
 export interface TodayAction {
   label: string;
@@ -92,7 +95,7 @@ export interface Today {
 
 /** Null while there is no data. */
 export function useToday(): Today | null {
-  const { nearby: data, distances, holding, area, settings, events, now, lunch, announced, promised, shown, settled, append, updateSettings } = usePersonal();
+  const { nearby: data, everywhere, distances, holding, area, settings, events, now, lunch, announced, promised, shown, settled, append, updateSettings, setOnWay } = usePersonal();
   const wk = lunch.key;
   // The lunch time is set once per window, so the pick does not drift with the
   // clock before lunch.  Once that time has passed it follows the clock, so an
@@ -114,21 +117,33 @@ export function useToday(): Today | null {
   }, [events, wk, data]);
   const taste = useMemo(() => tasteInputs(settings.seeds, events), [settings.seeds, events]);
   const recent = useMemo(() => recentDishes(wk, { shown, announced, events }), [wk, shown, announced, events]);
+  const turn = useMemo(() => ({ date: lunch.date, ...pastPicks(wk, { shown, announced, events }) }), [wk, lunch.date, shown, announced, events]);
+  const rank = useMemo<Omit<RankInput, 'skip' | 'penalties'>>(
+    () => ({ day: lunch.day, minute: arrival, liked: taste.liked, tried: taste.tried, recent, distances, turn }),
+    [lunch.day, arrival, taste, recent, distances, turn],
+  );
   const picks = useMemo(
     () =>
       data.ok
         ? lunchPicks({
             data: data.data,
             windowKey: wk,
-            rank: { day: lunch.day, minute: arrival, liked: taste.liked, tried: taste.tried, recent, distances },
+            rank,
             session,
             shown: { [wk]: [...settled] },
             announced: promised ? { [wk]: promised } : {},
           })
         : { passed: [], open: [] },
-    [data, wk, lunch.day, arrival, taste, recent, distances, session, settled, promised],
+    [data, wk, rank, session, settled, promised],
   );
-  const pending = useMemo(() => pendingConfirmations(events, wk, now)[0] ?? null, [events, wk, now]);
+  const { limits } = settings;
+  const tooLimited = useMemo(
+    () =>
+      picks.open.length === 0 && isLimited(limits) && everywhere.ok &&
+      topPick(dataIn(everywhere.data, area.id), { ...rank, skip: session.skip, penalties: session.penalties }) !== undefined,
+    [picks, limits, everywhere, area.id, rank, session],
+  );
+  const pending = useMemo(() => pendingConfirmations(events, wk, now).find((s) => stillAsked(s.windowKey, localDate(now))) ?? null, [events, wk, now]);
 
   const run = useCallback(async (fn: () => Promise<unknown>): Promise<boolean> => {
     if (busyRef.current) return false;
@@ -186,21 +201,37 @@ export function useToday(): Today | null {
 
   // The undo countdown.  Go is appended only when it runs out.  If the screen
   // closes (or the lunch changes) first, the timers are cleared and nothing is
-  // recorded: an unconfirmed slide is not a Go.
+  // recorded: an unconfirmed slide is not a Go.  One whose time ran out while iOS had
+  // stopped the app is recorded on return, also when its lunch is over by then.
   useEffect(() => {
-    if (!leaving || leaving.committing || leaving.windowKey !== wk) return;
+    if (!leaving || leaving.committing) return;
+    const left = leaving.startedAt + UNDO_SECONDS * 1000 - Date.now();
+    if (leaving.windowKey !== wk && left > 0) {
+      const drop = setTimeout(() => setLeaving(null), 0);
+      return () => clearTimeout(drop);
+    }
     const tick = setInterval(() => setClock(Date.now()), 250);
     const commit = setTimeout(
       () => {
         recordGoRef.current(leaving);
       },
-      Math.max(0, leaving.startedAt + UNDO_SECONDS * 1000 - Date.now()),
+      Math.max(0, left),
     );
     return () => {
       clearInterval(tick);
       clearTimeout(commit);
     };
   }, [leaving, wk]);
+
+  // The question after lunch is scheduled from the slide on: the user may leave before the undo runs out.
+  const wayKey = leaving?.windowKey ?? null;
+  const wayDish = leaving?.candidate.dish.name ?? '';
+  const wayMinute = leaving?.minute ?? 0;
+  useEffect(() => {
+    if (wayKey === null) return;
+    setOnWay({ windowKey: wayKey, dishName: wayDish, minute: wayMinute });
+    return () => setOnWay(null);
+  }, [wayKey, wayDish, wayMinute, setOnWay]);
 
   if (!data.ok) return null;
 
@@ -236,7 +267,7 @@ export function useToday(): Today | null {
   } else if (passed.length >= DECK_SIZE) {
     view = { kind: 'third' };
   } else if (!top) {
-    view = { kind: 'closed', at: arrival, canTryLater: minute < LUNCH_LAST_SLOT, hasPasses: session.skip.length > 0 };
+    view = { kind: 'closed', ...(tooLimited && { limits: limitWords(limits) }), at: arrival, canTryLater: minute < LUNCH_LAST_SLOT, hasPasses: session.skip.length > 0 };
   } else if (
     revealedHere !== wk &&
     shouldReveal({

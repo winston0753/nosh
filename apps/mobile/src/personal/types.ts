@@ -21,6 +21,8 @@ export interface Offer {
   price: string | null;
   /** False when the dish is only a starter there, or only on a dinner or breakfast menu; missing means lunch is fine. */
   lunch?: boolean;
+  /** Food limits that leave it out because of the menu's own words, besides the dish's `no` (D077). */
+  no?: string[];
 }
 
 export interface Restaurant {
@@ -48,6 +50,8 @@ export interface Dish {
   desc: string;
   /** Familiarity 1 (very familiar) … 5; missing means 3. */
   fam?: number;
+  /** Food limits that leave this dish out everywhere. */
+  no?: string[];
 }
 
 /** [otherDishId, similarity 0..1, shared-ingredients reason text]. */
@@ -60,6 +64,8 @@ export interface PilotData {
   ready?: string[];
   /** Who the data comes from, one line each, as the sources ask to be named. */
   credits?: string[];
+  /** The food limits that dishes and offers are marked for; missing means none can be kept. */
+  limits?: string[];
   restaurants: Restaurant[];
   dishes: Record<string, Dish>;
   nb: Record<string, Neighbour[]>;

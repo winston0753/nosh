@@ -1,6 +1,7 @@
 /** expo-notifications glue for the local lunch reminders (no push server). */
 
 import * as Notifications from 'expo-notifications';
+import { applyCheckIns } from './checkIn';
 import { applyReminders, type NotificationsApi, type ReminderSettings } from './reminder';
 import { enqueueReminderWork } from './reminderQueue';
 
@@ -63,6 +64,9 @@ export async function syncReminder(r: ReminderSettings, askPermission: boolean):
 export async function hasNotificationPermission(): Promise<boolean> {
   return (await Notifications.getPermissionsAsync()).granted;
 }
+
+/** Before Erase: no question may come about a lunch that is gone. */
+export const cancelCheckIns = () => enqueueReminderWork(() => applyCheckIns(notificationsApi, []));
 
 let handlerSet = false;
 /** Show the reminder even if the app is open. */

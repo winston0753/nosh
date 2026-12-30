@@ -16,7 +16,7 @@ describe.each([
       expect([source.useLunch, source.useQuestions, source.useReminders, source.useDishFinder].map((f) => f.name)).toEqual(
         isServerSource
           ? ['useServerLunch', 'useServerQuestions', 'useServerReminders', 'useServerSearch']
-          : ['useToday', 'useAfterLunch', 'useReminderSync', 'useDishSearch'],
+          : ['useToday', 'useAfterLunch', 'usePhoneReminders', 'useDishSearch'],
       );
       expect(source.useLunch === server.useServerLunch).toBe(isServerSource);
       expect(source.LOCATION_WORDS.switch).toContain('Your position never leaves the phone');

@@ -3,6 +3,7 @@
 import type { Candidate } from '../rank';
 import type { PilotData } from '../types';
 import { ROAD_MIN } from '../map/atlas';
+import { likeness } from '../variety';
 
 /** The dish the user enjoys that this one eats most like, if any road links them. */
 export function eatsLike(data: PilotData, liked: readonly number[], dishId: number): { id: number; shared: string } | null {
@@ -10,11 +11,11 @@ export function eatsLike(data: PilotData, liked: readonly number[], dishId: numb
   let score = 0;
   for (const id of liked) {
     if (id === dishId) continue;
-    const hit = (data.nb[id] ?? []).find((n) => n[0] === dishId);
     // Earlier dishes win ties, as in the ranking.
-    if (hit && hit[1] >= ROAD_MIN && hit[1] > score && data.dishes[id]) {
-      best = { id, shared: hit[2] };
-      score = hit[1];
+    const hit = likeness(data.nb, id, dishId);
+    if (hit.score >= ROAD_MIN && hit.score > score && data.dishes[id]) {
+      best = { id, shared: hit.shared };
+      score = hit.score;
     }
   }
   return best;
@@ -39,18 +40,20 @@ export function midSentence(name: string): string {
  */
 export function pickCaption(data: PilotData, c: Candidate, liked: readonly number[], lunches: number): string {
   if (liked.includes(c.dishId)) return 'One you already enjoy.';
+  if (lunches > 0 && c.kind === 'broader') return `Something further out. ${c.dish.desc}`;
   const like = lunches > 0 ? likeOf(data, liked, c) : null;
   if (!like) return c.dish.desc;
   const shared = like.shared.slice(0, 2).join(' and ');
-  return `Eats like your ${midSentence(like.name)}${shared ? `: both built on ${shared}` : ''}.`;
+  return `${c.kind === 'adjacent' ? 'A step from' : 'Eats like'} your ${midSentence(like.name)}${shared ? `: both built on ${shared}` : ''}.`;
 }
 
 /** The hint on a face-down pick.  Never names the dish. */
 export function pickClue(data: PilotData, c: Candidate, liked: readonly number[]): string {
   if (liked.includes(c.dishId)) return 'One clue: you already enjoy it.';
+  if (c.kind === 'broader') return 'One clue: it’s further out than the dishes you love.';
   const like = likeOf(data, liked, c);
   return like
-    ? `One clue: it eats like your ${midSentence(like.name)}.`
+    ? `One clue: ${c.kind === 'adjacent' ? 'it’s a step from' : 'it eats like'} your ${midSentence(like.name)}.`
     : 'One dish at one restaurant.';
 }
 
