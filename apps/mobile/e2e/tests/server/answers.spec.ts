@@ -252,6 +252,9 @@ test('6. errors of the server: the tries spread out, and the rest of the app wor
   const pauses = [30, 60, 120, 300, 600, 600];
   for (const pause of pauses) {
     const before = tries().length;
+    // The pause begins when the app has read the reply. A jump of the clock before that would not count for it.
+    await expect.poll(() => tries().at(-1)?.status).toBe(500);
+    await new Promise((done) => setTimeout(done, 300));
     await phone.wait(pause - 5);
     // Everything else is still there.
     await tab(page, 'You').click();
