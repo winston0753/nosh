@@ -1,0 +1,36 @@
+# The restaurants of the browser tests. All invented: no such place, address, menu or price exists.
+# The points are spread around each area's own point in src/personal/area/areas.json.
+# name | area | latitude, longitude | address | cuisine | hours | chain | dish:price ...
+# hours: "usual" (11:00 to 21:00 every day), or day=open-close in minutes; a day left out is closed.
+Paper Lantern Test Kitchen|san-mateo-downtown|37.5662,-122.3236|101 Invented Ave|China|usual||1:14.50 2:15 7:16 10:13.50 238:16.50
+The Borrowed Bowl|san-mateo-downtown|37.5671,-122.3251|12 Make Believe St|Japan|usual||16:17 403:17.50 413:18 436:14
+Made-Up Curry House|san-mateo-downtown|37.5648,-122.3222|77 Fable Ln|India|usual||60:17 64:14.50 992:-
+Somewhere Thai (Invented)|san-mateo-downtown|37.5655,-122.3262|5 Pretend Pl|Thailand|usual||31:15.50 32:15 33:16 602:15.50 615:16.50 628:15.50 59:14
+Nowhere Noodle Co.|san-mateo-downtown|37.5682,-122.3229|240 Invented Ave|Vietnam|usual||38:16 701:15.50 715:15 39:10.50
+Placeholder Pizzeria|san-mateo-downtown|37.5640,-122.3249|8 Example Ct|Italy|mon=690-1260 tue=690-1260 wed=690-1260 thu=690-1260 fri=690-1320 sat=690-1320 sun=690-1260||114:18 116:19.50 1971:18.50
+Example Burger Chain|san-mateo-downtown|37.5667,-122.3219|300 Sample Blvd|United States|usual|chain|147:9.50 1936:10.50 1898:6
+Taqueria Ficticia|san-mateo-downtown|37.5676,-122.3211|19 Make Believe St|Mexico|usual||157:13 161:12.50
+The Imaginary Gyro|san-mateo-downtown|37.5651,-122.3209|41 Fable Ln|Greece|mon=660-840 tue=660-840 wed=660-840 thu=660-840 fri=660-840||133:14 83:14 1213:17
+Unreal Seoul|san-mateo-downtown|37.5660,-122.3270|66 Pretend Pl|South Korea|tue=660-1260 wed=660-1260 thu=660-1260 fri=660-1260 sat=660-1260 sun=660-1260||23:17 24:16 26:22
+Dinner Only Fiction|san-mateo-downtown|37.5645,-122.3238|9 Example Ct|Peru|mon=1020-1320 tue=1020-1320 wed=1020-1320 thu=1020-1320 fri=1020-1380 sat=1020-1380||181:27 1484:31
+Pretend Pho Parlor|burlingame-millbrae|37.5940,-122.3632|15 Sample Blvd|Vietnam|usual||38:15.50 701:15 715:14.50
+Fabled Falafel & Grill|burlingame-millbrae|37.5815,-122.3475|22 Invented Ave|Lebanon|usual||83:13.50 1213:16.50 133:14.50
+Mock Trattoria|burlingame-millbrae|37.5869,-122.3702|3 Fable Ln|Italy|usual||114:17.50 116:20 1971:19
+Dreamt-Up Ramen|burlingame-millbrae|37.5943,-122.3436|88 Make Believe St|Japan|usual||16:16.50 403:17 18:18 440:14.50
+Imagined Spice Room|burlingame-millbrae|37.5823,-122.3468|54 Example Ct|India|usual||60:18 64:15
+The Hypothetical Deli|burlingame-millbrae|37.6001,-122.3633|61 Sample Blvd|United States|usual||1926:14 1925:15 1928:10 1934:16.50 152:15.50
+Supposed Szechuan|burlingame-millbrae|37.5998,-122.3885|7 Pretend Pl|China|usual||1:15 2:15.50 238:16 1962:15.50
+Casa Inventada|burlingame-millbrae|37.5876,-122.3695|90 Invented Ave|Mexico|usual||157:13.50 161:13
+So-Called Sushi|burlingame-millbrae|37.5936,-122.3441|33 Fable Ln|Japan|usual||155:18.50 471:17 413:17.50 22:9
+Theoretical Thai|san-mateo|37.5470,-122.3052|400 Example Ct|Thailand|usual||31:14.50 33:15 628:15 602:15
+Phantom Fish & Chips|san-mateo|37.5411,-122.2865|2 Make Believe St|United Kingdom|usual||135:18
+Would-Be Bulgogi|san-mateo|37.5476,-122.3307|71 Sample Blvd|South Korea|usual||26:21 23:16 24:15.50
+Notional Noodles|san-mateo|37.5583,-122.3517|14 Fable Ln|China|usual||238:15.50 10:13 1962:15 2:14.50
+Alleged Adobo|san-mateo|37.5400,-122.2859|28 Invented Ave|Philippines|usual||761:15.50
+Conjured Kitchen|san-mateo|37.5479,-122.3311|35 Pretend Pl|Ethiopia|usual||101:18
+Example Burger Chain East|san-mateo|37.5601,-122.2921|500 Sample Blvd|United States|usual|chain|147:9.50 1936:10.50 1898:6
+Make-Believe Melts|san-mateo|37.5595,-122.2917|6 Example Ct|United States|usual||1925:14.50 1928:9.50 152:15 1934:16
+Sham Shawarma|san-mateo|37.5480,-122.3049|17 Make Believe St|Lebanon|usual||83:13 1213:16
+Fogbound Fiction Cafe|daly-city|37.7036,-122.4522|1 Invented Ave|Philippines|usual||761:14.50 10:12.50
+Nonesuch Noodle Bar|daly-city|37.7028,-122.4515|29 Fable Ln|Vietnam|usual||38:14.50 701:14
+Unfounded Udon|daly-city|37.6990,-122.4702|48 Sample Blvd|Japan|usual||413:16.50 440:13.50 471:16

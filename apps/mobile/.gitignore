@@ -8,3 +8,9 @@ expo-env.d.ts
 # Never commit it: the repository is public.  The repository-root .easignore
 # deliberately does NOT list it, so EAS cloud builds still include it.
 /assets/pilot/
+# The browser tests (e2e/README.md): builds, reports, logs and pictures
+/e2e/.dist/
+/e2e/.report/
+/e2e/.results/
+/e2e/.run/
+/e2e/screenshots/

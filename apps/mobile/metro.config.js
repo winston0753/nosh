@@ -38,4 +38,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return context.resolveRequest(context, moduleName, platform);
 };
 
+// The browser tests only (e2e/README.md): stand-ins for what a browser does not have.
+if (process.env.NOSH_E2E === '1') require('./e2e/web/metro')(config);
+
 module.exports = config;
