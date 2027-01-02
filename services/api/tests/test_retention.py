@@ -71,15 +71,16 @@ def test_the_day_is_counted_in_utc() -> None:
 
 
 def test_the_log_line_says_what_will_happen_and_when() -> None:
-    assert "no end date set" in describe(RetentionReport(plan=None))
+    assert describe(RetentionReport(plan=None)) == "no end date set"
     plan = plan_deletion(LONG_AGO, END, LONG_AGO)
     line = describe(RetentionReport(plan=plan))
     assert "end date 2030-01-01, deletion due on 2030-04-01" in line
     assert "allowed from 2029-01-08 00:00 UTC" in line
     assert "ran" not in line
-    done = DeletionResult(users=3, identities_left=1, failed=0)
-    assert "users: 3, sign-in identities that could not be deleted: 1" in describe(
-        RetentionReport(plan=plan, result=done)
+    done = DeletionResult(users=3, identities_deleted=1, identities_not_found=1, identities_left=1)
+    assert (
+        "users: 3, sign-in identities deleted: 1, not found: 1, could not be deleted: 1"
+        in describe(RetentionReport(plan=plan, result=done))
     )
 
 
@@ -176,13 +177,58 @@ async def test_background_goes_on_after_an_error(
     assert "secret-host" not in caplog.text
 
 
-async def test_background_ends_after_one_check_without_a_date(
-    checks: list[dict], caplog: pytest.LogCaptureFixture
+async def test_without_a_date_the_record_goes_at_once_and_is_retried(
+    checks: list[dict], caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     caplog.set_level(logging.INFO)
-    await asyncio.wait_for(background.watch_retention(None), timeout=5)
-    assert [call["end_date"] for call in checks] == [None]
-    assert "no end date set" in caplog.text
+    outcomes: list[object] = [OSError("secret-host"), OSError("secret-host"), END]
+    waits: list[float] = []
+
+    async def forget(engine: object) -> object:
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    async def sleep(seconds: float) -> None:
+        assert len(outcomes) < 3, "it must try before it waits"
+        waits.append(seconds)
+
+    monkeypatch.setattr(background, "FIRST_CHECK_SECONDS", 30)
+    monkeypatch.setattr(background, "forget_end_date", forget)
+    monkeypatch.setattr(background.asyncio, "sleep", sleep)
+    await background.watch_retention(None)
+    assert waits == [30, 60]
+    assert checks == []
+    assert caplog.messages[0] == "Pilot retention: no end date set"
+    assert caplog.messages[-1] == "Pilot retention: the earlier end date 2030-01-01 was removed"
+    assert "secret-host" not in caplog.text
+
+
+async def test_without_a_record_nothing_is_said_to_be_removed(
+    checks: list[dict], caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    async def forget(engine: object) -> None: ...
+
+    monkeypatch.setattr(background, "forget_end_date", forget)
+    await background.watch_retention(None)
+    assert caplog.messages == ["Pilot retention: no end date set"]
+
+
+@pytest.mark.parametrize(
+    ("result", "level"),
+    [
+        (None, logging.INFO),
+        (DeletionResult(users=2, identities_deleted=1, identities_not_found=1), logging.INFO),
+        (DeletionResult(users=2, identities_not_found=2), logging.WARNING),
+        (DeletionResult(users=2, identities_not_found=1, identities_left=1), logging.ERROR),
+        (DeletionResult(users=1, failed=1), logging.ERROR),
+    ],
+)
+def test_what_needs_a_look_stands_out_in_the_log(result: DeletionResult | None, level: int) -> None:
+    assert background._level(RetentionReport(plan=None, result=result)) == level
 
 
 def test_the_app_starts_the_task_and_stops_it(app, monkeypatch: pytest.MonkeyPatch) -> None:

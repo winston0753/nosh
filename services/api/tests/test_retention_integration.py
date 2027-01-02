@@ -5,11 +5,12 @@ The checks commit, and delete every user in it.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -20,14 +21,21 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engin
 
 from app.auth.admin import IdentityAdmin, IdentityDeletionError
 from app.catalog.models import Dish
+from app.config import get_settings
 from app.core.database import Base, get_db
 from app.main import create_app
 from app.menus.models import MenuItem
 from app.notifications.models import DeviceToken
 from app.offerings.models import DishOffering
 from app.places.models import Place
+from app.retention import background
 from app.retention.models import PilotRetention
-from app.retention.service import DeletionResult, RetentionReport, check_retention
+from app.retention.service import (
+    DeletionResult,
+    RetentionReport,
+    check_retention,
+    forget_end_date,
+)
 from app.users.models import Profile
 from app.users.service import list_user_ids
 from tests.conftest import DB_SYNC_URL, DB_URL
@@ -49,10 +57,11 @@ class FakeAdmin:
 
     async def check_access(self, user_id: uuid.UUID) -> None: ...
 
-    async def delete_identity(self, user_id: uuid.UUID) -> None:
+    async def delete_identity(self, user_id: uuid.UUID) -> bool:
         if user_id in self.broken:
             raise self.broken[user_id]
         self.deleted.append(user_id)
+        return True
 
 
 @pytest_asyncio.fixture
@@ -115,6 +124,24 @@ async def _record(engine: AsyncEngine) -> PilotRetention | None:
         return await db.scalar(select(PilotRetention))
 
 
+def _counts(record: PilotRetention) -> tuple[int | None, ...]:
+    """Identities deleted, not found and left, and users that failed."""
+    return (
+        record.last_run_identities_deleted,
+        record.last_run_identities_not_found,
+        record.last_run_identities_left,
+        record.last_run_failed,
+    )
+
+
+async def _assert_only_empty_profiles(engine: AsyncEngine, user_ids: Iterable[uuid.UUID]) -> None:
+    async with AsyncSession(engine) as db:
+        for user_id in user_ids:
+            owned = await _rows_owned_by(db, user_id)
+            assert owned.pop("profiles") == 1
+            assert not any(owned.values())
+
+
 async def _shared_rows(engine: AsyncEngine) -> list[int]:
     async with AsyncSession(engine) as db:
         return [
@@ -134,7 +161,7 @@ async def test_everyone_and_everything_goes_when_due(
 
     report = await _check(engine, DUE, admin=admin)
 
-    assert report.result == DeletionResult(users=4, identities_left=0, failed=0)
+    assert report.result == DeletionResult(users=4, identities_deleted=4)
     assert sorted(admin.deleted) == sorted(users.values())
     async with AsyncSession(engine) as db:
         for user_id in users.values():
@@ -147,11 +174,11 @@ async def test_everyone_and_everything_goes_when_due(
     assert record is not None
     assert (record.end_date, record.first_seen_at) == (END, SET)
     assert (record.last_run_at, record.last_run_users) == (DUE, 4)
-    assert (record.last_run_identities_left, record.last_run_failed) == (0, 0)
+    assert _counts(record) == (4, 0, 0, 0)
 
     # The next day there is nobody left, and the record of the deletion stays.
     again = await _check(engine, DUE + timedelta(days=1), admin=admin)
-    assert again.result == DeletionResult(users=0, identities_left=0, failed=0)
+    assert again.result == DeletionResult(users=0)
     assert len(admin.deleted) == 4
     record = await _record(engine)
     assert record is not None and record.last_run_users == 4
@@ -170,6 +197,7 @@ async def test_nothing_happens_without_a_date(
     admin = FakeAdmin()
     report = await _check(engine, DUE, end_date=None, admin=admin)
     assert (report.plan, report.result) == (None, None)
+    assert await forget_end_date(engine) is None
     assert await _record(engine) is None
     assert await _user_ids(engine) == set(users.values())
     assert admin.deleted == []
@@ -200,9 +228,13 @@ async def test_nothing_goes_before_ninety_days_or_within_the_week(
     assert done.result is not None and done.result.users == 4
 
 
-async def test_unsetting_the_date_forgets_it(engine: AsyncEngine, clean: None) -> None:
+async def test_unsetting_the_date_forgets_it(
+    engine: AsyncEngine, clean: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     await _check(engine, SET)
-    await _check(engine, SET + timedelta(days=1), end_date=None)
+    monkeypatch.setattr(background, "get_engine", lambda: engine)
+    # At once: a wait here would be 30 seconds.
+    await asyncio.wait_for(background.watch_retention(None), timeout=10)
     assert await _record(engine) is None
     await _check(engine, DUE)
     record = await _record(engine)
@@ -219,7 +251,9 @@ async def test_one_failure_does_not_stop_the_others_and_a_rerun_finishes(
     }
     await _check(engine, SET)
     report = await _check(engine, DUE, admin=admin)
-    assert report.result == DeletionResult(users=4, identities_left=1, failed=1)
+    assert report.result == DeletionResult(
+        users=4, identities_deleted=2, identities_left=1, failed=1
+    )
     assert set(admin.deleted) == {users["schedule"], users["orphan"]}
     assert str(users["bare"]) not in caplog.text
 
@@ -232,7 +266,7 @@ async def test_one_failure_does_not_stop_the_others_and_a_rerun_finishes(
 
     admin.broken = {}
     report = await _check(engine, DUE + timedelta(days=1), admin=admin)
-    assert report.result == DeletionResult(users=2, identities_left=0, failed=0)
+    assert report.result == DeletionResult(users=2, identities_deleted=2)
     assert set(admin.deleted) == set(users.values())
     assert await _user_ids(engine) == set()
 
@@ -242,12 +276,8 @@ async def test_without_a_key_the_product_data_still_goes(
 ) -> None:
     await _check(engine, SET)
     report = await _check(engine, DUE, admin=None)
-    assert report.result == DeletionResult(users=4, identities_left=4, failed=0)
-    async with AsyncSession(engine) as db:
-        for user_id in users.values():
-            owned = await _rows_owned_by(db, user_id)
-            assert owned.pop("profiles") == 1
-            assert not any(owned.values())
+    assert report.result == DeletionResult(users=4, identities_left=4)
+    await _assert_only_empty_profiles(engine, users.values())
     record = await _record(engine)
     assert record is not None and record.last_run_identities_left == 4
 
@@ -266,18 +296,147 @@ async def test_a_second_run_at_the_same_time_does_nothing(
     reports: list[RetentionReport] = []
 
     class Overlapping(FakeAdmin):
-        async def delete_identity(self, user_id: uuid.UUID) -> None:
+        async def delete_identity(self, user_id: uuid.UUID) -> bool:
             # In the middle of the first run, another machine starts its own.
             reports.append(await _check(engine, DUE, admin=second))
-            await admin.delete_identity(user_id)
+            return await admin.delete_identity(user_id)
 
     first = await _check(engine, DUE, admin=Overlapping())
-    assert first.result == DeletionResult(users=4, identities_left=0, failed=0)
+    assert first.result == DeletionResult(users=4, identities_deleted=4)
     assert len(reports) == 4
     assert all(report.busy and report.result is None for report in reports)
     assert second.deleted == []
     # The lock is free again.
     assert not (await _check(engine, DUE, admin=admin)).busy
+
+
+@pytest.mark.parametrize("error", [IdentityDeletionError(), TimeoutError()])
+async def test_a_broken_auth_service_keeps_no_product_data(
+    engine: AsyncEngine, users: dict[str, uuid.UUID], error: Exception
+) -> None:
+    admin = FakeAdmin()
+    admin.broken = dict.fromkeys(users.values(), error)
+    await _check(engine, SET)
+    report = await _check(engine, DUE, admin=admin)
+    assert report.result is not None and not report.result.complete
+    await _assert_only_empty_profiles(engine, users.values())
+
+
+async def test_a_run_stopped_midway_is_finished_by_the_next(
+    engine: AsyncEngine, users: dict[str, uuid.UUID]
+) -> None:
+    """A shutdown while Supabase Auth hangs on the second user."""
+    reached = asyncio.Event()
+
+    class Hanging(FakeAdmin):
+        async def delete_identity(self, user_id: uuid.UUID) -> bool:
+            if self.deleted:
+                reached.set()
+                await asyncio.Event().wait()
+            return await super().delete_identity(user_id)
+
+    first = Hanging()
+    await _check(engine, SET)
+    run = asyncio.create_task(_check(engine, DUE, admin=first))
+    await asyncio.wait_for(reached.wait(), timeout=10)
+    # Nobody waits for Auth: the product data of all four is already gone.
+    left = set(users.values()) - set(first.deleted)
+    assert len(left) == 3
+    await _assert_only_empty_profiles(engine, left)
+    run.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await run
+
+    record = await _record(engine)
+    assert record is not None
+    assert (record.last_run_at, record.last_run_users) == (DUE, 4)
+    assert _counts(record) == (None, None, None, None)
+    async with engine.connect() as conn:
+        locks = text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'")
+        assert await conn.scalar(locks) == 0
+
+    second = FakeAdmin()
+    report = await _check(engine, DUE + timedelta(hours=1), admin=second)
+    assert report.result == DeletionResult(users=3, identities_deleted=3)
+    assert set(second.deleted) == left
+    assert await _user_ids(engine) == set()
+
+
+async def test_losing_the_lock_does_not_hide_what_was_done(
+    engine: AsyncEngine, users: dict[str, uuid.UUID], caplog: pytest.LogCaptureFixture
+) -> None:
+    class CutsTheLock(FakeAdmin):
+        async def delete_identity(self, user_id: uuid.UUID) -> bool:
+            if not self.deleted:
+                async with engine.connect() as conn:
+                    await conn.execute(
+                        text(
+                            "SELECT pg_terminate_backend(pid) FROM pg_locks "
+                            "WHERE locktype = 'advisory'"
+                        )
+                    )
+            return await super().delete_identity(user_id)
+
+    await _check(engine, SET)
+    report = await _check(engine, DUE, admin=CutsTheLock())
+    assert report.result == DeletionResult(users=4, identities_deleted=4)
+    record = await _record(engine)
+    assert record is not None and _counts(record) == (4, 0, 0, 0)
+    assert "the lock was lost" in caplog.text
+    # The lost connection is not kept, and the next check gets the lock.
+    assert engine.pool.checkedout() == 0
+    assert not (await _check(engine, DUE, admin=FakeAdmin())).busy
+
+
+async def test_identities_that_supabase_does_not_know_are_counted_apart(
+    engine: AsyncEngine, users: dict[str, uuid.UUID]
+) -> None:
+    class OtherProject(FakeAdmin):
+        async def delete_identity(self, user_id: uuid.UUID) -> bool:
+            return False
+
+    await _check(engine, SET)
+    report = await _check(engine, DUE, admin=OtherProject())
+    assert report.result == DeletionResult(users=4, identities_not_found=4)
+    assert report.result.complete and report.result.found_no_identity
+    record = await _record(engine)
+    assert record is not None and _counts(record) == (0, 4, 0, 0)
+    assert await _user_ids(engine) == set()
+
+
+async def test_the_job_names_its_targets_and_warns_about_the_project(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from app.retention.service import plan_deletion
+    from jobs.delete_after_pilot import delete as job
+
+    result = DeletionResult(users=2, identities_not_found=2)
+
+    async def check(engine: object, *, apply: bool, **_: object) -> RetentionReport:
+        plan = plan_deletion(DUE, END, SET)
+        return RetentionReport(plan=plan, result=result if apply else None)
+
+    for name, value in {
+        "DATABASE_URL": "postgresql://someone:s3cret@db.example.co:5432/nosh_test",
+        "SUPABASE_URL": "https://project.supabase.co",
+        "SUPABASE_SERVICE_ROLE_KEY": "k3y",
+        "AUTH_LOCAL_DEV": "false",
+        "PILOT_END_DATE": str(END),
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(job, "check_retention", check)
+    get_settings.cache_clear()
+    try:
+        for arguments in ([], ["--apply"]):
+            monkeypatch.setattr(sys, "argv", ["delete", *arguments])
+            await job.main()
+            out = capsys.readouterr().out
+            assert "Database: nosh_test on db.example.co\nSupabase: project.supabase.co\n" in out
+            assert not any(secret in out for secret in ("someone", "s3cret", "k3y"))
+            warning = "WARNING: 0 sign-in identities deleted, 2 not found"
+            assert (warning in out) is bool(arguments)
+    finally:
+        get_settings.cache_clear()
 
 
 async def test_a_new_personal_table_is_found_without_a_list(
@@ -342,7 +501,7 @@ async def test_the_job_only_reports_without_apply(
 
     ran = _job("--apply", PILOT_END_DATE=ended)
     assert ran.returncode == 1
-    assert "sign-in identities that could not be deleted: 4" in ran.stderr
+    assert "could not be deleted: 4" in ran.stderr
     async with AsyncSession(engine) as db:
         assert await db.scalar(text("SELECT count(*) FROM suggestion_sessions")) == 0
     for output in (report, applied, due, ran):

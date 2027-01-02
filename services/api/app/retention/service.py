@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 
@@ -16,10 +18,15 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.auth.admin import IdentityAdmin, get_identity_admin
+from app.auth.admin import IdentityAdmin, IdentityDeletionError, get_identity_admin
 from app.core.errors import NoshError
 from app.retention.models import PilotRetention
-from app.users.service import count_personal_rows, delete_user_after_pilot, list_user_ids
+from app.users.service import (
+    count_personal_rows,
+    delete_all_but_id,
+    delete_product_data,
+    list_user_ids,
+)
 
 # What the privacy policy promises.
 RETENTION = timedelta(days=90)
@@ -46,14 +53,23 @@ class DeletionPlan:
 @dataclass(frozen=True)
 class DeletionResult:
     users: int
+    # Supabase deleted these sign-in identities now.
+    identities_deleted: int = 0
+    # Supabase does not know these.  They count as gone, but it may be the wrong project.
+    identities_not_found: int = 0
     # Users whose product data is gone but whose sign-in identity is not.
-    identities_left: int
+    identities_left: int = 0
     # Users whose deletion stopped with an error.  The next run tries them again.
-    failed: int
+    failed: int = 0
 
     @property
     def complete(self) -> bool:
         return not (self.identities_left or self.failed)
+
+    @property
+    def found_no_identity(self) -> bool:
+        """None was deleted but some were not found, as in another Supabase project."""
+        return bool(self.identities_not_found) and not self.identities_deleted
 
 
 @dataclass(frozen=True)
@@ -101,7 +117,7 @@ def describe(report: RetentionReport) -> str:
     if report.busy:
         return "another check is running, so this one did nothing"
     if plan is None:
-        return "no end date set, so nothing is ever deleted"
+        return "no end date set"
     allowed = (
         f"allowed from {plan.allowed_from.astimezone(UTC):%Y-%m-%d %H:%M} UTC at the earliest"
         if plan.allowed_from
@@ -115,7 +131,8 @@ def describe(report: RetentionReport) -> str:
 
 def describe_result(result: DeletionResult) -> str:
     return (
-        f"users: {result.users}, sign-in identities that could not be deleted: "
+        f"users: {result.users}, sign-in identities deleted: {result.identities_deleted}, "
+        f"not found: {result.identities_not_found}, could not be deleted: "
         f"{result.identities_left}, users not finished because of an error: {result.failed}"
     )
 
@@ -128,6 +145,12 @@ def find_identity_admin() -> IdentityAdmin | None:
         return None
 
 
+async def forget_end_date(engine: AsyncEngine) -> date | None:
+    """Remove the record, because no date is set any more.  Returns the date it had."""
+    async with AsyncSession(engine) as db, db.begin():
+        return await db.scalar(delete(PilotRetention).returning(PilotRetention.end_date))
+
+
 async def check_retention(
     engine: AsyncEngine,
     *,
@@ -138,52 +161,64 @@ async def check_retention(
 ) -> RetentionReport:
     """Record the end date, and delete everyone's data if that is due.
 
-    Without ``apply`` it only reads and reports.  Repeating it is safe: a run finishes
-    what an earlier one left, and deletes what was added since.
+    Without ``apply`` it only reads and reports, and without a date it does nothing.
+    Repeating it is safe: a run finishes what an earlier one left, and deletes what was
+    added since.
     """
     if end_date is None:
-        if apply:
-            async with AsyncSession(engine) as db, db.begin():
-                await db.execute(delete(PilotRetention))
         return RetentionReport(plan=None)
+    if not apply:
+        return (await _look(engine, end_date, now, record=False))[0]
 
-    # The lock lasts as long as this connection's transaction, whatever the sessions
-    # below commit, and goes with the connection if the server dies.
-    async with engine.connect() as guard:
-        if apply and not await guard.scalar(select(func.pg_try_advisory_xact_lock(_LOCK_KEY))):
+    async with _only_one_run(engine) as alone:
+        if not alone:
             return RetentionReport(plan=plan_deletion(now, end_date, None), busy=True)
-        async with AsyncSession(engine) as db:
-            recorded = (
-                await db.execute(select(PilotRetention.end_date, PilotRetention.first_seen_at))
-            ).one_or_none()
-            first_seen_at = None
-            if recorded is not None and recorded.end_date == end_date:
-                first_seen_at = recorded.first_seen_at
-            elif apply:
-                await _record(db, end_date, now)
-                first_seen_at = now
-            user_ids = await list_user_ids(db)
-            report = RetentionReport(
-                plan=plan_deletion(now, end_date, first_seen_at),
-                recorded_date=recorded.end_date if recorded else None,
-                users=len(user_ids),
-                rows=await count_personal_rows(db),
-            )
-        if not apply or report.plan is None or not report.plan.is_due:
+        report, user_ids = await _look(engine, end_date, now, record=True)
+        if report.plan is None or not report.plan.is_due:
             return report
+        return replace(report, result=await _delete_users(engine, user_ids, identity_admin, now))
 
-        result = await _delete_users(engine, user_ids, identity_admin)
-        if result.users:
-            async with AsyncSession(engine) as db, db.begin():
-                await db.execute(
-                    update(PilotRetention).values(
-                        last_run_at=now,
-                        last_run_users=result.users,
-                        last_run_identities_left=result.identities_left,
-                        last_run_failed=result.failed,
-                    )
-                )
-        return replace(report, result=result)
+
+@asynccontextmanager
+async def _only_one_run(engine: AsyncEngine) -> AsyncIterator[bool]:
+    """Hold the lock on a connection of its own.  Gives False if another run has it.
+
+    The lock lasts as long as that connection's transaction, whatever other sessions
+    commit, and goes with the connection if the server dies.
+    """
+    guard = await engine.connect()
+    try:
+        yield bool(await guard.scalar(select(func.pg_try_advisory_xact_lock(_LOCK_KEY))))
+    finally:
+        try:
+            await guard.close()
+        except Exception as exc:
+            # The connection was lost, and the lock with it.  What the run did stands.
+            logger.warning("Pilot retention: the lock was lost: %s", type(exc).__name__)
+
+
+async def _look(
+    engine: AsyncEngine, end_date: date, now: datetime, *, record: bool
+) -> tuple[RetentionReport, list[uuid.UUID]]:
+    """Read the state, and with ``record`` store a date not seen before."""
+    async with AsyncSession(engine) as db:
+        recorded = (
+            await db.execute(select(PilotRetention.end_date, PilotRetention.first_seen_at))
+        ).one_or_none()
+        first_seen_at = None
+        if recorded is not None and recorded.end_date == end_date:
+            first_seen_at = recorded.first_seen_at
+        elif record:
+            await _record(db, end_date, now)
+            first_seen_at = now
+        user_ids = await list_user_ids(db)
+        report = RetentionReport(
+            plan=plan_deletion(now, end_date, first_seen_at),
+            recorded_date=recorded.end_date if recorded else None,
+            users=len(user_ids),
+            rows=await count_personal_rows(db),
+        )
+    return report, user_ids
 
 
 async def _record(db: AsyncSession, end_date: date, now: datetime) -> None:
@@ -194,16 +229,81 @@ async def _record(db: AsyncSession, end_date: date, now: datetime) -> None:
 
 
 async def _delete_users(
-    engine: AsyncEngine, user_ids: list[uuid.UUID], identity_admin: IdentityAdmin | None
+    engine: AsyncEngine,
+    user_ids: list[uuid.UUID],
+    identity_admin: IdentityAdmin | None,
+    now: datetime,
 ) -> DeletionResult:
-    """Delete one user at a time, so that an error with one does not keep the others."""
-    identities_left = failed = 0
+    """Delete everyone's product data, and only then the sign-in identities.
+
+    In this order a slow or broken Supabase Auth keeps nobody's product data.  Each user
+    has their own transactions, so that an error with one does not keep the others.
+    """
+    if not user_ids:
+        return DeletionResult(users=0)
+    async with AsyncSession(engine) as db, db.begin():
+        await db.execute(
+            update(PilotRetention).values(
+                last_run_at=now,
+                last_run_users=len(user_ids),
+                last_run_identities_deleted=None,
+                last_run_identities_not_found=None,
+                last_run_identities_left=None,
+                last_run_failed=None,
+            )
+        )
+
+    failed = 0
+    emptied: list[uuid.UUID] = []
     for user_id in user_ids:
         try:
             async with AsyncSession(engine) as db:
-                if not await delete_user_after_pilot(db, user_id, identity_admin):
-                    identities_left += 1
+                await delete_all_but_id(db, user_id)
+            emptied.append(user_id)
         except Exception as exc:
             failed += 1
-            logger.error("Pilot retention: one user's deletion failed: %s", type(exc).__name__)
-    return DeletionResult(users=len(user_ids), identities_left=identities_left, failed=failed)
+            _log_failure(exc)
+
+    deleted = not_found = left = 0
+    for user_id in emptied:
+        if identity_admin is None:
+            left += 1
+            continue
+        try:
+            if await identity_admin.delete_identity(user_id):
+                deleted += 1
+            else:
+                not_found += 1
+            async with AsyncSession(engine) as db:
+                # The empty profile, and whatever was written since.
+                await delete_product_data(db, user_id)
+        except IdentityDeletionError:
+            left += 1
+        except Exception as exc:
+            failed += 1
+            _log_failure(exc)
+
+    result = DeletionResult(
+        users=len(user_ids),
+        identities_deleted=deleted,
+        identities_not_found=not_found,
+        identities_left=left,
+        failed=failed,
+    )
+    try:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(
+                update(PilotRetention).values(
+                    last_run_identities_deleted=deleted,
+                    last_run_identities_not_found=not_found,
+                    last_run_identities_left=left,
+                    last_run_failed=failed,
+                )
+            )
+    except Exception as exc:  # The deletion is done: still report it.
+        logger.error("Pilot retention: the counts were not saved: %s", type(exc).__name__)
+    return result
+
+
+def _log_failure(exc: Exception) -> None:
+    logger.error("Pilot retention: one user's deletion failed: %s", type(exc).__name__)

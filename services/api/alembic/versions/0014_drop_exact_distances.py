@@ -14,7 +14,9 @@ and are left: the app has only ever sent its fixed placeholder point, so they sa
 nothing about a person.
 
 A server older than this change runs on the result.  It shows 0.0 km for a restaurant
-without a stored distance.
+without a stored distance.  Until the new server takes over, the old one can still
+write distances for a restaurant session opened in those seconds.  The new one drops
+them from a queue it uses; a proposal already written keeps its own.
 
 Downgrade
 ---------
@@ -36,13 +38,16 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.execute(
         "UPDATE proposals SET candidate_snapshot = candidate_snapshot - 'distance_meters' "
-        "WHERE jsonb_exists(candidate_snapshot, 'distance_meters')"
+        "WHERE jsonb_typeof(candidate_snapshot) = 'object' "
+        "AND jsonb_exists(candidate_snapshot, 'distance_meters')"
     )
     op.execute(
         "UPDATE suggestion_sessions SET candidate_queue = ("
-        "SELECT jsonb_agg(entry #- '{snapshot,distance_meters}' ORDER BY position) "
+        "SELECT jsonb_agg(CASE WHEN jsonb_typeof(entry -> 'snapshot') = 'object' "
+        "THEN entry #- '{snapshot,distance_meters}' ELSE entry END ORDER BY position) "
         "FROM jsonb_array_elements(candidate_queue) WITH ORDINALITY AS queued (entry, position)) "
-        "WHERE jsonb_path_exists(candidate_queue, '$[*].snapshot.distance_meters')"
+        "WHERE jsonb_typeof(candidate_queue) = 'array' "
+        "AND jsonb_path_exists(candidate_queue, '$[*].snapshot.distance_meters')"
     )
 
 

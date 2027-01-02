@@ -592,9 +592,18 @@ async def _rank_candidates(
         )
 
 
+def _without_distance(entry: dict[str, object]) -> dict[str, object]:
+    """Drop the exact distance from an entry that a server before D079 wrote."""
+    snapshot = entry["snapshot"]
+    if not isinstance(snapshot, dict) or "distance_meters" not in snapshot:
+        return entry
+    kept = {key: value for key, value in snapshot.items() if key != "distance_meters"}
+    return {**entry, "snapshot": kept}
+
+
 async def _advance(db: AsyncSession, session: SuggestionSession) -> Proposal | None:
     """Turn the next queued candidate into a proposal, or return None if empty."""
-    queue = list(session.candidate_queue)
+    queue = [_without_distance(entry) for entry in session.candidate_queue]
     if not queue:
         return None
     entry = queue[0]

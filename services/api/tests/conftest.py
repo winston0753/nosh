@@ -69,6 +69,15 @@ def auth_headers(user_id: uuid.UUID) -> dict[str, str]:
     return {"Authorization": f"Bearer {user_id}"}
 
 
+@pytest.fixture(autouse=True)
+def no_retention_task(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An app started by a test must not touch a database by itself (D079)."""
+
+    async def nothing(end_date: object) -> None: ...
+
+    monkeypatch.setattr("app.main.watch_retention", nothing)
+
+
 @pytest.fixture
 def app():
     os.environ["AUTH_LOCAL_DEV"] = "true"

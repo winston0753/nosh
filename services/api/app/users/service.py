@@ -154,27 +154,15 @@ async def delete_account(
         ) from exc
 
 
-async def delete_user_after_pilot(
-    db: AsyncSession, user_id: uuid.UUID, identity_admin: IdentityAdmin | None
-) -> bool:
-    """Delete the user's product data and then the sign-in identity, as the pilot is over.
+async def delete_all_but_id(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Delete the user's product data but leave an empty profile, and commit (D079).
 
-    Returns whether the identity is gone.  Unlike ``delete_account`` it does not fail
-    closed (D079): without ``identity_admin``, or when Supabase refuses, the product
-    data goes all the same.  An empty profile then stays, because the user's ID is the
-    only way a later run can find the identity that is left.
+    For the deletion after the pilot: the ID is the only way that it, or a later run,
+    can find the sign-in identity.  ``delete_product_data`` then removes the profile.
     """
     await _delete_rows(db, user_id)
     await db.execute(pg_insert(Profile).values(user_id=user_id).on_conflict_do_nothing())
     await db.commit()
-    if identity_admin is None:
-        return False
-    try:
-        await identity_admin.delete_identity(user_id)
-    except IdentityDeletionError:
-        return False
-    await delete_product_data(db, user_id)
-    return True
 
 
 def _personal_tables() -> list[Table]:

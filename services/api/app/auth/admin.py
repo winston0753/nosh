@@ -38,10 +38,11 @@ class IdentityAdmin(Protocol):
         """
         ...
 
-    async def delete_identity(self, user_id: uuid.UUID) -> None:
+    async def delete_identity(self, user_id: uuid.UUID) -> bool:
         """Delete the sign-in identity.  Succeeds if it is already gone.
 
-        Raises IdentityDeletionError when deletion is not confirmed.
+        Returns False if Supabase does not know it: it was deleted before, or this is
+        another project.  Raises IdentityDeletionError when deletion is not confirmed.
         """
         ...
 
@@ -78,7 +79,7 @@ class SupabaseIdentityAdmin:
         logger.warning("Identity admin check failed: HTTP %d", response.status_code)
         raise IdentityAdminUnavailableError
 
-    async def delete_identity(self, user_id: uuid.UUID) -> None:
+    async def delete_identity(self, user_id: uuid.UUID) -> bool:
         try:
             async with httpx.AsyncClient(
                 transport=self._transport, timeout=_TIMEOUT_SECONDS
@@ -94,8 +95,10 @@ class SupabaseIdentityAdmin:
             logger.warning("Identity deletion failed: %s", type(exc).__name__)
             raise IdentityDeletionError from exc
 
-        if response.is_success or _is_user_not_found(response):
-            return
+        if response.is_success:
+            return True
+        if _is_user_not_found(response):
+            return False
         logger.warning("Identity deletion failed: HTTP %d", response.status_code)
         raise IdentityDeletionError
 

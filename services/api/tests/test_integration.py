@@ -1907,6 +1907,40 @@ async def test_stored_suggestions_say_only_which_grid_cell_was_used(client, db):
 
 
 @pytest.mark.integration
+async def test_a_queue_from_an_older_server_loses_its_distances(client, db):
+    """The old server can still write them while migration 0014 is already done (D079)."""
+    from sqlalchemy import select
+
+    from app.suggestions.models import Proposal, SuggestionSession
+
+    await _seed_fixtures(db)
+    _, auth = _fresh_user()
+    await _make_schedule(client, headers=auth)
+    shown = await _new_session(client, "2026-10-12#dinner", auth)
+    session = await db.get_one(SuggestionSession, uuid.UUID(shown["id"]))
+    session.candidate_queue = [
+        {**entry, "snapshot": {**entry["snapshot"], "distance_meters": 812.3}}
+        for entry in session.candidate_queue
+    ]
+    await db.commit()
+
+    r = await client.post(
+        f"/v1/proposals/{shown['current_proposal']['id']}/responses",
+        json={"response": "another", "client_event_id": f"a-{uuid.uuid4()}"},
+        headers=auth,
+    )
+    assert r.status_code == 201, r.text
+    await db.refresh(session)
+    proposals = await db.scalars(
+        select(Proposal).where(Proposal.suggestion_session_id == session.id)
+    )
+    snapshots = [p.candidate_snapshot for p in proposals]
+    assert len(snapshots) == 2 and len(session.candidate_queue) == 18
+    assert "distance_meters" not in str([snapshots, session.candidate_queue])
+    assert all(snapshot["candidate_count"] == 20 for snapshot in snapshots)
+
+
+@pytest.mark.integration
 async def test_migration_0014_removes_stored_distances_only():
     import json
     import subprocess
@@ -1929,18 +1963,24 @@ async def test_migration_0014_removes_stored_distances_only():
         return {"place_id": name, "total_score": 0.5, "snapshot": snapshot}
 
     user, place, cuisine = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    with_key, without = uuid.uuid4(), uuid.uuid4()
+    with_key, without, odd = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     queues = {
         with_key: [
             entry("a", distance_meters=812.3, candidate_count=3),
             entry("b", candidate_count=3),
             entry("c", distance_meters=0.0, candidate_count=3),
+            # Nothing writes these, but they must not stop the migration.
+            "text",
+            None,
+            {"snapshot": ["distance_meters"]},
         ],
         without: [],
+        odd: {"snapshot": {"distance_meters": 1}},
     }
     snapshots = {
         with_key: {"distance_meters": 412.7, "candidate_count": 3},
         without: {"position": 1, "is_new": True},
+        odd: "distance_meters",
     }
 
     async def stored(conn) -> tuple[list, dict]:
@@ -1976,7 +2016,7 @@ async def test_migration_0014_removes_stored_distances_only():
                 text("INSERT INTO cuisines (id, slug, display_name) VALUES (:id, :slug, 'C')"),
                 {"id": cuisine, "slug": f"c-{cuisine}"},
             )
-            for number, session in enumerate((with_key, without), start=1):
+            for number, session in enumerate((with_key, without, odd), start=1):
                 await conn.execute(
                     text(
                         "INSERT INTO suggestion_sessions (id, user_id, meal_window_key, "
@@ -2008,8 +2048,11 @@ async def test_migration_0014_removes_stored_distances_only():
                 )
         alembic("upgrade", "0014")
         expected = (
-            [entry(name, candidate_count=3) for name in ("a", "b", "c")],
-            {with_key: {"candidate_count": 3}, without: snapshots[without]},
+            [
+                *(entry(name, candidate_count=3) for name in ("a", "b", "c")),
+                *queues[with_key][3:],
+            ],
+            {**snapshots, with_key: {"candidate_count": 3}},
         )
         async with own.connect() as conn:
             assert await stored(conn) == expected

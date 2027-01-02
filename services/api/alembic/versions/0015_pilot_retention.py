@@ -37,6 +37,8 @@ def upgrade() -> None:
         sa.Column("first_seen_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("last_run_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_run_users", sa.Integer(), nullable=True),
+        sa.Column("last_run_identities_deleted", sa.Integer(), nullable=True),
+        sa.Column("last_run_identities_not_found", sa.Integer(), nullable=True),
         sa.Column("last_run_identities_left", sa.Integer(), nullable=True),
         sa.Column("last_run_failed", sa.Integer(), nullable=True),
         sa.CheckConstraint("id = 1", name="ck_pilot_retention_one_row"),

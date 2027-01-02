@@ -12,6 +12,7 @@ from app.retention.service import (
     check_retention,
     describe,
     find_identity_admin,
+    forget_end_date,
     plan_deletion,
 )
 
@@ -19,6 +20,8 @@ from app.retention.service import (
 # request or keeps a broken database from being reported by /health/ready.
 FIRST_CHECK_SECONDS = 30.0
 INTERVAL_SECONDS = 24 * 60 * 60.0
+# The longest wait before another try at removing the record.
+MAX_RETRY_SECONDS = 60 * 60.0
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -27,13 +30,13 @@ async def watch_retention(end_date: date | None) -> None:
     """Check after the start and then daily, until cancelled.
 
     An error is logged and the next check tries again; it never reaches the API.
-    Without an end date, one check clears a record left from an earlier date, and
-    that is all.
+    Without an end date, it only removes the record of an earlier one.
     """
-    now = datetime.now(UTC)
-    logger.info(
-        "Pilot retention: %s", describe(RetentionReport(plan=plan_deletion(now, end_date, None)))
-    )
+    plan = plan_deletion(datetime.now(UTC), end_date, None)
+    logger.info("Pilot retention: %s", describe(RetentionReport(plan=plan)))
+    if end_date is None:
+        await _forget_earlier_date()
+        return
     await asyncio.sleep(FIRST_CHECK_SECONDS)
     while True:
         try:
@@ -44,14 +47,34 @@ async def watch_retention(end_date: date | None) -> None:
                 now=datetime.now(UTC),
                 apply=True,
             )
-            incomplete = report.result is not None and not report.result.complete
-            logger.log(
-                logging.ERROR if incomplete else logging.INFO,
-                "Pilot retention: %s",
-                describe(report),
-            )
-            if end_date is None:
-                return
+            logger.log(_level(report), "Pilot retention: %s", describe(report))
         except Exception as exc:
             logger.error("Pilot retention: the check failed: %s", type(exc).__name__)
         await asyncio.sleep(INTERVAL_SECONDS)
+
+
+def _level(report: RetentionReport) -> int:
+    if report.result is None:
+        return logging.INFO
+    if not report.result.complete:
+        return logging.ERROR
+    return logging.WARNING if report.result.found_no_identity else logging.INFO
+
+
+async def _forget_earlier_date() -> None:
+    """Remove the record at once, so that the same date set again waits its full week."""
+    wait = FIRST_CHECK_SECONDS
+    while True:
+        try:
+            forgotten = await forget_end_date(get_engine())
+        except Exception as exc:
+            logger.error(
+                "Pilot retention: an earlier end date may still be recorded: %s",
+                type(exc).__name__,
+            )
+            await asyncio.sleep(wait)
+            wait = min(wait * 2, MAX_RETRY_SECONDS)
+            continue
+        if forgotten is not None:
+            logger.info("Pilot retention: the earlier end date %s was removed", forgotten)
+        return

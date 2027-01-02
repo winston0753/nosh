@@ -21,9 +21,12 @@ class PilotRetention(Base):
     # PILOT_END_DATE as last seen, and when this value was first seen.
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # The last run that found someone to delete, and its counts.
+    # When the last run that found someone to delete began, and how many it found.  The
+    # other counts are NULL until it ends, and stay NULL if it was interrupted.
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_run_users: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_run_identities_deleted: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_run_identities_not_found: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_run_identities_left: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_run_failed: Mapped[int | None] = mapped_column(Integer, nullable=True)
 

@@ -434,7 +434,9 @@ Nosh keeps the pilot's data until 90 days after the pilot ends, then deletes it 
    fly secrets set PILOT_END_DATE=YYYY-MM-DD
    ```
 
-   The server restarts and, 30 seconds later, records the date. Check the line `Pilot retention: end date …, deletion due on …` in `fly logs`. A date must have been recorded for 7 days before it deletes anything, so a wrong one can still be corrected: set it again, or run `fly secrets unset PILOT_END_DATE`.
+   The server restarts and, 30 seconds later, records the date. Check the line `Pilot retention: end date …, deletion due on …` in `fly logs`. A date must have been recorded for 7 days before it deletes anything, so a wrong one can still be corrected: set it again, or run `fly secrets unset PILOT_END_DATE`. After unsetting it, wait for the line `the earlier end date … was removed`: only then does the same date, set again, wait a full 7 days.
+
+   The 90 days are counted in UTC from the start of that day. In California the deletion can therefore begin late in the afternoon of day 89.
 
 2. On or after the due date, wake the server with any request, for example `curl https://nosh-api-winston.fly.dev/health/live`, and read `fly logs` a minute later. It checks 30 seconds after each start and then daily, but only while it is awake. If the Supabase project is paused, resume it first.
 
@@ -446,6 +448,8 @@ Nosh keeps the pilot's data until 90 days after the pilot ends, then deletes it 
    AUTH_LOCAL_DEV=false PILOT_END_DATE=YYYY-MM-DD \
      uv run --frozen python -m jobs.delete_after_pilot.delete
    ```
+
+   The job first prints the database and the Supabase host it acts on. **Check that they belong together.** A sign-in that Supabase does not know counts as already deleted, so with another project's address and key the real sign-ins would stay and no later run would find them. If the report says `0 sign-in identities deleted` and some `not found`, look at the project's users.
 
 3. Check that nothing was left. Without a usable key the sign-ins stay and are counted; run it again with the key. Then look at the users in Supabase's dashboard: people who signed in but have no data in Nosh are not found by this. Logs, email records and backups are yours to clear.
 
