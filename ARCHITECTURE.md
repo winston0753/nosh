@@ -224,7 +224,7 @@ Planned (not implemented):
 - Notification registration and deep links
 - Actual-dish confirmation, including "I ate something else" (D037; open question 13); the server side is built (D068)
 - Discovery moment, journal, and avatar (D039)
-- Local persistence of session and proposal identifiers. No general offline write queue (D048): an after-meal confirmation that has not reached the server is saved on the phone and retried with the same idempotency key until accepted (Milestone 5); other writes fail visibly and the user can retry
+- Local persistence of session and proposal identifiers. No general offline write queue (D048): an after-meal confirmation that has not reached the server is saved on the phone and retried until accepted; other writes fail visibly and the user can retry. **Built for dishes in the app's server source** (D078, off by default): `src/server/answers.ts` keeps and sends the answers, `useAnswers.ts` ties them to the signed-in account. The restaurant screens do not have it
 
 The mobile client contains presentation logic, not recommendation logic.
 

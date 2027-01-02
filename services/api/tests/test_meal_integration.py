@@ -316,6 +316,22 @@ async def test_the_first_answer_about_enjoyment_stays(
     assert await _count(db, DishExperienceEvent) == 1
 
 
+async def test_sending_everything_again_changes_nothing(user: User, db: AsyncSession) -> None:
+    """The app repeats an answer whose reply was lost, and then the next one (D078)."""
+    pick = await _picked(db, user.id, await add_place(db, "a"), 2)
+    body = {"proposal_id": str(pick), "outcome": "ate_pick"}
+    replies = []
+    for _ in range(2):
+        meal = (await user.call("POST", "/meals", json=body)).json()
+        replies.append(
+            await user.ok("POST", f"/meals/{meal['id']}/enjoyment", json={"enjoyed": True})
+        )
+        replies.append((await user.call("POST", "/meals", json=body)).json())
+    assert all(reply == replies[0] for reply in replies)
+    assert replies[0]["enjoyed"] is True
+    assert (await _count(db, DishExperience), await _count(db, DishExperienceEvent)) == (1, 1)
+
+
 async def test_nothing_eaten_cannot_be_enjoyed(user: User, db: AsyncSession) -> None:
     meal = await _eat(
         user, await _picked(db, user.id, await add_place(db, "a"), 2), outcome="didnt_go"

@@ -6,8 +6,9 @@ import { userKey } from '../auth/queryKeys';
 import type { KeyValueStorage, NoshEvent } from '../personal/events';
 import type { PilotData } from '../personal/types';
 import type { ServerApi } from './api';
+import { sameAnswer, type Answers } from './answers';
 import { clearServerCache } from './cache';
-import { goEvent, goFrom, mealEvents } from './toCandidate';
+import { goEvent, goFrom, keptEvents, mealEvents } from './toCandidate';
 import type { DishSummary, PendingMeal, ServerMeal } from './types';
 
 export const keys = {
@@ -51,24 +52,47 @@ export function useMeals(api: ServerApi | null, userId: string | null, client: Q
   return { pending, meals };
 }
 
-/** Every lunch the server knows, as the events the phone would have.  `minute` is when lunch is. */
+/**
+ * Puts a meal the server has just saved in the lists.  One that is not loaded yet stays so:
+ * a list of one would look like the whole journal.
+ */
+export async function showMeal(client: QueryClient, userId: string, saved: ServerMeal, here: () => boolean): Promise<void> {
+  const lists = [keys.pending(userId), keys.meals(userId)];
+  // Lists asked for before this answer must not come in after it.
+  await Promise.all(lists.map((queryKey) => client.cancelQueries({ queryKey })));
+  if (!here()) return;
+  client.setQueryData<ServerMeal[]>(keys.meals(userId), (was) =>
+    was && [saved, ...was.filter((m) => m.id !== saved.id)].sort((a, b) => b.meal_window_key.localeCompare(a.meal_window_key)),
+  );
+  client.setQueryData<PendingMeals>(keys.pending(userId), (was) => was && { ...was, open: was.open.filter((m) => m.proposal_id !== saved.proposal_id) });
+  lists.forEach((queryKey) => client.invalidateQueries({ queryKey }));
+}
+
+/** Every lunch the server knows, and the answers still to be sent, as the events the phone would have.  `minute` is when lunch is. */
 export function historyEvents(
   meals: readonly ServerMeal[],
   pending: PendingMeals | undefined,
   loved: readonly DishSummary[],
   data: PilotData,
   minute: number,
+  { list, late }: Answers = { list: [], late: false },
 ): NoshEvent[] {
   const had = new Set([...loved.map((d) => d.id), ...meals.flatMap((m) => m.dish?.id ?? [])]);
   const answered = new Set(meals.map((m) => m.proposal_id));
+  const unsent = late ? 'kept' : 'sending';
   const at = (m: PendingMeal) => `${m.meal_window_key.split('#')[0]}T12:00:00.000Z`;
   return [
     ...lunches(meals).flatMap((m) => {
       const pick = pending?.seen[m.proposal_id];
-      return [goEvent(m.meal_window_key, m.confirmed_at, goFrom(pick ?? m, data, minute, m.outcome === 'ate_pick' && m.is_new)), ...mealEvents(m)];
+      const go = goEvent(m.meal_window_key, m.confirmed_at, goFrom(pick ?? m, data, minute, m.outcome === 'ate_pick' && m.is_new));
+      // What the server has goes first; of an answer about another dish than the server's, nothing is left.
+      const kept = list.find((k) => k.proposalId === m.proposal_id);
+      const waits = kept?.enjoyment && !m.enjoyment_answered && m.outcome !== 'didnt_go' && (!kept.answer || sameAnswer(kept.answer, m));
+      return [go, ...mealEvents(m), ...(waits ? keptEvents({ ...kept, answer: null }, unsent) : [])];
     }),
+    ...list.filter((k) => !answered.has(k.proposalId)).flatMap((k) => [goEvent(k.windowKey, k.at, k.go), ...keptEvents(k, unsent)]),
     ...lunches(pending?.open ?? [])
-      .filter((m) => !answered.has(m.proposal_id))
+      .filter((m) => !answered.has(m.proposal_id) && !list.some((k) => k.proposalId === m.proposal_id))
       .map((m) => goEvent(m.meal_window_key, at(m), goFrom(m, data, minute, !had.has(m.dish.id)))),
   ];
 }

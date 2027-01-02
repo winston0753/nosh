@@ -19,6 +19,7 @@ import { keys, QUERY } from './queries';
 import { serverReminders } from './reminderText';
 import { screenToday } from './screenToday';
 import type { DishSummary } from './types';
+import type { KeptAnswers } from './useAnswers';
 import { useServerMeals } from './useServerMeals';
 import type { ServerSettings } from './useServerSettings';
 import type { ServerToday } from './useServerToday';
@@ -31,6 +32,8 @@ export interface Account {
   phoneJournal: JournalEntry[];
   /** The questions of a new account were just answered: home starts on the map. */
   arrived: boolean;
+  /** Some answers after lunch are only on this phone (D078). */
+  unsent: boolean;
   retry: () => void;
   signOut: () => Promise<void>;
   /** The server's data, then the phone's, then the sign-in on this phone.  Throws when the server did not say that it is done. */
@@ -44,6 +47,7 @@ export interface ServerValue {
   userId: string;
   /** Null until the first questions are answered. */
   today: ServerToday | null;
+  answers: KeptAnswers;
   account: Account | null;
   /** Adds dishes that the bundled data may lack. */
   remember: (dishes: readonly DishSummary[]) => void;
@@ -67,10 +71,10 @@ export function useServerLunch(): Today | null {
 }
 
 export function useServerQuestions(input: { data: PilotData; busy: boolean; run: Today['run']; toToday: () => void; toMap: () => void }): AfterLunch {
-  const { api, userId, today, remember } = useServer();
+  const { api, userId, today, answers, remember } = useServer();
   const { now } = usePersonal();
   const { data, ...rest } = input;
-  const lunch = useServerMeals({ api: today && api, userId, events: today?.events ?? [], now, ...rest });
+  const lunch = useServerMeals({ api: today && api, userId, events: today?.events ?? [], accepted: today?.accepted ?? null, answers, now, ...rest });
   const { otherDishes, others } = lunch;
   useEffect(() => remember(otherDishes), [remember, otherDishes]);
   return { ...lunch, others: others.filter((id) => data.dishes[id]) }; // a new dish is there one step later

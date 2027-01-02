@@ -52,8 +52,13 @@ export interface HandoffEvent extends BaseEvent {
   app?: DeliveryApp;
 }
 
+/** An answer the server does not have yet: on its way, or kept until it can be sent (D078).  Never set on the phone's own source. */
+export type Unsent = 'sending' | 'kept';
+
 export interface ConfirmEvent extends BaseEvent {
   type: 'confirm';
+  /** While set, `isNew` and `firstPick` are not known, and false. */
+  unsent?: Unsent;
   outcome: MealOutcome;
   /** Catalog dish eaten, when known; null for a typed name not in the data or "didn't go". */
   dishId: number | null;
@@ -67,6 +72,7 @@ export interface ConfirmEvent extends BaseEvent {
 
 export interface EnjoyEvent extends BaseEvent {
   type: 'enjoy';
+  unsent?: Unsent;
   /** null = skipped the question. */
   enjoyed: boolean | null;
 }
@@ -120,6 +126,9 @@ export interface MealSession {
   confirm: ConfirmEvent | null;
   enjoy: EnjoyEvent | null;
 }
+
+/** An answer to this lunch waits on the phone, which the screens then say. */
+export const isKept = ({ confirm, enjoy }: Pick<MealSession, 'confirm' | 'enjoy'>): boolean => confirm?.unsent === 'kept' || enjoy?.unsent === 'kept';
 
 export function sessionFor(events: readonly NoshEvent[], windowKey: string): MealSession {
   const s: MealSession = {
@@ -217,6 +226,8 @@ export interface JournalEntry {
   outcome: Exclude<MealOutcome, 'didnt_go'>;
   isNew: boolean;
   enjoyed: boolean | null;
+  /** True when an answer to it waits on the phone (D078). */
+  kept?: true;
 }
 
 export interface RestaurantVisit {
@@ -226,8 +237,8 @@ export interface RestaurantVisit {
 }
 
 export function journal(events: readonly NoshEvent[]): JournalEntry[] {
-  const enjoy = new Map<string, boolean | null>();
-  for (const e of events) if (e.type === 'enjoy' && !enjoy.has(e.windowKey)) enjoy.set(e.windowKey, e.enjoyed);
+  const enjoy = new Map<string, EnjoyEvent>();
+  for (const e of events) if (e.type === 'enjoy' && !enjoy.has(e.windowKey)) enjoy.set(e.windowKey, e);
   const seen = new Set<string>();
   const out: JournalEntry[] = [];
   for (const e of events) {
@@ -242,7 +253,8 @@ export function journal(events: readonly NoshEvent[]): JournalEntry[] {
       restaurant: e.restaurant,
       outcome: e.outcome,
       isNew: e.isNew,
-      enjoyed: enjoy.get(e.windowKey) ?? null,
+      enjoyed: enjoy.get(e.windowKey)?.enjoyed ?? null,
+      ...(isKept({ confirm: e, enjoy: enjoy.get(e.windowKey) ?? null }) && { kept: true }),
     });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at) || b.windowKey.localeCompare(a.windowKey));

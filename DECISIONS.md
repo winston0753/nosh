@@ -1,11 +1,11 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-12-25
+- **Last updated:** 2027-01-02
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D077 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D078 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -972,7 +972,7 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 ## D048 — Earlier tester-readiness work goes into Milestones 5 and 6
 
-- **Status:** Accepted (not implemented). The real-icon part is done (PR #16, 2026-12-14); the personal TestFlight build (D051) is not the Milestone 6 build
+- **Status:** Partially implemented. The app saves and retries an unsent after-meal answer since 2027-01-02, in its server source only, which is off by default (D078). The real-icon part is done (PR #16, 2026-12-14). Not done: the Milestone 6 build; the personal TestFlight build (D051) is not that one
 - **Date:** 2026-11-17
 - **Relates to:** D029, D030, D038
 
@@ -1813,7 +1813,7 @@ D038 and D064 say what to build. These are the choices made while building it. `
 
 ### Consequences
 
-- **Not built:** rewards, cosmetics and the avatar (question 16, and whether a pin makes its country tried, D063); the change of the older restaurant services to one commit per request; the notice about an accepted dish that is no longer available; storing dine in, takeout or delivery (D050); notifications; and any app change. The app's stored and retried confirmation (D048) is not built either.
+- **Not built:** rewards, cosmetics and the avatar (question 16, and whether a pin makes its country tried, D063); the change of the older restaurant services to one commit per request; the notice about an accepted dish that is no longer available; storing dine in, takeout or delivery (D050); notifications; and any app change. The app's stored and retried confirmation (D048) was not built either; it is since 2027-01-02 (D078).
 - Meals go with product data and with the account. A purge of menus keeps them, because they hold no menu wording or price.
 - The journal and every answer load all of the user's meals, because "new" depends on them. That is at most two meals a day.
 
@@ -2039,7 +2039,7 @@ D038 and D064 say what to build. These are the choices made while building it. `
 |---|---|
 | No account | Sign-in with a code by email |
 | Three picks are known at once: the next one is named, and passed ones can be seen again | One pick at a time. Another and Not today are final once they are saved |
-| Works fully offline | Shows the last pick offline. An answer needs a connection |
+| Works fully offline | Shows the last pick offline. Go, Another and Not today need a connection. An answer after lunch is kept on the phone and sent later (since D078, 2027-01-02; before, it needed a connection too) |
 | The lunch time can be changed for one day | One lunch time for every day, in You |
 | Reminders name the pick of each coming day | Only the next lunch's pick can be named, once it exists. Later days get general words |
 | No price limit or food limits | Both; when only the price is in the way, one button raises it for one lunch |
@@ -2054,7 +2054,7 @@ D038 and D064 say what to build. These are the choices made while building it. `
 | 2 | A pick opened before the day of its lunch gives way to a closer one under D070's rules: position known, not yet on screen that day, reminder not yet come |
 | 3 | A pick the server takes back is replaced with the line "That pick is gone. Here's another." |
 | 4 | Without a connection the user stays signed in, and the app says that there is no connection. An account that moved in on this phone opens with its last pick |
-| 5 | The phone keeps the last lunch, the list of ready areas, the number of the last user and the numbers of the accounts that moved in. Signing out removes the lunch and the reminders |
+| 5 | The phone keeps the last lunch, the list of ready areas, the number of the last user and the numbers of the accounts that moved in. Signing out removes the lunch and the reminders. Since D078 it also keeps answers that were not sent yet, for the account they belong to |
 | 6 | The old journal on the phone shows only for the account that moved in first. A second account on the same phone starts from nothing |
 | 7 | A new phone of an account that is set up asks only where lunch is |
 | 8 | Way out after Go (dine in, takeout, delivery) is remembered on the phone only: the server does not keep it |
@@ -2188,6 +2188,48 @@ A dish was scored by its best likeness to any loved dish, so the nearest cousins
 - A slide whose undo ran out while iOS had stopped the app is recorded as Go on return, also when that lunch is over by then.
 - With an account (D074), the server's own rules apply. None of this changes them.
 
+## D078 — An after-lunch answer waits on the phone until the server has it
+
+- **Status:** Implemented 2027-01-02, in the app's server source only (D074), which is off by default; choices by the agent, awaiting the owner. Checked with tests, and once in a browser, against a small stand-in server. It has not run on an iPhone or against the real API
+- **Date:** 2027-01-02
+- **Relates to:** carries out the phone part of D048; amends D074 (the row "Works fully offline"); relies on D068 (the first answer stays); keeps D037, D038, D072 and D073
+
+### Decision
+
+- **"Did you eat it?" and "Did you enjoy it?" are written on the phone before they are sent,** and removed only when the server has taken them. Until then Nosh sends them again. "Did you enjoy it?" is part of the same answer, also when it is skipped.
+- **Nothing else is kept.** Go, Another, Not today, settings and corrections still fail visibly, and the user tries again (D048).
+- **The screen moves on at once.** It shows the answer, and says that it is saved on this phone, not in the account.
+- **Sending twice does no harm.** The server keeps the first answer for each pick (D068). The phone therefore needs no key of its own: the pick's number is the key.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | One entry for each lunch: the answer, the meal once the server has it, and the enjoyment. The enjoyment is sent only after the answer was taken, because it needs the meal's number |
+| 2 | The line "Saved on this phone until Nosh can send it." shows once a try has failed or has taken 1.5 seconds, so that it does not flash when all is well. In the journal the lunch has the mark "Not sent yet" |
+| 3 | What only the server knows is not guessed: whether the dish was new, whether it was the first pick, and which dish typed words name. Until then the screen after lunch says "Good lunch" or "Fair enough" and that the dish is in the journal. When the account's lunches are not loaded, nothing is counted |
+| 4 | It tries again when the app starts, when it comes back to the front, after a new answer, when a browser says that it is online again, and soon after any other request has worked. Otherwise it waits 15 seconds, 30 seconds, 1, 2, 5 and then always 10 minutes, and only while the app is open. There is no background work and no new package |
+| 5 | No connection, no answer in time, an error of the server (5xx), too many requests, or a sign-in that has run out: the answer stays. So does a 4xx without one of Nosh's own error codes, because something between the phone and the server may have sent it |
+| 6 | Any other refusal with a code of Nosh's (`not_found`, `forbidden`, `validation_error` and so on) is final. The entry goes, the lists are loaded again, and one message says that the answer was not saved |
+| 7 | If another phone answered first, the server's answer shows. An enjoyment that was about another dish is not sent, and the question comes back for the dish that the server has. For typed words the phone cannot always tell; in doubt it asks again |
+| 8 | An entry belongs to one account and goes out only with that account's sign-in. Signing out keeps it, which adds to D074's default 5, and the question before signing out says so. "Erase my data" and "Delete my account" remove that account's entries; another account's stay |
+| 9 | If the phone cannot write the answer down, the question stays and a message says that it was not saved |
+| 10 | The phone also remembers the number of today's accepted pick, so that lunch can be answered after a start without a connection |
+| 11 | D073's rule is checked when the answer is given: no lunch before its own day |
+
+### Alternatives rejected
+
+- **A general queue for every change:** D048 already says no.
+- **Waiting for the server before the next question:** in a restaurant without a signal the user would stand still after the first one.
+- **A package that reports the connection:** it does not say whether Nosh's server can be reached, and trying does.
+
+### Consequences
+
+- New on the phone: `nosh.server.answers.v1`, by account number. An entry has the dish, the restaurant and what the card showed at Go. It has no position, distance, token or email address.
+- The server needed no change: each of its meal requests already commits once. The change of the older services to one commit per request (D038) is still not built, and neither are rewards.
+- An answer can wait for a long time if the app is not opened. Until it is sent, the account, other phones and the next picks do not know of it.
+- After a start without a connection, only today's lunch can be answered for the first time. Earlier lunches come from the server.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -2212,7 +2254,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 16. **Avatar and journal (D039).** What the avatar and its cosmetics are, and what a journal entry contains.
 17. **Catalog process (D040, D041).** Who reviews generated facts: **answered by D047 (2026-11-17)** — the owner, by hand, for now. Catalog generation's evaluation set and pass mark, and how catalog versions are numbered: **answered by D053 (2026-12-18)** — the existing answer key (updated to rules v1.1), a two-level pass mark per batch, and "edition.release" numbers. The design of the later agent review workflow (D047): **answered by D059 (2026-12-22)**. Still open: the evaluation set and pass mark for menu mapping (a scorer and a file format exist, and a draft is being prepared for the owner's sign-off; D057, row 10).
 18. **Sign-in identity deletion.** **Answered by D061 (2026-12-22):** deleting an account also deletes the sign-in identity, and this is required before outside testers. Built on 2026-12-23; D061 describes how.
-19. **Earlier tester-readiness work.** **Answered by D048 (2026-11-17):** no general offline write queue; Milestone 5 stores and retries an unsent after-meal confirmation; Milestone 6 has the EAS/TestFlight build and the Fly.io deployment (D030); the owner makes real icons before the first TestFlight build.
+19. **Earlier tester-readiness work.** **Answered by D048 (2026-11-17):** no general offline write queue; Milestone 5 stores and retries an unsent after-meal confirmation (built for the app's server source, D078); Milestone 6 has the EAS/TestFlight build and the Fly.io deployment (D030); the owner makes real icons before the first TestFlight build.
 20. **Initial dish preferences (cold start).** **Answered by D063 (2026-12-23):** pin about three loved dishes; first suggestions eat like them.
 21. **Repetition.** Whether the same dish, or the same branch, may be proposed again within a session or in back-to-back meal windows. The personal build has its own answer (D055). **Answered by D064 (2026-12-23):** never the same dish twice in a meal or a day, half score for a week for a dish shown, a week out for a dish eaten, and a short rest for a restaurant.
 22. **Variants and the North Star (D033, D039).** **Answered by D046 (2026-11-17):** there is no variant level; a newly named version (miso carbonara after carbonara) is its own dish, so it counts as a personally-new dish and gets a journal entry and a discovery moment. It unlocks a cosmetic only if its home country is new to the user.

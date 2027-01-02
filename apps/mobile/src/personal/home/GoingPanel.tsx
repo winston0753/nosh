@@ -14,6 +14,7 @@ import { appleMapsDirectionsUrl, deliverySearchUrl, FIRST_CITY, takeoutUrl } fro
 import { usePersonal } from '../PersonalProvider';
 import { INK, MAX_TEXT_SCALE, ORANGE, SHEET, type RegionKey } from '../taste/theme';
 import Txt from '../taste/Txt';
+import KeptNote from './KeptNote';
 import PillButton from './PillButton';
 import { Title } from './TodaySheet';
 
@@ -86,6 +87,7 @@ export default function GoingPanel({ plan, session, isToday, look, width, busy, 
               ? 'Logged: you didn’t go this time.'
               : `Logged: ${confirm.dishName} at ${confirm.restaurant}.${confirm.isNew ? ' New to you!' : ''}`}
           </Txt>
+          <KeptNote session={session} look={look} />
           {confirm.outcome !== 'didnt_go' && !session.enjoy && askable && (
             <PillButton label="Did you enjoy it?" fill={look.bar} ink={look.onBar} onPress={onBack} testID="did-you-enjoy" />
           )}

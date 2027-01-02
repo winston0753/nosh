@@ -54,6 +54,15 @@ export function sortError(e: unknown): ServerError {
   return new ServerError('server', code, status, message);
 }
 
+/** Asked for too soon or too often: worth another try later. */
+const LATER = new Set([401, 408, 429]);
+
+/**
+ * The server itself said no, and will say the same next time.  Only with one of its own
+ * codes: a proxy on the way can answer 403 or 404 too.
+ */
+export const isRefusal = (e: ServerError) => e.status !== null && e.status >= 400 && e.status < 500 && !LATER.has(e.status) && e.code !== 'unknown';
+
 const passing = (e: ServerError) => e.code === 'network' || (e.status !== null && WAKING.has(e.status));
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 

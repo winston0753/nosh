@@ -47,6 +47,7 @@ export function JournalRows({ entries }: { entries: readonly JournalEntry[] }) {
             {e.enjoyed === true && <Tag label="Enjoyed" />}
             {e.enjoyed === false && <Tag label="Not for me" />}
             {e.outcome === 'ate_other' && <Tag label="Instead of the pick" />}
+            {e.kept && <Tag label="Not sent yet" />}
           </View>
         </View>
       </View>

@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useState, type ReactNode } from
 import { journal, type KeyValueStorage } from '../personal/events';
 import { PersonalContext, usePersonal, type PersonalContextValue } from '../personal/PersonalProvider';
 import type { PilotData } from '../personal/types';
+import { forgetAnswers } from './answers';
 import type { ServerApi } from './api';
 import { clearServerCache } from './cache';
 import MoveIn, { WelcomeBack } from './MoveIn';
@@ -18,6 +19,7 @@ import { reminderCame } from './reminderText';
 import { ServerContext, type Account as AccountValue, type ServerValue } from './ServerContext';
 import { withDishes } from './toCandidate';
 import type { DishSummary } from './types';
+import { useAnswers } from './useAnswers';
 import { useServerSettings } from './useServerSettings';
 import { useServerToday } from './useServerToday';
 import Wait, { Failed } from './Wait';
@@ -62,6 +64,7 @@ export default function Account({ api, userId, data, storage, areasError, retryA
   }, [open, before, storage, userId]);
 
   // --- The account.
+  const answers = useAnswers(open ? api : null, userId, storage);
   const today = useServerToday({
     api: open ? api : null,
     userId,
@@ -77,6 +80,7 @@ export default function Account({ api, userId, data, storage, areasError, retryA
       updateSettings({ revealedWindow }).catch(() => undefined); // it is face up on screen all the same
     },
     storage,
+    answers,
   });
   const settings = useServerSettings(open ? api : null, userId);
 
@@ -103,6 +107,17 @@ export default function Account({ api, userId, data, storage, areasError, retryA
   const wipe = async () => {
     await phone.eraseAll();
     await clearServerCache(storage);
+    await forgetAnswers(storage, userId);
+  };
+  /** Tells the server to erase.  Meanwhile no answer is sent, which it would only refuse afterwards. */
+  const erase = async (work: () => Promise<void>) => {
+    const goOn = answers.hold();
+    try {
+      await work();
+    } catch (e) {
+      goOn();
+      throw e;
+    }
   };
   const signOut = () => out();
   const account: AccountValue | null = today &&
@@ -111,21 +126,22 @@ export default function Account({ api, userId, data, storage, areasError, retryA
       journal: today.history,
       phoneJournal: older,
       arrived,
+      unsent: answers.list.length > 0,
       retry: today.retry,
       signOut,
       eraseData: async () => {
-        await api.deleteData();
+        await erase(() => api.deleteData());
         await out(wipe);
       },
       deleteAccount: async () => {
-        await api.deleteAccount();
+        await erase(() => api.deleteAccount());
         await out(async () => {
           await wipe();
           await forgetAccount(storage, userId);
         });
       },
     };
-  const value: ServerValue = { api, userId, today, account, remember, signOut };
+  const value: ServerValue = { api, userId, today, answers, account, remember, signOut };
 
   const screens: PersonalContextValue = {
     ...phone,

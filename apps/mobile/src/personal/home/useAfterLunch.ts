@@ -24,6 +24,8 @@ export interface AfterLunch {
   /** The restaurant's other dishes. */
   others: number[];
   typed: string;
+  /** The earlier lunches are not loaded, so nothing can be counted.  Never on the phone's own source. */
+  partial?: boolean;
   /** False, and nothing opens, when there is no Go to ask about or its lunch is on a later day. */
   open: (windowKey: string) => boolean;
   close: () => void;

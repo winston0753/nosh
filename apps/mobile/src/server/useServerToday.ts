@@ -22,11 +22,12 @@ import type { PilotData } from '../personal/types';
 import type { Today, TodayView } from '../personal/useToday';
 import { saveProblem, sortError, type ServerApi, type ServerErrorKind } from './api';
 import { loadDay, saveDay, type ServerDay } from './cache';
+import type { Answers } from './answers';
 import { chooseOption } from './choose';
 import { answerDay, blockedText, canSwap, findOptions, isFinal, mergeDay, openDay } from './day';
 import { historyEvents, keys, QUERY, useDishes, useMeals } from './queries';
 import { clockMinute, goEvent, limitText, toCandidate, toSnapshot, type ServerCandidate } from './toCandidate';
-import type { DishSummary, ServerProposal } from './types';
+import type { DishSummary, ServerMeal, ServerProposal } from './types';
 
 /** After this long without an answer the screen says that the server is waking up. */
 export const SLOW_MS = 4000;
@@ -60,6 +61,8 @@ export interface ServerToday extends Today {
   events: NoshEvent[];
   /** Loved dishes, which the phone calls seeds. */
   seeds: number[];
+  /** This lunch's Go, which can be answered also when the lunches could not be loaded. */
+  accepted: { windowKey: string; proposalId: string } | null;
   /** Dishes the server mentioned, for `withDishes`. */
   dishes: DishSummary[];
   /** The lunches so far.  `missing`: they could not be loaded, so an empty journal means nothing. */
@@ -83,6 +86,8 @@ export interface ServerTodayInput {
   reveal: { enabled: boolean; revealedWindow: string | null };
   onReveal: (windowKey: string) => void;
   storage: KeyValueStorage;
+  /** After-lunch answers that the server does not have yet, and the meals it took since the app started (D078). */
+  answers: Answers & { saved: readonly ServerMeal[] };
 }
 
 /** An answer waiting out its undo.  Nothing has been sent. */
@@ -113,7 +118,7 @@ export function describeProblem(kind: ServerErrorKind, hasPick: boolean): Server
 
 /** Null without an account. */
 export function useServerToday(input: ServerTodayInput): ServerToday | null {
-  const { api, userId, data, area, lunch, now, holding, reminded, reveal, onReveal, storage } = input;
+  const { api, userId, data, area, lunch, now, holding, reminded, reveal, onReveal, storage, answers } = input;
   const wk = lunch.key;
   // Where the phone is now says nothing about tomorrow's lunch.
   const position = lunch.isToday ? input.position : null;
@@ -235,7 +240,12 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
 
   // --- History.
   const loved = onboarding.data?.loved_dishes;
-  const eaten = useMemo(() => meals.data?.flatMap((m) => m.dish ?? []), [meals.data]);
+  // Until the list is there: the meals that this phone has just had back from the server.
+  const known = useMemo(
+    () => meals.data ?? [...new Map([...answers.list.flatMap((k) => k.meal ?? []), ...answers.saved].map((m) => [m.id, m])).values()],
+    [meals.data, answers.list, answers.saved],
+  );
+  const eaten = useMemo(() => [...known.flatMap((m) => m.dish ?? []), ...answers.list.flatMap((k) => k.dish ?? [])], [known, answers.list]);
   const current = day?.session.current_proposal ?? null;
   const card = current?.dish ?? null;
   const shown = useMemo<DishSummary[]>(() => (card ? [{ ...card, us_familiarity: 3 }] : []), [card]);
@@ -245,18 +255,18 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   const seeds = useMemo(() => loved?.map((d) => d.id) ?? [], [loved]);
 
   const events = useMemo<NoshEvent[]>(() => {
-    const history = historyEvents(meals.data ?? [], pending.data, loved ?? [], data, start);
+    const history = historyEvents(known, pending.data, loved ?? [], data, start, answers);
     if (!day) return history;
     const base = { at: `${lunch.date}T12:00:00.000Z`, windowKey: wk, type: 'response' as const };
     const now: NoshEvent[] = day.passed.map((dishId, i) => ({ ...base, id: eventIds.another(wk, i, dishId, ''), action: 'another', dishId, restaurant: '' }));
     // The card of this phone before what the server still tells.
     const { sent } = day;
-    const arrived = sent && (pending.data?.seen[sent.proposalId] || meals.data?.some((m) => m.proposal_id === sent.proposalId));
+    const arrived = sent && (pending.data?.seen[sent.proposalId] || known.some((m) => m.proposal_id === sent.proposalId));
     const go = day.go ?? (arrived ? sent.go : null);
     if (day.session.state === 'accepted' && go) now.push(goEvent(wk, base.at, go));
     if (day.session.state === 'skipped') now.push({ ...base, id: eventIds.toggle(wk, 'not_today', 0), action: 'not_today', dishId: null, restaurant: null });
     return [...now, ...day.handoffs, ...history];
-  }, [meals.data, pending.data, loved, data, start, day, lunch.date, wk]);
+  }, [known, answers, pending.data, loved, data, start, day, lunch.date, wk]);
 
   const session = useMemo(() => sessionFor(events, wk), [events, wk]);
   const asked = useMemo(() => pendingConfirmations(events, wk, now)[0] ?? null, [events, wk, now]);
@@ -360,6 +370,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   }, [leaving, wk, userId]);
 
   const accepted = day?.session.state === 'accepted';
+  const goId = accepted ? (day.goId ?? day.sent?.proposalId ?? null) : null;
   // Go was given on another device, or its answer got lost: the lunches tell which dish.
   const unknownGo = accepted && session.state !== 'go';
   const { refetch: refetchPending } = pending;
@@ -509,6 +520,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     passing,
     events,
     seeds,
+    accepted: goId === null ? null : { windowKey: wk, proposalId: goId },
     dishes,
     history: meals.data ? 'ready' : meals.isError && !meals.isFetching ? 'missing' : 'loading',
   };

@@ -384,8 +384,8 @@ function Home({ data, today, openToday, askAbout, arrive = false, previewed }: H
   const nextLine = nextPickLine({ windowKey: step === null ? lunch.key : (asked?.windowKey ?? lunch.key), lunch, now, reminder: settings.reminder, events });
   const atlas = map?.atlas ?? null;
   const result = useMemo(
-    () => (paid && asked ? payoff(data, atlas, events, settings.seeds, asked) : null),
-    [paid, asked, data, atlas, events, settings.seeds],
+    () => (paid && asked ? payoff(data, atlas, events, settings.seeds, asked, after.partial) : null),
+    [paid, asked, data, atlas, events, settings.seeds, after.partial],
   );
   const lightBar = tabNow === TODAY && look.on === '#ffffff';
 

@@ -1,7 +1,7 @@
 /** The calls: repeats, the time limit and how errors are sorted. */
 
 import { NoshClient } from '../../api/client';
-import { responseId, saveProblem, ServerApi, ServerError, sortError, TIMEOUT_MS } from '../api';
+import { isRefusal, responseId, saveProblem, ServerApi, ServerError, sortError, TIMEOUT_MS } from '../api';
 import { readServerSource } from '../serverMode';
 import { AREA, FakeServer } from '../__fixtures__/fakeServer';
 
@@ -99,6 +99,14 @@ it('sorts errors by what the app can do', () => {
   }
 });
 
+it('knows a refusal that a repeat cannot change from everything that may pass', () => {
+  const of = (status: number | undefined, code?: string) => isRefusal(sortError(Object.assign(new Error('x'), { status, code })));
+  for (const [status, code] of [[404, 'not_found'], [403, 'forbidden'], [409, 'conflict'], [422, 'validation_error'], [422, 'proposal_not_accepted'], [422, 'restaurant_proposal'], [422, 'invalid_state_transition']] as const)
+    expect([code, of(status, code)]).toEqual([code, true]);
+  // No code of Nosh's own: a proxy, or a server without the route.
+  for (const [status, code] of [[undefined], [401], [403], [404], [408, 'x'], [429, 'rate_limited'], [500, 'internal_error'], [502], [503]] as const)
+    expect([status, of(status, code)]).toEqual([status, false]);
+});
 it('sends an answer with the same id every time, so a lost reply is no second answer', async () => {
   const api = server.api();
   const s = await settle(api.openSession({ meal_window_key: KEY, area: AREA }));

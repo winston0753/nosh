@@ -20,6 +20,9 @@ import type { PilotData } from '../types';
 
 export type LunchStep = 'ate' | 'other' | 'enjoy' | 'didnt' | 'payoff';
 
+/** Under an answer that waits on the phone (D078). */
+export const KEPT_NOTE = 'Saved on this phone until Nosh can send it.';
+
 /** `choosing`: "something else" was tapped, and no dish given yet. */
 export function lunchStep(session: MealSession, choosing: boolean): LunchStep {
   if (!session.confirm) return choosing ? 'other' : 'ate';
@@ -122,42 +125,51 @@ export interface Payoff {
   dishId: number | null;
 }
 
-/** Everything here is counted from what was saved.  Null until both questions are answered. */
-export function payoff(data: PilotData, atlas: Atlas | null, events: readonly NoshEvent[], seeds: readonly number[], session: MealSession): Payoff | null {
+/**
+ * Everything here is counted from what was saved.  Null until both questions are answered.
+ * `partial`: the earlier lunches are not loaded, so nothing is said about them.
+ */
+export function payoff(
+  data: PilotData, atlas: Atlas | null, events: readonly NoshEvent[], seeds: readonly number[], session: MealSession, partial = false,
+): Payoff | null {
   const { confirm, enjoy, go } = session;
   if (!confirm?.dishName || !enjoy) return null;
   const { dishId, isNew } = confirm;
+  /** Only the server can say whether it was new, and it has not been asked yet (D078). */
+  const unsure = confirm.unsent !== undefined;
   const { enjoyed } = enjoy;
   const name = midSentence(confirm.dishName);
   const { tried, dishes, countries } = tally(data, events, seeds);
   const countryOf = (id: number) => data.dishes[id]?.country;
   const country = dishId === null ? undefined : countryOf(dishId);
-  const newCountry = isNew && country && !tried.some((id) => id !== dishId && countryOf(id) === country) ? country : null;
+  const newCountry = isNew && !partial && country && !tried.some((id) => id !== dishId && countryOf(id) === country) ? country : null;
   const onMap = dishId !== null && data.dishes[dishId] !== undefined;
-  const town = isNew && onMap ? ordinal(tried.filter((id) => data.dishes[id]).length) : null;
+  const town = isNew && !partial && onMap ? ordinal(tried.filter((id) => data.dishes[id]).length) : null;
 
   let title: string;
   let sub: string;
   if (enjoyed === false) {
     title = isNew ? 'Now you know' : 'Fair enough';
-    sub = isNew ? 'Not one for you, but it still counts as tried.' : 'It stays on your map as tried.';
+    sub = unsure ? `${confirm.dishName} is in your journal.` : isNew ? 'Not one for you, but it still counts as tried.' : 'It stays on your map as tried.';
   } else if (isNew) {
     title = 'New to you!';
     if (newCountry) sub = `Your first dish from ${newCountry} is on the map.`;
     else sub = town ? `Your ${town} town: ${name}.` : `${confirm.dishName} is in your journal.`;
   } else {
     title = 'Good lunch';
-    sub = onMap ? `You already had ${name} on your map.` : `${confirm.dishName} is in your journal.`;
+    sub = onMap && !unsure && !partial ? `You already had ${name} on your map.` : `${confirm.dishName} is in your journal.`;
   }
 
   let love: string | null = null;
-  if (enjoyed && dishId !== null) {
+  if (enjoyed && dishId !== null && !unsure && !partial) {
     const before = events.filter((e) => e.windowKey !== session.windowKey);
     love = tasteInputs(seeds, before).liked.includes(dishId) ? 'Already in dishes you love' : 'Added to dishes you love';
   }
 
   let road: Payoff['road'] = null;
-  if (confirm.outcome === 'ate_other' && go && !tried.includes(go.dishId)) {
+  if (partial) {
+    // A road from nowhere would be a guess.
+  } else if (confirm.outcome === 'ate_other' && go && !tried.includes(go.dishId)) {
     road = { before: '', dish: go.dishName, after: ' is still there to try.' };
   } else if (atlas && isNew && dishId !== null) {
     // A dish that eats like this one, and had no road from anything tried before.

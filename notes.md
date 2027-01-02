@@ -1,5 +1,19 @@
 # Project Notes
 
+## 2027-01-02 — After-lunch answers wait on the phone until the server has them (D078)
+
+Branch `server-source/keep-lunch-answers`, from `main` at `0e581a8`. App only, and only with `EXPO_PUBLIC_NOSH_SOURCE=server`; no API, migration or dependency change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- `src/server/answers.ts` has the entries (`nosh.server.answers.v1`, by account number) and `AnswerSender`, which sends them one at a time. `useAnswers.ts` ties it to the signed-in account, the query cache and `AppState`.
+- `useServerMeals` now only writes an answer down. Corrections still go straight to the server. `showMeal` in `queries.ts` is what both use to show the server's meal; it no longer makes a list of one when the journal is not loaded.
+- Confirm and enjoy events can carry `unsent` (`sending` or `kept`). Only the server source sets it, so the phone's own event log and screens are as before.
+- The saved lunch has a new optional field, `goId`, the number of the accepted pick.
+- A start without a connection used to offer "I'm back" for today's lunch and then could not save the answer. It can now.
+- On the server, `app/meals/` already commits once for each request and repeats are safe; only a test that sends both answers twice was added.
+- Existing tests changed: one in `hooks.test.tsx` expected the question to stay when there is no connection, and one expected a first try to fail when the lunches were not loaded. Both are the point of this change.
+- Looked at once in Chrome at 375 × 667, in a copy of the app with the tests' stand-in server and stand-ins for the keychain and notifications: both answers given offline, a reload, and both sent once when the server was back. The real API was not part of that.
+- React Native's `Alert` shows nothing in a browser, so the message about a refused answer can only be seen on a phone.
+
 ## 2026-12-26 — A different direction each day, a question after lunch, and limits (D077)
 
 Branch `tastemap/variety-and-settings`, from `main` at `d5a8269`. Personal build only; no API, migration, event, storage-key or dependency change. **Not built or uploaded, and not yet run on an iPhone.**

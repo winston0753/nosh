@@ -12,6 +12,7 @@ import type { PilotData } from '../types';
 import BigBar from './BigBar';
 import DishCut from './DishCut';
 import { Check, Chevron } from './icons';
+import KeptNote from './KeptNote';
 import PillButton from './PillButton';
 import Sticker from './Sticker';
 import { Title } from './TodaySheet';
@@ -46,6 +47,7 @@ export function AskSheet({ lunch, session, look, width, day, nextLine }: AskProp
         <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.line, { color: look.soft }]}>
           {nextLine}
         </Txt>
+        <KeptNote session={session} look={look} />
         <View style={styles.pair}>
           <PillButton label="Back to Today" fill={look.bar} ink={look.onBar} size={18} style={styles.half} onPress={lunch.toToday} testID="to-today" />
           <PillButton label="See the map" ink={look.ink} size={16} style={styles.half} onPress={lunch.toMap} testID="to-map" />
@@ -70,6 +72,7 @@ export function AskSheet({ lunch, session, look, width, day, nextLine }: AskProp
             </Txt>
           </Pressable>
         </View>
+        <KeptNote session={session} look={look} />
       </View>
     );
   }
@@ -174,13 +177,15 @@ export function PayoffSheet({ result, look, width, nextLine, stickerLeft, mainLa
           {result.sub}
         </Txt>
       </View>
-      <View style={styles.pair}>
-        <Count n={result.dishes} label={result.dishes === 1 ? 'dish\ntried' : 'dishes\ntried'} color={REGION_FILL['Curry and comfort'].fill} testID="payoff-dishes" />
-        {result.countries > 0 && (
-          <Count n={result.countries} label={`${result.countries === 1 ? 'country' : 'countries'}${result.newCountry ? `\n${flag ? `${flag} ` : ''}new` : ''}`}
-            color={REGION_FILL.Broth.fill} testID="payoff-countries" />
-        )}
-      </View>
+      {!lunch.partial && (
+        <View style={styles.pair}>
+          <Count n={result.dishes} label={result.dishes === 1 ? 'dish\ntried' : 'dishes\ntried'} color={REGION_FILL['Curry and comfort'].fill} testID="payoff-dishes" />
+          {result.countries > 0 && (
+            <Count n={result.countries} label={`${result.countries === 1 ? 'country' : 'countries'}${result.newCountry ? `\n${flag ? `${flag} ` : ''}new` : ''}`}
+              color={REGION_FILL.Broth.fill} testID="payoff-countries" />
+          )}
+        </View>
+      )}
       {result.love && (
         <View style={styles.fact}>
           <View style={styles.pinDot} />
@@ -204,6 +209,7 @@ export function PayoffSheet({ result, look, width, nextLine, stickerLeft, mainLa
       <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={[styles.line, { color: look.soft }]} testID="payoff-next">
         {nextLine}
       </Txt>
+      <KeptNote session={lunch.session} look={look} />
       <View style={styles.pair}>
         <PillButton label={mainLabel} fill={look.bar} ink={look.onBar} height={54} size={18} style={styles.half} onPress={lunch.toToday} testID="to-today" />
         <PillButton label="See the map" ink={look.ink} height={54} size={16} style={styles.half} onPress={lunch.toMap} testID="to-map" />
