@@ -2111,7 +2111,7 @@ This was D067 on the app branch until 2026-12-26, when the branch met the server
 
 ## D076 — Menus have no time limit unless their source sets one
 
-- **Status:** Implemented 2026-12-26 (migration `0013`). Not yet on the live server
+- **Status:** Implemented 2026-12-26 (migration `0013`), and on the live server since 2026-12-26: the owner ran the publish script at 11:33 PM PT
 - **Date:** 2026-12-26
 - **Relates to:** amends D034 (every provider item had an expiry) and D057, row 2; keeps D042 and the purge by source
 
