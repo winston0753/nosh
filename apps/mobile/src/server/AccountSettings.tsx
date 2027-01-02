@@ -18,6 +18,9 @@ import { limitText } from './toCandidate';
 export const ABOUT =
   'Your lunches, dishes and limits are kept in your account on Nosh’s server. Your position never leaves the phone. The server gets your lunch area and the restaurant chosen for you, which hint at where you are.';
 
+/** On signing out, while an answer waits on this phone (D078). */
+const UNSENT_STAYS = 'Your lunches stay in your account. An answer has not been sent yet. It stays on this phone, and Nosh sends it when you sign in here again.';
+
 /** Instead of the words for an empty journal, while it may not be empty. */
 export const JOURNAL_WORDS = {
   ready: null,
@@ -25,8 +28,8 @@ export const JOURNAL_WORDS = {
   missing: 'They are safe in your account. Check your connection and try again.',
 } as const;
 
-const OSM = '© OpenStreetMap contributors, openstreetmap.org/copyright';
-/** The server's restaurants come from OpenStreetMap, whatever the bundled data says. */
+const OSM = 'Some opening hours © OpenStreetMap contributors, available under the Open Database License: openstreetmap.org/copyright';
+/** Some of the server's opening hours come from OpenStreetMap, whatever the bundled data says. */
 export const withMapCredit = (credits: readonly string[] = []) => (credits.some((c) => /openstreetmap/i.test(c)) ? credits : [...credits, OSM]);
 
 export function AccountLimits({ account: { settings, retry } }: { account: Account }) {
@@ -109,7 +112,7 @@ export function AccountLeave({ account }: { account: Account }) {
       <Heading>Your account</Heading>
       {busy !== null && <Txt style={styles.body}>One moment.</Txt>}
       {row('Sign out', 'sign-out', () =>
-        ask('Sign out?', 'Your lunches stay in your account.', 'Sign out', account.signOut, () => 'Please try again.'), false)}
+        ask('Sign out?', account.unsent ? UNSENT_STAYS : 'Your lunches stay in your account.', 'Sign out', account.signOut, () => 'Please try again.'), false)}
       {row('Erase my data', 'erase-data', () =>
         ask(
           'Erase my data',

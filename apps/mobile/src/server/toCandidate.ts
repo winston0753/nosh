@@ -8,9 +8,10 @@
 
 import { km, type Point } from '../personal/area/areas';
 import { formatPrice } from '../personal/data';
-import type { ConfirmEvent, EnjoyEvent, PickSnapshot, ResponseEvent } from '../personal/events';
+import type { ConfirmEvent, EnjoyEvent, PickSnapshot, ResponseEvent, Unsent } from '../personal/events';
 import type { Candidate } from '../personal/rank';
 import type { DayKey, Dish, PilotData, Restaurant } from '../personal/types';
+import type { KeptAnswer } from './answers';
 import type { DishCard, DishSummary, PendingMeal, ServerMeal, ServerProposal } from './types';
 
 export interface ServerCandidate extends Candidate {
@@ -194,6 +195,23 @@ export function mealEvents(m: ServerMeal): (ConfirmEvent | EnjoyEvent)[] {
   };
   if (!m.enjoyment_answered) return [confirm];
   return [confirm, { ...base, id: `${m.meal_window_key}:enjoy`, type: 'enjoy', enjoyed: m.enjoyed }];
+}
+
+/**
+ * The same for an answer the server does not have yet (D078).  Whether the dish was new
+ * or the first pick, and which dish typed words name, only the server can say.
+ */
+export function keptEvents({ windowKey, at, go, answer, dish, enjoyment }: KeptAnswer, unsent: Unsent): (ConfirmEvent | EnjoyEvent)[] {
+  const base = { at, windowKey, unsent };
+  const events: (ConfirmEvent | EnjoyEvent)[] = [];
+  if (answer) {
+    const picked = { dishId: go.dishId === NO_DISH ? null : go.dishId, dishName: go.dishName };
+    const other = { dishId: dish?.id ?? null, dishName: dish?.name ?? ('dish_name' in answer ? answer.dish_name : 'Another dish') };
+    const ate = answer.outcome === 'didnt_go' ? { dishId: null, dishName: null } : answer.outcome === 'ate_pick' ? picked : other;
+    events.push({ ...base, id: `${windowKey}:confirm`, type: 'confirm', outcome: answer.outcome, ...ate, restaurant: go.restaurant, isNew: false, firstPick: false });
+  }
+  if (enjoyment) events.push({ ...base, id: `${windowKey}:enjoy`, type: 'enjoy', enjoyed: enjoyment.enjoyed });
+  return events;
 }
 
 /** "$25", or "Any price". */

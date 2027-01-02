@@ -1,11 +1,11 @@
 # Nosh Decision Log
 
 - **Status:** Active
-- **Last updated:** 2026-12-25
+- **Last updated:** 2027-01-02
 
 This file records product and architecture decisions that affect multiple parts of the system. Each entry includes the selected option, rejected alternatives, consequences, and conditions for reconsideration.
 
-**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044–D077 add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
+**Direction change (2026-11-10): the dish-first pivot.** Nosh now recommends one specific dish at a specific restaurant branch, instead of one nearby unvisited restaurant. Decisions D032–D043 record the pivot, and D044 and the entries after it add to it. **The server has** the dish catalog (D040, D046 and D053), provider menu items and dish offerings (part of D034, and D054), dish onboarding and suggestions (D063, D064, D067 and D072) and after-meal answers (D068). **No build uses these yet** (the app can, behind a setting that is off by default: D074), although downtown San Mateo dishes are published on the live server (2026-12-25): users still get what the older entries describe (restaurant suggestions from fixture places, `policy_v0`). The other exception is the owner-only personal mode (D051, D052, D055, D065), which runs a dish loop on the phone only. Older entries are never deleted; their status lines say what replaced them.
 
 How to read a status line:
 
@@ -972,7 +972,7 @@ Nosh may deliver the meal-time message as a text message (SMS) as well as, or in
 
 ## D048 — Earlier tester-readiness work goes into Milestones 5 and 6
 
-- **Status:** Accepted (not implemented). The real-icon part is done (PR #16, 2026-12-14); the personal TestFlight build (D051) is not the Milestone 6 build
+- **Status:** Partially implemented. The app saves and retries an unsent after-meal answer since 2027-01-02, in its server source only, which is off by default (D078). The real-icon part is done (PR #16, 2026-12-14). Not done: the Milestone 6 build; the personal TestFlight build (D051) is not that one
 - **Date:** 2026-11-17
 - **Relates to:** D029, D030, D038
 
@@ -1472,9 +1472,9 @@ The loader never overwrites a reviewed fact, so marking first would block the co
 
 ## D061 — Privacy work required before outside testers
 
-- **Status:** Partially implemented (2026-12-23) — the code for all three is built (migration 0009). Still missing before outside testers: the policy itself and its address, and the server's key for deleting identities. One deletion against a real sign-in project has not been tried either. Of the five choices below, four were settled and one was left open on 2026-12-23 by the agent on the owner's delegation; the open one, the exact distances, must be settled before the app sends a real location
+- **Status:** Partially implemented (2026-12-23) — the code for all three is built (migration 0009). Still missing before outside testers: the policy itself and its address, and the server's key for deleting identities. One deletion against a real sign-in project has not been tried either. Of the five choices below, four were settled on 2026-12-23 by the agent on the owner's delegation. The fifth, the exact distances, was settled by D079 (2027-01-02), which awaits the owner
 - **Date:** 2026-12-22
-- **Relates to:** D009, D035, D048; open questions 11 and 18. **Amends:** D020 (the saved Home and Work points)
+- **Relates to:** D009, D035, D048; open questions 11 and 18. **Amended by:** D079 (choice 5). **Amends:** D020 (the saved Home and Work points)
 
 ### Decision
 
@@ -1505,7 +1505,7 @@ All three are required before anyone outside uses the product:
 - **Logs.** Database errors no longer include query parameters, which could hold the location sent with a session request.
 - **Privacy policy link.** On the sign-in screen and in both settings screens, from `EXPO_PUBLIC_PRIVACY_POLICY_URL`. Without an `https://` address there is no link.
 
-**The five choices. Decided by the agent on the owner's delegation (2026-12-23).** The build needed an answer to each of these. They were listed here as awaiting the owner, who then told the agent to use its best judgement. All five stay as built, and no code changed. The owner did not choose them and can revisit any of them.
+**The five choices. Decided by the agent on the owner's delegation (2026-12-23).** The build needed an answer to each of these. They were listed here as awaiting the owner, who then told the agent to use its best judgement. All five stayed as built, and no code changed then; D079 has since changed the fifth. The owner did not choose them and can revisit any of them.
 
 | # | Question | What the build does now | Outcome (2026-12-23) |
 |---|---|---|---|
@@ -1513,7 +1513,7 @@ All three are required before anyone outside uses the product:
 | 2 | Is there a grace period in which a deletion can be undone? | No. Deletion is immediate and final, after one confirmation | Stays as built |
 | 3 | What replaces the Home and Work spots before the meal area exists? | Nothing. The points were removed, not coarsened, because the cell size is open (question 11) | Stays as built. The cell size is still open |
 | 4 | An access token stays valid until it expires (one hour by default in Supabase). In that time another signed-in device could write new data for a deleted account. A request already in progress that commits just after the deletion can also leave rows. Should the server remember deleted user IDs to refuse such writes, or make a user's requests wait for each other with a per-user lock? | Neither is built, so both gaps remain. Remembering means keeping an ID after deletion. A lock alone covers only requests in progress, not later ones with a token that is still valid | Stays as built. The gap is accepted for the private pilot only, and **must be revisited before a wider release** |
-| 5 | Each suggestion keeps its exact distance from the location used. Several of them together could reveal that location. Should distances be rounded or dropped? | Unchanged, because the app sends only a fixed placeholder location today | **Still open.** Unchanged for now. **Must be settled before the app sends a real location** |
+| 5 | Each suggestion keeps its exact distance from the location used. Several of them together could reveal that location. Should distances be rounded or dropped? | No distance is stored or returned, and restaurants are ranked from the centre of a coarse grid cell (D079, since 2027-01-02). Until then the exact distance was stored; the app sent only a fixed placeholder location | Left open on 2026-12-23. **Settled by D079 (2027-01-02), awaiting the owner** |
 
 ## D062 — Personal mode: what counts as open, and as served at lunch
 
@@ -1813,7 +1813,7 @@ D038 and D064 say what to build. These are the choices made while building it. `
 
 ### Consequences
 
-- **Not built:** rewards, cosmetics and the avatar (question 16, and whether a pin makes its country tried, D063); the change of the older restaurant services to one commit per request; the notice about an accepted dish that is no longer available; storing dine in, takeout or delivery (D050); notifications; and any app change. The app's stored and retried confirmation (D048) is not built either.
+- **Not built:** rewards, cosmetics and the avatar (question 16, and whether a pin makes its country tried, D063); the change of the older restaurant services to one commit per request; the notice about an accepted dish that is no longer available; storing dine in, takeout or delivery (D050); notifications; and any app change. The app's stored and retried confirmation (D048) was not built either; it is since 2027-01-02 (D078).
 - Meals go with product data and with the account. A purge of menus keeps them, because they hold no menu wording or price.
 - The journal and every answer load all of the user's meals, because "new" depends on them. That is at most two meals a day.
 
@@ -2039,7 +2039,7 @@ D038 and D064 say what to build. These are the choices made while building it. `
 |---|---|
 | No account | Sign-in with a code by email |
 | Three picks are known at once: the next one is named, and passed ones can be seen again | One pick at a time. Another and Not today are final once they are saved |
-| Works fully offline | Shows the last pick offline. An answer needs a connection |
+| Works fully offline | Shows the last pick offline. Go, Another and Not today need a connection. An answer after lunch is kept on the phone and sent later (since D078, 2027-01-02; before, it needed a connection too) |
 | The lunch time can be changed for one day | One lunch time for every day, in You |
 | Reminders name the pick of each coming day | Only the next lunch's pick can be named, once it exists. Later days get general words |
 | No price limit or food limits | Both; when only the price is in the way, one button raises it for one lunch |
@@ -2054,7 +2054,7 @@ D038 and D064 say what to build. These are the choices made while building it. `
 | 2 | A pick opened before the day of its lunch gives way to a closer one under D070's rules: position known, not yet on screen that day, reminder not yet come |
 | 3 | A pick the server takes back is replaced with the line "That pick is gone. Here's another." |
 | 4 | Without a connection the user stays signed in, and the app says that there is no connection. An account that moved in on this phone opens with its last pick |
-| 5 | The phone keeps the last lunch, the list of ready areas, the number of the last user and the numbers of the accounts that moved in. Signing out removes the lunch and the reminders |
+| 5 | The phone keeps the last lunch, the list of ready areas, the number of the last user and the numbers of the accounts that moved in. Signing out removes the lunch and the reminders. Since D078 it also keeps answers that were not sent yet, for the account they belong to |
 | 6 | The old journal on the phone shows only for the account that moved in first. A second account on the same phone starts from nothing |
 | 7 | A new phone of an account that is set up asks only where lunch is |
 | 8 | Way out after Go (dine in, takeout, delivery) is remembered on the phone only: the server does not keep it |
@@ -2111,7 +2111,7 @@ This was D067 on the app branch until 2026-12-26, when the branch met the server
 
 ## D076 — Menus have no time limit unless their source sets one
 
-- **Status:** Implemented 2026-12-26 (migration `0013`). Not yet on the live server
+- **Status:** Implemented 2026-12-26 (migration `0013`), and on the live server since 2026-12-26: the owner ran the publish script at 11:33 PM PT
 - **Date:** 2026-12-26
 - **Relates to:** amends D034 (every provider item had an expiry) and D057, row 2; keeps D042 and the purge by source
 
@@ -2188,6 +2188,112 @@ A dish was scored by its best likeness to any loved dish, so the nearest cousins
 - A slide whose undo ran out while iOS had stopped the app is recorded as Go on return, also when that lunch is over by then.
 - With an account (D074), the server's own rules apply. None of this changes them.
 
+## D078 — An after-lunch answer waits on the phone until the server has it
+
+- **Status:** Implemented 2027-01-02, in the app's server source only (D074), which is off by default; choices by the agent, awaiting the owner. Checked with tests, and once in a browser, against a small stand-in server. It has not run on an iPhone or against the real API
+- **Date:** 2027-01-02
+- **Relates to:** carries out the phone part of D048; amends D074 (the row "Works fully offline"); relies on D068 (the first answer stays); keeps D037, D038, D072 and D073
+
+### Decision
+
+- **"Did you eat it?" and "Did you enjoy it?" are written on the phone before they are sent,** and removed only when the server has taken them. Until then Nosh sends them again. "Did you enjoy it?" is part of the same answer, also when it is skipped.
+- **Nothing else is kept.** Go, Another, Not today, settings and corrections still fail visibly, and the user tries again (D048).
+- **The screen moves on at once.** It shows the answer, and says that it is saved on this phone, not in the account.
+- **Sending twice does no harm.** The server keeps the first answer for each pick (D068). The phone therefore needs no key of its own: the pick's number is the key.
+
+### Defaults (the agent's choices, awaiting the owner)
+
+| # | Choice |
+|---|---|
+| 1 | One entry for each lunch: the answer, the meal once the server has it, and the enjoyment. The enjoyment is sent only after the answer was taken, because it needs the meal's number |
+| 2 | The line "Saved on this phone until Nosh can send it." shows once a try has failed or has taken 1.5 seconds, so that it does not flash when all is well. In the journal the lunch has the mark "Not sent yet" |
+| 3 | What only the server knows is not guessed: whether the dish was new, whether it was the first pick, and which dish typed words name. Until then the screen after lunch says "Good lunch" or "Fair enough" and that the dish is in the journal. When the account's lunches are not loaded, nothing is counted |
+| 4 | It tries again when the app starts, when it comes back to the front, after a new answer, when a browser says that it is online again, and soon after any other request has worked. Otherwise it waits 15 seconds, 30 seconds, 1, 2, 5 and then always 10 minutes, and only while the app is open. There is no background work and no new package |
+| 5 | No connection, no answer in time, an error of the server (5xx), too many requests, or a sign-in that has run out: the answer stays. So does a 4xx without one of Nosh's own error codes, because something between the phone and the server may have sent it |
+| 6 | Any other refusal with a code of Nosh's (`not_found`, `forbidden`, `validation_error` and so on) is final. The entry goes, the lists are loaded again, and one message says that the answer was not saved |
+| 7 | If another phone answered first, the server's answer shows. An enjoyment that was about another dish is not sent, and "Did you enjoy it?" is open again for the dish that the server has: in the questions, if they are still on screen, and on Today for that day's lunch. An earlier lunch then has no button for it, so its enjoyment stays unanswered. The server says whether this request made the meal (201) or one was there already (200). After 201 the enjoyment is always sent, also when typed words became a catalog dish. After 200 it was another phone, or an earlier try of this one whose reply was lost or was broken off by signing out; then the two are compared, and typed words count as the same dish only when they are its name. So after a lost reply, an enjoyment of a dish typed under another name is not sent. Nor is one after a 200 when the catalog has merged the dish into another since: dishes are compared by number, and the phone does not know the new one |
+| 8 | An entry belongs to one account and goes out only with that account's sign-in. Signing out, and the start of "Erase my data" or "Delete my account", break off the request under way and its repeats, and no new one begins. A request that has already left the phone may still arrive; its answer stays on the phone and, after signing in again or an erase that failed, is sent once more, which does no harm. Signing out keeps it, which adds to D074's default 5, and the question before signing out says so. "Erase my data" and "Delete my account" remove that account's entries; another account's stay |
+| 9 | If the phone cannot write the answer down, the question stays and a message says that it was not saved |
+| 10 | The phone also remembers each Go given on it (the pick's number and what the card showed) until that lunch's day ends (it is used no more after midnight, and removed when the app next runs for that account), so that the lunch can be answered after a start without a connection. This includes the time after 3 PM, when Today already shows tomorrow's lunch. Lists that the server sends later go first. Signing out and erasing remove it |
+| 11 | D073's rule is checked when the answer is given: no lunch before its own day. So is a typed dish name that the server never takes (over 120 characters, or with control characters): a message says so, and nothing is kept |
+
+### Alternatives rejected
+
+- **A general queue for every change:** D048 already says no.
+- **Waiting for the server before the next question:** in a restaurant without a signal the user would stand still after the first one.
+- **A package that reports the connection:** it does not say whether Nosh's server can be reached, and trying does.
+
+### Consequences
+
+- New on the phone: `nosh.server.answers.v1`, by account number. An entry has the dish, the restaurant and what the card showed at Go. It has no position, distance, token or email address. Also new is `nosh.server.goes.v1`, for the last signed-in account: the Go of today and of tomorrow, with the same kind of content.
+- The server needed no change: each of its meal requests already commits once. The change of the older services to one commit per request (D038) is still not built, and neither are rewards.
+- An answer can wait for a long time if the app is not opened. Until it is sent, the account, other phones and the next picks do not know of it.
+- After a start without a connection, only today's lunch can be answered for the first time, until midnight, and only if Go was given on this phone. Earlier lunches come from the server.
+
+## D079 — No exact distances on the server, and pilot data deleted 90 days after the pilot
+
+- **Status:** Proposed by the agent on the owner's delegation and implemented 2027-01-02 (migrations `0014` and `0015`). Every choice under "Choices" is the agent's and awaits the owner. Not on the live server. No end date of the pilot is set, so nothing is scheduled for deletion, and no run has been made against a real sign-in project
+- **Date:** 2027-01-02
+- **Relates to:** settles D061, choice 5; amends how D022 and D017 treat the location of a restaurant suggestion; keeps D009, D035 (the meal area) and D072 (dishes: no position reaches the server). D078 is the decision of PR 47
+
+### Context
+
+Two gaps were left between what the server does and what Nosh is to promise outside testers.
+
+- **Distances.** A session opened with a `location` suggests restaurants. The point itself was never stored, but the exact distance to each suggested restaurant was, and the stored distance score and total score held the same distance in another form. A few distances to known places give the point.
+- **Keeping data.** The draft privacy policy, which is not published, says that data is kept until the person deletes it, or until 90 days after the pilot ends. Nothing did the second half.
+
+### Decision
+
+**Distances.**
+
+- The server replaces the point with the centre of a fixed grid cell before it does anything else. Which restaurants are near, the distances, the scores and the order all come from that centre, so two people in one cell leave the same traces.
+- It stores no distance. `distance_meters` stays in the API's answer, always null, so that older apps can read it. The app shows no distance when it is null.
+- Migration `0014` removes the stored distances. The stored scores stay: the app has only ever sent its fixed placeholder point.
+- **This grid is not the meal area of D035.** The size of that cell is still open (question 11).
+
+**Deletion after the pilot.**
+
+- The owner declares the end by setting `PILOT_END_DATE` on the server. Without it, nothing is ever deleted. Anything that is not a date in the form YYYY-MM-DD stops the server from starting.
+- The server deletes when both are true: the date is 90 days past (UTC), and that same date was recorded in the database at least 7 days ago. The second rule is there for a mistyped year, because the deletion cannot be undone. Another date starts the 7 days again. Without the setting, the server removes the record when it starts, and logs that it did.
+- The server and the job with `--apply` share that record. So if the job recorded the date, and the server slept or was not restarted for the next 7 days, a server then given the same date can delete 30 seconds after it starts. This is accepted: the job printed the date and when it takes effect, and deletes by it too. The other way round, a server that starts without the date removes the job's record, so the date belongs on the server first.
+- The 90 days are counted from the start of the end date in UTC. That is the afternoon before in California, so there the deletion can begin late in the afternoon of day 89 after the last day of the pilot. Early is the safe side of a promise to delete by 90 days.
+- Everyone goes: first every user's product data, then the sign-in identities, one user at a time. So a slow or broken Supabase keeps nobody's product data. An error with one user does not stop the others, and the next run finishes what is left. Anyone who signs up later goes with the next run. The catalog, menus, offerings and restaurants stay.
+- The server checks 30 seconds after each start and then daily. `jobs/delete_after_pilot` does the same by hand, and only reports unless given `--apply`.
+- **Product data goes even when the sign-in cannot be deleted,** for example without `SUPABASE_SERVICE_ROLE_KEY`. "Delete my account" does the opposite and deletes nothing (D061). There a person is waiting who can try again; here nobody is, and keeping the data longer than promised is the worse failure. The identities left are counted in the log and by the job.
+- A user whose sign-in is left keeps an empty profile, which holds only their ID and dates. Without it, no later run could find that sign-in.
+- **Supabase may not know a sign-in.** An earlier run may have deleted it, or the address and key are another project's, where every sign-in looks gone. So the first sign-in that a project deletes confirms it as the right one: its host is saved with the end date, and from then on, in that run and later ones, a sign-in it does not know counts as gone. As long as nothing confirms the host, the empty profiles stay and the run counts as incomplete: the server logs an error, and the job exits with 1. The owner checks the project and then runs the job with `--identities-already-gone`. That confirms the host too, so the server does not ask again. The server has no such switch. Only the host is saved, without the key or the rest of the address, and it goes when the end date is changed or removed. The job prints the database and the Supabase host it acts on.
+- **A phone can write after the deletion.** Its access token stays valid until it expires, normally within an hour, so a tester who uses the app in that time gets a new profile, with no sign-in behind it. The next run removes it without an error, because the host is confirmed.
+- At the end of a run everyone is counted again. Whoever signed up meanwhile makes the run incomplete, and goes with the next one.
+
+### Choices (the agent's, awaiting the owner)
+
+| # | Choice | Why |
+|---|---|---|
+| 1 | Grid cells of 0.005 degrees, about 550 by 440 m in the Bay Area | A few blocks: too coarse for an address, fine enough for a 1.6 km search |
+| 2 | The card shows no distance | A distance from the middle of a cell can be off by about 350 m, so it would mislead |
+| 3 | 90 days after the end date | The draft policy's promise. A constant in the code, not a setting |
+| 4 | 7 days' notice for each new date | Time to see a wrong date in the log or the job's report |
+| 5 | Product data goes even without the server's key | See above |
+| 6 | The check runs in the API process, daily, and there is a job | No new service or scheduler to run |
+| 7 | When Supabase does not know the sign-ins, and that project has not yet deleted one or been confirmed by the owner, the users' IDs stay | With the wrong project's key, they are the only list of who still has one. A project that has deleted one is the right one |
+
+### Alternatives rejected
+
+- **Dropping only `distance_meters`:** the scores would still hold the exact distance.
+- **Rounding the distances:** several rounded distances still narrow the point down, and the scores would have to be rounded too.
+- **Deleting as soon as the date is 90 days past:** one wrong digit would delete everything at the next start.
+- **Failing closed without the key:** data would stay past the promise, perhaps unnoticed.
+
+### Consequences
+
+- The reason "Nearby" is also worked out from the cell's centre, so it can be wrong by up to about 350 m.
+- **The check runs only while the server is awake.** The Fly.io machine sleeps when idle, and a free Supabase project pauses after about a week without activity. After the pilot, the owner must wake the server with any request on or after the due date, or run the job, and then check its report.
+- **The code finds people by their rows in Nosh's database.** Someone who only signed in, or who used "Delete my Nosh data" and never came back, has a sign-in identity and no rows, so their email address stays in Supabase. After the deletion, the owner must look at the project's list of users and remove who is left.
+- Copies in logs, email records and backups are not touched by this code. The draft policy promises those within 30 days; that stays the owner's to do.
+- **The date stays in force until it is removed.** Before a second pilot, the owner must unset `PILOT_END_DATE`, or everyone who signs up is deleted at the next daily check.
+- After an end date is removed or changed, the record of the last deletion goes too. The log line is then the only trace.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -2204,7 +2310,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 8. **Price ceiling (D026).** **Answered by D064 (2026-12-23):** a firm limit in dollars on the dish's menu price.
 9. **Response meanings for dishes.** **Answered by D064 (2026-12-23):** Another and Not today are not dislikes; only the after-meal answer changes taste. "Been here" leaves the card.
 10. **Explicit constraints.** **Answered by D063 (2026-12-23):** seven food limits under "Anything you don't eat?", and no allergy setting. The policy never overrides them.
-11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for dishes by D072 (2026-12-25):** the app sends a named area, and no position or distance reaches the server. **For the personal build by D069 and D070 (2026-12-25):** named areas, set by location or by hand; distances are worked out on the phone and never stored.
+11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5): **answered by D079 (2027-01-02), awaiting the owner** — dropped, and restaurants are ranked from the centre of a 0.005 degree grid cell. That grid does not settle the size of the meal-area cell. **Partly answered for dishes by D072 (2026-12-25):** the app sends a named area, and no position or distance reaches the server. **For the personal build by D069 and D070 (2026-12-25):** named areas, set by location or by hand; distances are worked out on the phone and never stored.
 12. **Notifications (D035, D044).** The pilot starts with a nudge about 15 minutes before the scheduled eating time, as a hypothesis to test (D044); the lasting send time is open. Also open: what a dish-naming notification may show, and whether it offers actions.
 13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog. **Chosen for now by the agent (D068), awaiting the owner:** the app gets the restaurant's other published dishes to choose from, or the user types a name. A typed name that is exactly one catalog dish is stored as that dish; any other stays as the user's own words, and nothing is added to the catalog.
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.
@@ -2212,7 +2318,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 16. **Avatar and journal (D039).** What the avatar and its cosmetics are, and what a journal entry contains.
 17. **Catalog process (D040, D041).** Who reviews generated facts: **answered by D047 (2026-11-17)** — the owner, by hand, for now. Catalog generation's evaluation set and pass mark, and how catalog versions are numbered: **answered by D053 (2026-12-18)** — the existing answer key (updated to rules v1.1), a two-level pass mark per batch, and "edition.release" numbers. The design of the later agent review workflow (D047): **answered by D059 (2026-12-22)**. Still open: the evaluation set and pass mark for menu mapping (a scorer and a file format exist, and a draft is being prepared for the owner's sign-off; D057, row 10).
 18. **Sign-in identity deletion.** **Answered by D061 (2026-12-22):** deleting an account also deletes the sign-in identity, and this is required before outside testers. Built on 2026-12-23; D061 describes how.
-19. **Earlier tester-readiness work.** **Answered by D048 (2026-11-17):** no general offline write queue; Milestone 5 stores and retries an unsent after-meal confirmation; Milestone 6 has the EAS/TestFlight build and the Fly.io deployment (D030); the owner makes real icons before the first TestFlight build.
+19. **Earlier tester-readiness work.** **Answered by D048 (2026-11-17):** no general offline write queue; Milestone 5 stores and retries an unsent after-meal confirmation (built for the app's server source, D078); Milestone 6 has the EAS/TestFlight build and the Fly.io deployment (D030); the owner makes real icons before the first TestFlight build.
 20. **Initial dish preferences (cold start).** **Answered by D063 (2026-12-23):** pin about three loved dishes; first suggestions eat like them.
 21. **Repetition.** Whether the same dish, or the same branch, may be proposed again within a session or in back-to-back meal windows. The personal build has its own answer (D055). **Answered by D064 (2026-12-23):** never the same dish twice in a meal or a day, half score for a week for a dish shown, a week out for a dish eaten, and a short rest for a restaurant.
 22. **Variants and the North Star (D033, D039).** **Answered by D046 (2026-11-17):** there is no variant level; a newly named version (miso carbonara after carbonara) is its own dish, so it counts as a personally-new dish and gets a journal entry and a discovery moment. It unlocks a cosmetic only if its home country is new to the user.

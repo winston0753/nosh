@@ -1,5 +1,35 @@
 # Project Notes
 
+## 2027-01-02 — No exact distances, and deletion after the pilot (D079)
+
+Branch `privacy/distances-and-retention`, from `main` at `0e581a8`. Server, plus one line on the restaurant card. **Not deployed. No pilot end date is set, so nothing will be deleted.** D079's choices are the agent's and await the owner.
+
+- `app/places/coarsen.py` turns the point of a restaurant session into the centre of a 0.005 degree grid cell, in the first lines of `get_or_create_session`. Dropping `distance_meters` alone would not have been enough: the stored distance score and total score held the same distance.
+- Migration `0014` removes `distance_meters` from stored proposals and queues. The API still has the field, always null. The card shows the cuisine alone.
+- Migration `0015` adds `pilot_retention` (one row). `app/retention/` checks 30 seconds after each start and daily; `jobs/delete_after_pilot` does the same by hand.
+- `delete_product_data` is now `_delete_rows` and a commit, so that the deletion after the pilot can leave an empty profile in the same transaction. Without that, a user whose sign-in could not be deleted would be unknown to the next run.
+- The log lines use Uvicorn's logger. The app sets up no logging of its own, so an INFO line from any other logger is never printed.
+- Changed after an independent review: product data goes for everyone before any sign-in does; sign-ins that Supabase does not know are counted apart, and while nothing shows that it is the right project the users' IDs are kept until the owner runs the job with `--identities-already-gone`; what is left is counted at the end; the job refuses an address without TLS; the job names the database and Supabase host it acts on; removing the setting removes the record at once; an interrupted run leaves a trace; the host of a Supabase project that has deleted a sign-in, or that the owner vouched for with the flag, is saved with the end date, so that a phone writing with a token that outlived its sign-in does not cause an error at every check; the job exits with 1 when another run is at it; and a distance that an old server wrote during the deploy is dropped from the queue.
+- `PILOT_END_DATE` takes only YYYY-MM-DD. Pydantic alone would read `1767225600` as a date.
+- Existing test changed: the one that compares the queue with one-at-a-time ranking now ranks from the cell's centre too.
+- **Known limits:** the check needs the server awake, and the Supabase project not paused. People with a sign-in and no rows are not found. Logs, email records and backups are not touched. The identities have only been deleted from a fake in tests.
+- **Known issue, not fixed here:** a session request whose coordinate is NaN or Infinity gets a 500 instead of a 422. Found in the review; older than this change.
+
+## 2027-01-02 — After-lunch answers wait on the phone until the server has them (D078)
+
+Branch `server-source/keep-lunch-answers`, from `main` at `0e581a8`. App only, and only with `EXPO_PUBLIC_NOSH_SOURCE=server`; no API, migration or dependency change. **Not built or uploaded, and not yet run on an iPhone.**
+
+- `src/server/answers.ts` has the entries (`nosh.server.answers.v1`, by account number) and `AnswerSender`, which sends them one at a time. `useAnswers.ts` ties it to the signed-in account, the query cache and `AppState`.
+- `useServerMeals` now only writes an answer down. Corrections still go straight to the server. `showMeal` in `queries.ts` is what both use to show the server's meal; it no longer makes a list of one when the journal is not loaded.
+- Confirm and enjoy events can carry `unsent` (`sending` or `kept`). Only the server source sets it, so the phone's own event log and screens are as before.
+- The saved lunch has a new optional field, `goId`, the number of the accepted pick.
+- A start without a connection used to offer "I'm back" for today's lunch and then could not save the answer. It can now, also after 3 PM, when Today has moved on to tomorrow: each Go is kept until its day ends (`nosh.server.goes.v1`, in `cache.ts`).
+- The line about a waiting answer stands above the buttons, so that they do not move when it comes (measured in Chrome for "Did you enjoy it?"), and the app asks for it to be read out once. VoiceOver itself has not been tried.
+- On the server, `app/meals/` already commits once for each request and repeats are safe; only a test that sends both answers twice was added.
+- Existing tests changed: one in `hooks.test.tsx` expected the question to stay when there is no connection, and one expected a first try to fail when the lunches were not loaded. Both are the point of this change.
+- Looked at once in Chrome at 375 × 667, in a copy of the app with the tests' stand-in server and stand-ins for the keychain and notifications: both answers given offline, a reload, and both sent once when the server was back. The real API was not part of that.
+- React Native's `Alert` shows nothing in a browser, so the message about a refused answer can only be seen on a phone.
+
 ## 2026-12-26 — A different direction each day, a question after lunch, and limits (D077)
 
 Branch `tastemap/variety-and-settings`, from `main` at `d5a8269`. Personal build only; no API, migration, event, storage-key or dependency change. **Not built or uploaded, and not yet run on an iPhone.**

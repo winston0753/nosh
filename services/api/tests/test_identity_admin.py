@@ -37,7 +37,7 @@ async def test_sends_a_hard_delete_for_exactly_this_user() -> None:
         seen.append(request)
         return httpx.Response(200, json={})
 
-    await _admin(handler).delete_identity(_USER_ID)
+    assert await _admin(handler).delete_identity(_USER_ID) is True
 
     (request,) = seen
     assert request.method == "DELETE"
@@ -49,9 +49,8 @@ async def test_sends_a_hard_delete_for_exactly_this_user() -> None:
 
 @pytest.mark.parametrize("field", ["error_code", "code"])
 async def test_identity_already_gone_is_success(field: str) -> None:
-    await _admin(lambda _: httpx.Response(404, json={field: "user_not_found"})).delete_identity(
-        _USER_ID
-    )
+    admin = _admin(lambda _: httpx.Response(404, json={field: "user_not_found"}))
+    assert await admin.delete_identity(_USER_ID) is False
 
 
 @pytest.mark.parametrize(

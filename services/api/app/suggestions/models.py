@@ -49,7 +49,8 @@ class SuggestionSession(Base):
     )
     # Ranked candidates not yet proposed, computed once at creation (D022).
     # Another and Been here already take the next entry, so the anchor point
-    # is never needed again.  Emptied when the session closes.
+    # is never needed again.  Emptied when the session closes.  Holds no distance;
+    # the scores come from the centre of a grid cell, not the exact point (D079).
     candidate_queue: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
     )

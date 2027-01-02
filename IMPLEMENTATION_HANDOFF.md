@@ -1,6 +1,6 @@
 # Nosh Implementation Handoff
 
-- **Last updated:** 2026-12-25
+- **Last updated:** 2027-01-02
 - **Direction:** dish-first pivot (D032–D043, with later additions D044–D055, D057–D064, D067, D068 and D072). **The server has the dish catalog (Milestone 1), provider menu items and dish offerings (the first two pieces of Milestone 2), dish onboarding and suggestions (Milestones 3 and 4), and after-meal answers (part of Milestone 5). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25, but no build uses the dish routes: the app can, behind a setting that is off by default (D074).** The other exception is the owner-only personal mode (D051, D052, D055), which runs a dish loop on the phone only.
 
 This file tells the next person (or Claude session) what exists, what has been agreed but not built, and what is only history. It keeps those three apart on purpose:
@@ -37,8 +37,10 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 
 ### Where the last session left off
 
+- **Two privacy changes are built on the server** (2027-01-02, D079), not deployed: restaurant suggestions are ranked from a coarse grid cell and store no distance, and everyone's data is deleted 90 days after the pilot's end date. No end date is set, so nothing is scheduled. D079's choices await the owner.
+- **The app keeps an after-lunch answer until the server has it** (2027-01-02, D078), in its server source only, which is off by default (D074). This is the phone part of D048. D078's choices await the owner. It has not run on an iPhone. Of Milestone 5, rewards and the change of the older services are still not built.
 - **Picks near the user are built on the server** (2026-12-25, D072): areas, options for the phone to choose from, the choice, and moving to another area. The position never leaves the phone; the chosen restaurant hints at where the user is. D072's choices await the owner. Next: load place facts with `exact_point` and `chain`, publish real dishes, and connect the app.
-- **After-meal answers are built on the server** (2026-12-24, D068): what was eaten, enjoyment, corrections, the journal, what they teach the suggestions, and the two-people pause. This is part of Milestone 5: rewards, the change of the older services to one commit per request, and the app's part are not built. D068's choices await the owner.
+- **After-meal answers are built on the server** (2026-12-24, D068): what was eaten, enjoyment, corrections, the journal, what they teach the suggestions, and the two-people pause. This is part of Milestone 5: rewards and the change of the older services to one commit per request are not built; the app's part came with D074 and D078. D068's choices await the owner.
 - **Milestones 3 and 4 are built on the server** (2026-12-24, D067): onboarding, the dollar price limit, and dish suggestions for a pilot area. D067's choices await the owner. Next: load the pilot restaurants' facts and try it on real data, then the app screens.
 - **Milestone 1 is on `main`** (PR #22). **Milestone 2 is started:** its first two pieces are on `main`: the `menu_items` table with a loader and a purge (PR #25), and the offering tables with mapping, review and publishing (PR #27). The downtown San Mateo dishes, reviewed by agents on the owner's delegation, were published on the live server on 2026-12-25.
 - For what each pull request changed, see `git log`, the merged pull request list on GitHub, and `notes.md`.
@@ -48,7 +50,7 @@ If anything here disagrees with `DECISIONS.md`, `DECISIONS.md` wins. Material un
 - **New decisions on 2026-12-18:** D053 (the catalog's evaluation set, pass mark and version numbers) and D054 (how a menu line that names only a generic dish is mapped).
 - **New decision on 2026-12-21:** D055 (no repeated picks), for the personal build only.
 - **Decided on 2026-12-22:** D057 (the choices behind the offering code; a merge now sends a moved offering back to review), D058 (the source experiment's pass marks and new sample), D059 (the agent catalog-review workflow), D060 (which delivery app comes first) and D061 (privacy work before outside testers). Only D057 and D061 have code. The owner also lets pilot testers see MealMe-based dishes before MealMe confirms in writing; the owner turns that on with `OFFERING_PUBLISHABLE_SOURCES`, which stays empty by default.
-- **Decided by the agent on the owner's delegation (2026-12-23), open to the owner's revision:** D061's choices stay as built, and the loader for restaurants' cuisines is deferred (D057, row 8). One precondition stays open: the exact distance stored with each suggestion must be settled before the app sends a real location (D061, choice 5).
+- **Decided by the agent on the owner's delegation (2026-12-23), open to the owner's revision:** D061's choices stay as built, and the loader for restaurants' cuisines is deferred (D057, row 8). D061's fifth choice, the exact distances, was settled in D079 (2027-01-02).
 - **Decided by the owner on 2026-12-23:** D063 (what onboarding asks) and D064 (the pilot's starting rules for ranking). D067 has the code's choices.
 - **Pilot data set (local only).** A crawl of restaurants' own sites exists on the owner's machine under `data/pilot/`. It is gitignored and **not in the repository**. The skills that gather it are committed in `.claude/skills/` (`gather-neighborhood` for one area, `gather-all` for every area still to do). Summary: 14 areas, 500 restaurants with menus, about 50,600 menu lines. About 120 restaurants need manual capture, and 9 areas are below their target of 40 restaurants; the owner has deferred both.
 - All of the pilot data is **generated, unreviewed** crawl data. It is relevant to Milestone 2 (the San Mateo hand-verified index, and the "crawling restaurants' own sites" arm of the source experiment), but it is **not** the hand-verified index and nothing has been published from it.
@@ -75,9 +77,9 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Stack.** FastAPI modular monolith in `services/api/` (D004); PostgreSQL with PostGIS, no pgvector (D013); Expo SDK 58 app in `apps/mobile/` (D019); Supabase email one-time-code sign-in, with a local-development mode when Supabase is not configured.
 
-**The app's loop is about places, not dishes.** Sessions opened with a pilot `area` suggest dishes instead (`ARCHITECTURE.md` §6 and §11); the app does not open any. In the restaurant loop, proposals, the candidate queue, the API responses (`place_id`, `place_name`, `cuisine_name`, `distance_meters`, `address`), the mobile card, and visits all refer to a restaurant.
+**The app's loop is about places, not dishes.** Sessions opened with a pilot `area` suggest dishes instead (`ARCHITECTURE.md` §6 and §11); the app does not open any. In the restaurant loop, proposals, the candidate queue, the API responses (`place_id`, `place_name`, `cuisine_name`, `address`), the mobile card, and visits all refer to a restaurant.
 
-**Data.** 13 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`. Migrations `0001`–`0005`; `0009` removed a fourteenth, `saved_anchors` (D061). Migration `0006` adds five catalog tables (Milestone 1), `0007` adds `menu_items` and `0008` adds `dish_offerings`, `offering_evidence` and `menu_questions` (Milestone 2). `0010` adds onboarding answers, pilot restaurant facts and dish proposals (Milestones 3 and 4), and `0011` adds `dish_experiences` and `dish_experience_events` (Milestone 5); see `ARCHITECTURE.md` §7.1.
+**Data.** 13 restaurant-era tables: `profiles`, `places`, `place_sources`, `cuisines`, `place_cuisines`, `user_place_states`, `suggestion_sessions`, `proposals`, `proposal_responses`, `visits`, `device_tokens`, `notification_deliveries`, `meal_schedules`. Migrations `0001`–`0005`; `0009` removed a fourteenth, `saved_anchors` (D061). Migration `0006` adds five catalog tables (Milestone 1), `0007` adds `menu_items` and `0008` adds `dish_offerings`, `offering_evidence` and `menu_questions` (Milestone 2). `0010` adds onboarding answers, pilot restaurant facts and dish proposals (Milestones 3 and 4), and `0011` adds `dish_experiences` and `dish_experience_events` (Milestone 5). `0014` removes stored distances and `0015` adds `pilot_retention` (D079); see `ARCHITECTURE.md` §7.1.
 
 **Supply.** Restaurant suggestions read only the `fixture` place source: 20 fictional San Francisco places, whose names and addresses are stored and returned. Since 2026-12-22 (PR #25) `jobs/load_menus` can also register `mealme` branches with their menus; they are `unpublished` and never suggested. Since PR #27 `jobs/map_menus` maps those menus to catalog dishes and `jobs/review_offerings` handles review and publishing; only dish suggestions read the result. No Google provider exists.
 
@@ -97,9 +99,9 @@ The code on `main` is a working **local** prototype of the **old, restaurant-sha
 
 **Personal mode (D051, added 2026-12-11).** An owner-only build (`EXPO_PUBLIC_NOSH_MODE=personal`) runs a dish-first loop entirely on the phone from bundled, git-ignored San Mateo data, with no sign-in or server. It uses `expo-notifications` for a local weekday reminder. D052 (2026-12-16) made the Today screen a one-screen lunch ticket and made the reminder name the pick. D055 (2026-12-21) offers each dish once per lunch and halves the score of a dish shown in the past seven days. It has 135 dish pictures (25 of them added on 2026-12-24) and the real app icon, and was first uploaded to TestFlight on 2026-12-16. It does not implement any milestone below; the server-backed pilot plan is unchanged.
 
-**The server source for that app (D074, added 2026-12-25).** With `EXPO_PUBLIC_NOSH_SOURCE=server` as well, the same screens use an account: `apps/mobile/src/server/` has the client, the hooks, the sign-in and the move from the phone's data. It is off by default, needs the API of D063 to D068 and D072, and has only been checked in a browser against a local API. Next: set the EAS environment variables, make a build with the `server` profile, and try it on an iPhone.
+**The server source for that app (D074, added 2026-12-25).** With `EXPO_PUBLIC_NOSH_SOURCE=server` as well, the same screens use an account: `apps/mobile/src/server/` has the client, the hooks, the sign-in and the move from the phone's data. It is off by default, needs the API of D063 to D068 and D072, and has only been checked in a browser against a local API. Since 2027-01-02 it keeps an after-lunch answer on the phone until the server has it (D078); that part has only run in tests and once in a browser, against a stand-in server. Next: set the EAS environment variables, make a build with the `server` profile, and try it on an iPhone.
 
-**Deletion.** `DELETE /v1/me/product-data` removes the user's product data but not their Supabase sign-in identity. `DELETE /v1/me/account` removes both, and needs `SUPABASE_SERVICE_ROLE_KEY` on the server (D061).
+**Deletion.** `DELETE /v1/me/product-data` removes the user's product data but not their Supabase sign-in identity. `DELETE /v1/me/account` removes both, and needs `SUPABASE_SERVICE_ROLE_KEY` on the server (D061). Once `PILOT_END_DATE` is set, the server deletes everyone's data and sign-in 90 days after it (D079); it is not set.
 
 **Progress.** The progress screen still computes the old restaurant metric (D002), not the dish North Star (D033).
 
@@ -123,7 +125,7 @@ The milestones are an ordered queue. Work goes in this order; Milestone 2 is und
 | 2 | Branch and offering tables with the San Mateo hand-verified index; source experiment in parallel | Started: the `menu_items` table, loader and purge (PR #25) and the offering tables, mapping, review and publishing (PR #27) are merged; the San Mateo index and the source experiment are not built |
 | 3 | Dish onboarding and profile | Server built (2026-12-24, D067); app screens behind a setting that is off by default (D074) |
 | 4 | Dish ranking with an additive proposals migration | Server built (2026-12-24, D067); app screens behind a setting that is off by default (D074), and not yet tried on real data through the API |
-| 5 | Single-commit refactor, dish experience, rewards | Started: after-meal answers are built on the server (2026-12-24, D068). Rewards, the refactor and the app's part are not |
+| 5 | Single-commit refactor, dish experience, rewards | Started: after-meal answers are built on the server (2026-12-24, D068). The app asks for them behind a setting that is off by default (D074), and keeps an answer until it is sent (D078). Rewards and the refactor are not built |
 | 6 | Notification worker and meal area | Not started |
 | 7 | Minimal journal and avatar | Not started |
 
@@ -215,7 +217,7 @@ The downtown San Mateo dishes, reviewed by agents on the owner's delegation, wer
 
 **Implements:** D038, D033, D036, D037, D039.
 
-**Status: started (2026-12-24, D068).** Migration `0011` and `app/meals/` have the dish experience on the server: first answer, enjoyment, appended corrections, novelty, first pick, the journal, and deletion. Not built: rewards and the discovery moment (question 16, and whether a pinned dish makes its country tried, D063), the refactor of the older services, the notice about an accepted dish, and everything in the app, including the stored and retried confirmation.
+**Status: started (2026-12-24, D068).** Migration `0011` and `app/meals/` have the dish experience on the server: first answer, enjoyment, appended corrections, novelty, first pick, the journal, and deletion. Not built: rewards and the discovery moment (question 16, and whether a pinned dish makes its country tried, D063), the refactor of the older services, and the notice about an accepted dish. In the app, the questions, the journal and the stored and retried confirmation are built behind a setting that is off by default (D074, D078); corrections have no screen.
 
 **Done looks like:**
 
@@ -226,7 +228,7 @@ The downtown San Mateo dishes, reviewed by agents on the owner's delegation, wer
 - Tried and enjoyed are recorded separately. Changing "enjoyed" never changes a reward. Changing which dish was eaten re-evaluates both dishes. Retracting an experience invalidates its reward. Corrections are appended, not overwritten.
 - Go is final for the window; if an accepted offering goes stale, the user sees a notice (D037).
 - An immediate discovery moment after confirmation. A newly named version of a familiar dish (miso carbonara after carbonara) is its own dish and counts as personally new (D046). Appended corrections go in a separate event table (D064).
-- An after-meal confirmation that has not reached the server is saved on the phone and retried with the same idempotency key until the server accepts it (D048). There is no general offline write queue: other writes fail visibly and the user can retry. A test shows a retried confirmation creates no second experience or reward.
+- An after-meal confirmation that has not reached the server is saved on the phone and retried with the same idempotency key until the server accepts it (D048). There is no general offline write queue: other writes fail visibly and the user can retry. A test shows a retried confirmation creates no second experience or reward. *(Built for the server source, D078, with tests on both sides; there are no rewards yet.)*
 - Legacy restaurant visits and place states stay as frozen, read-only history: no dish backfill, no retrospective rewards (D036). What the app shows for them is open (question 15).
 - The map and handoff for Go are open (question 5); the code currently opens Apple Maps.
 
@@ -244,7 +246,7 @@ The downtown San Mateo dishes, reviewed by agents on the owner's delegation, wer
 - For the pilot the nudge goes out about 15 minutes before the scheduled eating time. This is a hypothesis to test, so the timing must be easy to change (D044). What "scheduled eating time" means is open (question 26).
 - A notification worker in the same backend codebase sends deduplicated, schedule-aware notifications. It names a dish only when a meal area exists; otherwise it sends a generic nudge.
 - The first EAS/TestFlight build, with the bundle identifier `com.winstontang.nosh` (D029), and the Fly.io deployment (D030). Push needs a real build and the worker needs a running server (D048).
-- Before any outside tester (D061): deletion that includes the sign-in identity, no exact Home or Work points stored on the server, and a privacy policy link in the app. The code is built (2026-12-23). Still needed: `SUPABASE_SERVICE_ROLE_KEY` on the server, a published policy with `EXPO_PUBLIC_PRIVACY_POLICY_URL` set in the build, and one deletion against a real sign-in project. Separately, before the app sends a real location: settle the exact distance stored with each suggestion (D061, choice 5, still open). Before a release wider than the private pilot: revisit writes that arrive after a deletion (D061, choice 4).
+- Before any outside tester (D061): deletion that includes the sign-in identity, no exact Home or Work points stored on the server, and a privacy policy link in the app. The code is built (2026-12-23). Still needed: `SUPABASE_SERVICE_ROLE_KEY` on the server, a published policy with `EXPO_PUBLIC_PRIVACY_POLICY_URL` set in the build, and one deletion against a real sign-in project. The exact distances are settled in D079, awaiting the owner. When the pilot ends: set `PILOT_END_DATE`, and follow "End the pilot" in `README.md`. Before a release wider than the private pilot: revisit writes that arrive after a deletion (D061, choice 4).
 - Real app icons, made by the owner, are in place before that first TestFlight build (D048). Done: the real icon landed in PR #16 (2026-12-14). The owner's personal build has been on TestFlight since 2026-12-16; it does not count as this milestone's build.
 - Open: cell size, how the area is confirmed or changed, and how long it is kept (question 11); send time, what a dish-naming notification may show, and whether it has actions (question 12).
 
@@ -305,7 +307,7 @@ Kept so readers understand the code. **Do not build from this part.**
 3. Meal schedule, price ceiling, Home/Work spots, Been here already (D020, D025, D026) — done 2026-10-25.
 4. Google Places provider plus a fixture provider, and `policy_v1` with a price-ceiling filter — **superseded before implementation**: Google Places end to end (D021) and the store-only-IDs supply model (D022) by D034; `policy_v1` (D024) by D032. The step's prerequisite, how a visit gets a cuisine label, was answered by D031, itself superseded before implementation by D032/D034 (cuisine now comes from the catalog, D040).
 5. Current-location flow, Home/Work setup, Google map, Google Maps handoff — **superseded**: the location basis is the meal area (D035); the map and handoff choice is open (question 5).
-6. Persist session/proposal IDs and queue idempotent writes — **not done; replaced by D048**: no general queue; Milestone 5 stores and retries an unsent after-meal confirmation.
+6. Persist session/proposal IDs and queue idempotent writes — **not done; replaced by D048**: no general queue; Milestone 5 stores and retries an unsent after-meal confirmation (built for the server source, D078).
 7. EAS development/TestFlight build, real bundle identifier, real icons — **not done; placed by D048** in Milestone 6, with the Fly.io deployment. Bundle identifier `com.winstontang.nosh` is applied in `app.json` (D029, via D051); the real icon is done (PR #16), and the owner's personal build is on TestFlight (2026-12-16).
 
 Location-free notifications (D023) are superseded by D035. The ~$50/month budget (D028) is superseded by D043, which leaves the figure open.
@@ -349,7 +351,7 @@ Settled on 2026-12-23: questions 10 and 20 (D063), and 7, 8, 9, 21, 23, the rest
 Still to settle, before or during the milestone that needs it:
 
 - **The rest of question 17:** the evaluation set and pass mark for menu mapping (Milestone 2; a scorer exists, and a draft is being prepared for the owner's sign-off). Until a mark exists, every offering is reviewed (D057, row 4).
-- **D061, choice 5:** whether the exact distance stored with each suggestion is rounded or dropped. Required before the app sends a real location.
+- **D079:** the owner's word on its seven choices, such as the size of the grid and the 7 days' notice.
 
 Deferred on 2026-12-23: the loader for restaurants' cuisines (D057, row 8). If it is ever built, it first needs the table from the gathered lists' country labels to the catalog's cuisine tags, the list's exact format, and the fixes that row names.
 

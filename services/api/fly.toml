@@ -10,6 +10,10 @@ primary_region = "sjc"
 [env]
   APP_ENVIRONMENT = "production"
   # Never set AUTH_LOCAL_DEV here. The server refuses to start with it.
+  # PILOT_END_DATE is not set: no end date is decided. Setting it (with
+  # `fly secrets set`) makes the server delete everyone's data 90 days after the
+  # date given, and at least 7 days after the date is recorded. See "End the pilot"
+  # in README.md.
 
 [deploy]
   # Runs once in a temporary machine. If it fails, the deploy stops and the

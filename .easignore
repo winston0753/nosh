@@ -55,3 +55,8 @@ memory/
 # ── From apps/mobile/.gitignore ───────────────────────────────────────────
 /apps/mobile/expo-env.d.ts
 # NOT ignored on purpose: /apps/mobile/assets/pilot/
+/apps/mobile/e2e/.dist/
+/apps/mobile/e2e/.report/
+/apps/mobile/e2e/.results/
+/apps/mobile/e2e/.run/
+/apps/mobile/e2e/screenshots/

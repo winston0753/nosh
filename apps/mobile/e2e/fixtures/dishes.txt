@@ -1,0 +1,49 @@
+# The dishes of the browser tests, one per line: what the app bundles and what the test database holds.
+# Written by hand for the tests. The numbers are those of the paintings in assets/dishes, so that the
+# screens look as they do on a phone; everything else is a plain guess and not from the full catalog.
+# id | name | country | format | protein | starch | method | fam | spice | flavour | texture | extra contains | ingredients (* = base, others season) | description
+1|Mapo tofu|China|stew|tofu,pork|rice|simmered|2|3|fermented,garlicky|soft|soy,gluten|*tofu,*ground pork,doubanjiang,sichuan peppercorn,garlic|Soft tofu and ground pork in a spicy, numbing bean sauce.
+2|Kung pao chicken|China|stir-fry|chicken|rice|stir-fried|2|2|sweet,nutty|tender|peanut,soy,gluten|*chicken,*peanut,dried chili,soy sauce,garlic,scallion|Wok-fried chicken with peanuts and dried chilies.
+7|Char siu rice|China|rice dish|pork|rice|roasted|2|0|sweet,meaty|sticky|soy,gluten|*pork,*rice,hoisin sauce,honey,scallion|Sweet roast pork, sliced over rice.
+10|Yangzhou fried rice|China|rice dish|egg,shellfish,pork|rice|stir-fried|1|0|garlicky|fluffy|soy|*rice,*egg,shrimp,scallion,soy sauce,pea|Wok-fried rice with egg, shrimp and roast pork.
+16|Tonkotsu ramen|Japan|noodle soup|pork,egg|wheat noodle|simmered|1|0|meaty|brothy,chewy|soy,sesame|*ramen noodle,*pork,egg,pork bone broth,scallion,garlic|Wheat noodles in a rich pork bone broth.
+18|Tonkatsu|Japan|fried item|pork|rice|fried|1|0|sweet|crispy|gluten,egg,soy|*pork,*rice,panko,cabbage,tonkatsu sauce|A breaded pork cutlet with cabbage and a sweet brown sauce.
+23|Bibimbap|South Korea|rice dish|beef,egg|rice|stir-fried|2|1|fermented,nutty|crispy|soy,sesame|*rice,*beef,egg,spinach,carrot,gochujang,sesame oil|Rice with vegetables, beef, an egg and gochujang.
+24|Kimchi jjigae|South Korea|stew|pork,tofu|rice|simmered|3|2|sour,fermented|brothy|soy,fish|*kimchi,*pork,tofu,gochugaru,garlic|A bubbling kimchi stew with pork and tofu.
+26|Bulgogi|South Korea|meat plate|beef|rice|grilled|1|0|sweet,garlicky|tender|soy,sesame|*beef,*rice,soy sauce,pear,garlic,sesame oil|Thin sweet-soy beef, grilled, with rice.
+31|Pad thai|Thailand|dry noodles|shellfish,egg,tofu|rice noodle|stir-fried|1|1|sweet,sour|chewy|peanut,fish,soy|*rice noodle,*shrimp,egg,peanut,tamarind,fish sauce,bean sprout|Stir-fried rice noodles with shrimp, tamarind and peanuts.
+32|Pad kra pao|Thailand|stir-fry|pork,egg|rice|stir-fried|2|3|herbal,garlicky|tender|fish,soy|*ground pork,*rice,egg,holy basil,chili,garlic,fish sauce|Ground pork with holy basil and chilies, with a fried egg.
+38|Pho bo|Vietnam|noodle soup|beef|rice noodle|simmered|1|0|herbal,meaty|brothy|fish|*rice noodle,*beef,beef broth,star anise,thai basil,bean sprout,lime|Rice noodles and rare beef in a clear, spiced broth.
+59|Larb|Thailand|salad|pork|rice|boiled|3|2|sour,herbal|tender|fish|*ground pork,toasted rice powder,mint,lime,fish sauce,chili|A warm minced pork salad with lime, mint and toasted rice.
+60|Butter chicken|India|curry|chicken|rice|simmered|1|1|sweet,warm-spiced|creamy|dairy|*chicken,*rice,tomato,butter,cream,garam masala,ginger|Tandoori chicken in a mild tomato and butter curry.
+64|Palak paneer|India|curry|cheese|flatbread|simmered|2|1|warm-spiced|creamy||*paneer,*spinach,cream,garam masala,ginger,garlic|Fresh cheese in a smooth spinach curry.
+83|Chicken shawarma wrap|Lebanon|wrap or taco|chicken|flatbread|roasted|1|0|garlicky,warm-spiced|tender|gluten,sesame|*chicken,*pita,garlic sauce,pickled turnip,tomato|Spit-roasted chicken in flatbread with garlic sauce and pickles.
+101|Doro wat|Ethiopia|stew|chicken,egg|flatbread|simmered|4|3|warm-spiced|tender|dairy|*chicken,*injera,egg,berbere,onion,niter kibbeh|Chicken and egg in a deep red berbere stew, on injera.
+114|Margherita pizza|Italy|flatbread|cheese|wheat dough|baked|1|0|cheesy,sour|chewy||*pizza dough,*mozzarella,tomato,basil,olive oil|Pizza with tomato, mozzarella and basil.
+116|Lasagna|Italy|baked dish|beef,cheese|wheat noodle|baked|1|0|cheesy,meaty|soft||*pasta,*ground beef,tomato,mozzarella,bechamel|Baked sheets of pasta with meat sauce and cheese.
+133|Gyro|Greece|wrap or taco|lamb,beef|flatbread|roasted|1|0|herbal,garlicky|tender|gluten,dairy|*lamb,*pita,tzatziki,tomato,red onion|Spit-roasted meat in a pita with tzatziki.
+135|Fish and chips|United Kingdom|fried item|fish|potato|fried|1|0|briny|crispy|gluten|*cod,*potato,beer batter,tartar sauce,malt vinegar|Battered cod with thick-cut fries.
+152|Philly cheesesteak|United States|sandwich|beef,cheese|bread|grilled|1|0|meaty,cheesy|soft||*beef,*hoagie roll,provolone,onion,bell pepper|Thin griddled beef and melted cheese in a long roll.
+155|Ahi poke bowl|United States|raw or cured|fish|rice|raw|1|0|briny,nutty|tender|soy,sesame|*tuna,*rice,soy sauce,sesame oil,scallion,seaweed|Raw tuna with soy and sesame over rice.
+157|Burrito|Mexico|wrap or taco|beef|flatbread|grilled|1|1|meaty|soft|gluten,dairy|*flour tortilla,*beef,rice,black bean,salsa,avocado|A flour tortilla rolled around beef, rice, beans and salsa.
+161|Tacos al pastor|Mexico|wrap or taco|pork|corn|grilled|1|1|sweet,smoky|tender||*corn tortilla,*pork,pineapple,achiote,onion,cilantro,lime|Corn tortillas with spit-grilled chile pork and pineapple.
+181|Lomo saltado|Peru|stir-fry|beef|potato|stir-fried|3|0|meaty,sour|tender|soy,gluten|*beef,*potato,rice,red onion,tomato,soy sauce,vinegar|Beef stir-fried with onion and tomato, with fries and rice.
+238|Beef chow fun|China|dry noodles|beef|rice noodle|stir-fried|2|0|smoky,meaty|chewy|soy,gluten|*rice noodle,*beef,bean sprout,scallion,soy sauce|Wide rice noodles and beef, fried over high heat.
+403|Tantanmen|Japan|noodle soup|pork|wheat noodle|simmered|3|2|nutty|brothy,chewy|soy,sesame|*ramen noodle,*ground pork,sesame paste,chili oil,bok choy|Ramen in a spicy sesame broth with ground pork.
+413|Tempura udon|Japan|noodle soup|shellfish|wheat noodle|simmered,fried|2|0|briny|brothy,chewy|fish,soy|*udon noodle,*shrimp,dashi,tempura batter,scallion|Thick noodles in a dashi and soy broth with shrimp tempura.
+436|Oyakodon|Japan|rice dish|chicken,egg|rice|simmered|2|0|sweet|soft|soy,fish|*chicken,*egg,*rice,dashi,onion,soy sauce|Chicken and soft egg over rice.
+440|Japanese curry rice|Japan|curry|beef|rice|simmered|1|1|sweet,warm-spiced|tender|gluten|*beef,*rice,potato,carrot,onion,curry roux|A thick, mild curry with beef and potato, over rice.
+471|Chicken teriyaki|Japan|meat plate|chicken|rice|grilled|1|0|sweet|sticky,tender|soy,gluten|*chicken,*rice,soy sauce,mirin,sesame seed|Grilled chicken glazed with sweet soy, with rice.
+602|Pad kee mao|Thailand|dry noodles|chicken|rice noodle|stir-fried|2|3|herbal,garlicky|chewy|soy,fish|*rice noodle,*chicken,holy basil,chili,garlic,bell pepper,fish sauce|Wide noodles fried with holy basil and chilies.
+615|Pineapple fried rice|Thailand|rice dish|shellfish,egg|rice|stir-fried|2|0|sweet,nutty|fluffy|nuts,soy,fish|*rice,*shrimp,egg,pineapple,cashew,curry powder|Fried rice with shrimp, pineapple and cashews.
+628|Yellow curry|Thailand|curry|chicken|rice|simmered|2|1|warm-spiced,sweet|creamy|fish|*chicken,*rice,coconut milk,potato,turmeric,fish sauce|A mild coconut curry with chicken and potato.
+701|Pho ga|Vietnam|noodle soup|chicken|rice noodle|simmered|1|0|herbal|brothy|fish|*rice noodle,*chicken,chicken broth,ginger,cilantro,lime|Rice noodles and chicken in a clear, gingery broth.
+715|Bun thit nuong|Vietnam|dry noodles|pork|rice noodle|grilled|2|0|herbal,sweet,sour|crunchy|fish,peanut|*rice vermicelli,*pork,mint,lettuce,nuoc cham,peanut|Cool rice vermicelli with grilled pork, herbs and nuoc cham.
+992|Pav bhaji|India|porridge or mash|legume|bread|simmered|3|2|warm-spiced|soft|dairy,gluten|*potato,*bread roll,pea,tomato,butter,pav bhaji masala,lemon|Spiced, buttery mashed vegetables with soft rolls.
+1213|Shish tawook|Lebanon|skewer|chicken|flatbread|grilled|2|0|garlicky,sour|tender|dairy|*chicken,garlic sauce,yogurt,lemon,pita|Lemon and garlic chicken, grilled on skewers.
+1484|Porchetta|Italy|meat plate|pork|none|roasted|4|0|herbal,garlicky|crispy||*pork,fennel,rosemary,garlic|Rolled roast pork with garlic and herbs.
+1925|Patty melt|United States|sandwich|beef,cheese|bread|grilled|2|0|meaty,cheesy|crispy||*ground beef,*rye bread,swiss cheese,caramelized onion|A beef patty and cheese, griddled in rye bread.
+1928|Grilled cheese|United States|sandwich|cheese|bread|grilled|1|0|cheesy|crispy||*bread,*cheddar,butter|Bread and cheese, griddled until golden.
+1934|Cobb salad|United States|salad|chicken,pork,egg|none|raw|1|0|briny|crunchy|dairy|*lettuce,*chicken,bacon,egg,avocado,blue cheese,tomato|Lettuce with rows of chicken, bacon, egg, avocado and blue cheese.
+1936|Fried chicken sandwich|United States|sandwich|chicken|bread|fried|1|1|briny|crispy|gluten,egg|*chicken,*bun,pickle,cabbage,mayonnaise|Crisp fried chicken with pickles and slaw in a bun.
+1971|Spaghetti and meatballs|United States|dry noodles|beef,pork|wheat noodle|simmered|1|0|meaty,cheesy|soft|dairy,egg|*pasta,*ground beef,tomato,parmesan,garlic,basil|Spaghetti in tomato sauce with meatballs.

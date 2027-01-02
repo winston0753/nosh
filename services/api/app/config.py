@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from enum import StrEnum
 from functools import lru_cache
 from urllib.parse import urlparse
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -90,8 +91,22 @@ class Settings(BaseSettings):
     # Days a published offering outlives the expiry of its last menu line, if it has one.
     offering_expiry_grace_days: int = Field(default=0, ge=0)
 
+    # The day the pilot ended, YYYY-MM-DD.  Empty: not decided, and nothing is deleted.
+    # 90 days after it the server deletes everyone's data and sign-in (D079).
+    pilot_end_date: date | None = None
+
     # App
     api_version: str = "0.1.0"
+
+    @field_validator("pilot_end_date", mode="before")
+    @classmethod
+    def _strict_date(cls, value: object) -> object:
+        """Accept nothing but YYYY-MM-DD: Pydantic would also read 1767225600 as a date."""
+        if value is None or value == "" or type(value) is date:
+            return value or None
+        if not isinstance(value, str) or not re.fullmatch(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}", value):
+            raise ValueError("PILOT_END_DATE must be a date such as 2026-12-31, or empty")
+        return date.fromisoformat(value)
 
     # ------------------------------------------------------------------ #
     # Derived properties
@@ -115,6 +130,11 @@ class Settings(BaseSettings):
     @property
     def publishable_sources(self) -> list[str]:
         return [s.strip() for s in self.offering_publishable_sources.split(",") if s.strip()]
+
+    @property
+    def supabase_host(self) -> str | None:
+        """The host alone, in lower case: no scheme, port, path or credentials."""
+        return urlparse(self.normalised_supabase_url).hostname
 
     @property
     def supabase_issuer(self) -> str:

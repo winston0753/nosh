@@ -89,6 +89,7 @@ export function mergeDay(before: ServerDay | null, session: ServerSession, area:
     pickArea: areaOf(known, now) ?? (old && old.id === now?.id ? (was?.pickArea ?? null) : null),
     passed: answered && old?.dish ? [...(was?.passed ?? []), old.dish.id] : (was?.passed ?? []),
     go: was?.go ?? null,
+    goId: was?.goId ?? null,
     sent: was?.sent ?? null,
     handoffs: was?.handoffs ?? [],
     replaced: other && !answered ? was?.area === area : (was?.replaced ?? false),
@@ -121,6 +122,7 @@ export function answerDay(
     pickArea: areaOf(known, next),
     passed: response === 'another' && p.dish && !day.passed.includes(p.dish.id) ? [...day.passed, p.dish.id] : day.passed,
     go: response === 'go' ? go : day.go,
+    goId: response === 'go' ? p.id : day.goId,
     sent: null,
     replaced: false,
   };

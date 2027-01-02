@@ -18,5 +18,9 @@
     "expo-env.d.ts",
     "globals.d.ts",
     ".expo/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "e2e"
   ]
 }

@@ -27,24 +27,28 @@ export default function YouSheet({ bottom, previewed }: { bottom: number; previe
     [data, events, settings.seeds],
   );
   const empty = entries.length === 0;
+  /** An answer still on this phone can be there before the account's lunches are (D078): one row, and nothing to count. */
+  const notThere = account && account.journal !== 'ready' ? account.journal : null;
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   return (
     <View style={styles.fill}>
       <View style={styles.head}>
         <Txt w="display" allowFontScaling={false} style={styles.title} accessibilityRole="header" testID="you-title">
-          {empty && account?.journal === 'missing' ? 'No connection to your lunches' : empty && account?.journal === 'loading' ? 'One moment' : empty ? 'No lunches yet' : count(entries.length, 'lunch so far', 'lunches so far')}
+          {notThere === 'missing' ? 'No connection to your lunches' : notThere === 'loading' ? 'One moment' : empty ? 'No lunches yet' : count(entries.length, 'lunch so far', 'lunches so far')}
         </Txt>
         <Txt maxFontSizeMultiplier={MAX_TEXT_SCALE} style={styles.sub} testID="you-counts">
-          {empty
-            ? ((account && JOURNAL_WORDS[account.journal]) ?? 'Slide to go on a pick, then tell Nosh what you ate. It shows up here.')
-            : `${count(dishes, 'dish tried', 'dishes tried')} · ${count(countries, 'country', 'countries')} · ${count(places.length, 'restaurant', 'restaurants')}`}
+          {notThere
+            ? JOURNAL_WORDS[notThere]
+            : empty
+              ? 'Slide to go on a pick, then tell Nosh what you ate. It shows up here.'
+              : `${count(dishes, 'dish tried', 'dishes tried')} · ${count(countries, 'country', 'countries')} · ${count(places.length, 'restaurant', 'restaurants')}`}
         </Txt>
       </View>
       {/* "handled": this list also gets the first tap in a sheet opened from it, and would only close the keyboard with it. */}
       <ScrollView style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: bottom + 24 }]} keyboardShouldPersistTaps="handled">
         <JournalRows entries={entries.slice(0, RECENT)} />
-        {empty && account?.journal === 'missing' && <Button label="Try again" onPress={account.retry} testID="journal-again" />}
+        {account && notThere === 'missing' && <Button label="Try again" onPress={account.retry} testID="journal-again" />}
         {(!empty || !!account?.phoneJournal.length) && <Button label="See the whole journal" onPress={() => router.push('/personal/history')} testID="see-journal" />}
         <SettingsContent previewed={previewed} />
       </ScrollView>

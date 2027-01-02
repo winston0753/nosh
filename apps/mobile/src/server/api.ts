@@ -32,6 +32,21 @@ export class ServerError extends Error {
   }
 }
 
+/**
+ * Typed names that the server would refuse, said before anything is kept.  Close to `_clean_name` in its
+ * `meals/schemas.py`, not the same: a rare one that passes here is refused there, and the user is told then.
+ */
+export function checkDishName(typed: string): void {
+  const name = typed.normalize('NFC').trim().replace(/\s+/g, ' ');
+  const signs = [...name];
+  // Control characters, and half an emoji.
+  const bad = [...typed].some((c) => /^[\u0000-\u001f\u007f-\u009f\ud800-\udfff]$/.test(c));
+  // Characters that show nothing.
+  const visible = name.replace(/[\s\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
+  if (bad || !visible) throw new ServerError('validation', 'unreadable_name', null, 'The dish name has characters that cannot be saved');
+  if (signs.length > 120) throw new ServerError('validation', 'long_name', null, 'The dish name is too long');
+}
+
 /** The server sleeps when idle, so a first answer can take several seconds. */
 export const TIMEOUT_MS = 20_000;
 const RETRY_AFTER_MS: readonly number[] = [500, 1500];
@@ -54,8 +69,27 @@ export function sortError(e: unknown): ServerError {
   return new ServerError('server', code, status, message);
 }
 
+/** Asked for too soon or too often: worth another try later. */
+const LATER = new Set([401, 408, 429]);
+
+/**
+ * The server itself said no, and will say the same next time.  Only with one of its own
+ * codes: a proxy on the way can answer 403 or 404 too.
+ */
+export const isRefusal = (e: ServerError) => e.status !== null && e.status >= 400 && e.status < 500 && !LATER.has(e.status) && e.code !== 'unknown';
+
 const passing = (e: ServerError) => e.code === 'network' || (e.status !== null && WAKING.has(e.status));
-const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+/** Ends early when `signal` does. */
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((done) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', end);
+      done();
+    };
+    const timer = setTimeout(end, ms);
+    signal?.addEventListener('abort', end);
+  });
 
 /** The same for the same answer to the same pick, so that a repeat is recognised. */
 export const responseId = (proposalId: string, response: DishResponse) => `${proposalId}:${response}`;
@@ -63,21 +97,25 @@ export const responseId = (proposalId: string, response: DishResponse) => `${pro
 export class ServerApi {
   constructor(private readonly client: NoshClient) {}
 
-  private async once<T>(path: string, options: RequestInit, outer?: AbortSignal): Promise<T> {
+  private async once<T>(path: string, options: RequestInit, outer?: AbortSignal, onStatus?: (status: number) => void): Promise<T> {
     const abort = new AbortController();
-    const stop = () => abort.abort();
-    if (outer?.aborted) stop();
-    outer?.addEventListener('abort', stop);
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let stop = () => abort.abort();
     // A race, because reading the token can hang too, and that cannot be aborted.
     const late = new Promise<never>((_, fail) => {
       timer = setTimeout(() => {
         fail(new ServerError('offline', 'timeout', null, 'No answer in time'));
-        stop();
+        abort.abort();
       }, TIMEOUT_MS);
+      stop = () => {
+        fail(new ServerError('offline', 'aborted', null, 'No longer wanted'));
+        abort.abort();
+      };
     });
+    if (outer?.aborted) stop();
+    outer?.addEventListener('abort', stop);
     try {
-      return await Promise.race([this.client['request']<T>(path, { ...options, signal: abort.signal }), late]);
+      return await Promise.race([this.client['request']<T>(path, { ...options, signal: abort.signal }, onStatus), late]);
     } finally {
       clearTimeout(timer);
       outer?.removeEventListener('abort', stop);
@@ -85,14 +123,15 @@ export class ServerApi {
   }
 
   /** For calls that may be repeated: a repeat finds the first one's result, or does the same thing again. */
-  private async call<T>(path: string, options: RequestInit = {}, signal?: AbortSignal): Promise<T> {
+  private async call<T>(path: string, options: RequestInit = {}, signal?: AbortSignal, onStatus?: (status: number) => void): Promise<T> {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.once<T>(path, options, signal);
+        return await this.once<T>(path, options, signal, onStatus);
       } catch (e) {
         const error = sortError(e);
         if (signal?.aborted || attempt >= RETRY_AFTER_MS.length || !passing(error)) throw error;
-        await pause(RETRY_AFTER_MS[attempt]);
+        await pause(RETRY_AFTER_MS[attempt], signal);
+        if (signal?.aborted) throw error;
       }
     }
   }
@@ -196,13 +235,20 @@ export class ServerApi {
     return (await this.call<{ dishes: DishSummary[] }>(`/v1/meals/options?proposal_id=${proposalId}`, {}, signal)).dishes;
   }
 
-  confirmMeal(proposalId: string, answer: MealAnswer): Promise<ServerMeal> {
-    return this.send('POST', '/v1/meals', { proposal_id: proposalId, ...answer });
+  /**
+   * `created`: this request made the meal, so it says what was sent.  Otherwise it was there
+   * already: from another phone, or from an earlier try whose reply was lost.
+   */
+  async confirmMeal(proposalId: string, answer: MealAnswer, signal?: AbortSignal): Promise<{ meal: ServerMeal; created: boolean }> {
+    let status = 0;
+    const body = JSON.stringify({ proposal_id: proposalId, ...answer });
+    const meal = await this.call<ServerMeal>('/v1/meals', { method: 'POST', body }, signal, (s) => (status = s));
+    return { meal, created: status === 201 };
   }
 
   /** null: the question was skipped. */
-  answerEnjoyment(mealId: string, enjoyed: boolean | null): Promise<ServerMeal> {
-    return this.send('POST', `/v1/meals/${mealId}/enjoyment`, { enjoyed });
+  answerEnjoyment(mealId: string, enjoyed: boolean | null, signal?: AbortSignal): Promise<ServerMeal> {
+    return this.send('POST', `/v1/meals/${mealId}/enjoyment`, { enjoyed }, signal);
   }
 
   /** The whole answer again.  `key` is a UUID, the same for every try of one correction. */
@@ -215,7 +261,10 @@ export class ServerApi {
 
 /** Title and words for an alert after something could not be saved. */
 export function saveProblem(e: unknown): [title: string, body: string] {
-  switch (sortError(e).kind) {
+  const error = sortError(e);
+  if (error.code === 'long_name') return ['Could not save', 'That name is too long. Please use up to 120 characters.'];
+  if (error.code === 'unreadable_name') return ['Could not save', 'Nosh can’t read some of those characters. Please type the dish again.'];
+  switch (error.kind) {
     case 'offline':
       return ['No connection', 'Nosh can’t tell whether that was saved. Check your connection and try again; doing it twice does no harm.'];
     case 'signed_out':

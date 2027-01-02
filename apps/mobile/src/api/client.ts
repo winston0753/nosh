@@ -36,6 +36,8 @@ export class NoshClient {
   private async request<T>(
     path: string,
     options: RequestInit = {},
+    /** Told the status of a reply that worked, for a caller to whom 200 and 201 differ. */
+    onStatus?: (status: number) => void,
   ): Promise<T> {
     const token = await this.getToken();
     if (!token) {
@@ -58,6 +60,7 @@ export class NoshClient {
       });
     }
 
+    onStatus?.(res.status);
     if (res.status === 204) return undefined as T;
     return res.json() as Promise<T>;
   }

@@ -16,17 +16,21 @@ export default function HistoryScreen() {
   const account = useAccount();
   const entries = useMemo(() => journal(events), [events]);
   const places = useMemo(() => restaurantVisits(events), [events]);
+  /** The account's lunches are not there, so what is listed is not all of them (D078). */
+  const words = account && JOURNAL_WORDS[account.journal];
   const newCount = entries.filter((e) => e.isNew).length;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="automatic">
-      <Txt style={styles.meta}>
-        {entries.length} {entries.length === 1 ? 'dish' : 'dishes'} logged · {newCount} new to you · {places.length}{' '}
-        {places.length === 1 ? 'restaurant' : 'restaurants'}
-      </Txt>
+      {(entries.length === 0 || !words) && (
+        <Txt style={styles.meta}>
+          {entries.length} {entries.length === 1 ? 'dish' : 'dishes'} logged · {newCount} new to you · {places.length}{' '}
+          {places.length === 1 ? 'restaurant' : 'restaurants'}
+        </Txt>
+      )}
       <Heading>Dishes you’ve eaten</Heading>
-      {entries.length === 0 && (
-        <Txt style={styles.meta}>{(account && JOURNAL_WORDS[account.journal]) ?? 'Nothing yet. Slide to go on a pick, then tell Nosh what you ate.'}</Txt>
+      {(entries.length === 0 || words) && (
+        <Txt style={styles.meta}>{words ?? 'Nothing yet. Slide to go on a pick, then tell Nosh what you ate.'}</Txt>
       )}
       <JournalRows entries={entries} />
       <Heading>Restaurants you’ve been to</Heading>

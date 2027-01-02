@@ -10,16 +10,29 @@
     "web": "expo start --web",
     "test": "jest --passWithNoTests",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "start:personal": "EXPO_PUBLIC_NOSH_MODE=personal expo start",
     "copy-pilot-data": "bash scripts/copy-pilot-data.sh",
-    "gen-dish-images": "node scripts/gen-dish-images.js"
+    "gen-dish-images": "node scripts/gen-dish-images.js",
+    "e2e:build": "node e2e/web/build.mjs",
+    "e2e:api": "bash e2e/server/local-api.sh",
+    "e2e:personal": "npm run e2e:build personal && npm run e2e:personal:only --",
+    "e2e:personal:only": "playwright test -c e2e/personal.config.ts",
+    "e2e:server": "npm run e2e:build server && npm run e2e:server:only --",
+    "e2e:server:only": "playwright test -c e2e/server.config.ts"
   },
   "jest": {
     "preset": "jest-expo",
     "testMatch": [
       "**/*.test.ts",
       "**/*.test.tsx"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/e2e/"
+    ],
+    "modulePathIgnorePatterns": [
+      "<rootDir>/e2e/"
     ],
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|standard-navigation)"
@@ -57,11 +70,15 @@
   },
   "devDependencies": {
     "@babel/core": "^7.24.0",
+    "@expo/metro-runtime": "~58.0.19",
+    "@playwright/test": "1.63.0",
     "@types/jest": "30.0.0",
+    "@types/node": "^26.6.12",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "jest-expo": "~58.0.18",
+    "react-native-web": "~0.21.4",
     "react-test-renderer": "19.3.0",
     "typescript": "~6.0.3"
   }

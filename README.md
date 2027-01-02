@@ -36,7 +36,7 @@ flowchart LR
   Q -- none left --> X[No more options nearby]
 ```
 
-- **Deterministic ranking.** `policy_v0` ranks every place within 1.6 km once, when the session starts. It picks cuisines by Thompson sampling with a prior from your history, then scores places on quality, distance, fit and exploration. The sampling is seeded per session, so the same inputs give the same ranking. No language model is called.
+- **Deterministic ranking.** `policy_v0` ranks every place within 1.6 km once, when the session starts. It picks cuisines by Thompson sampling with a prior from your history, then scores places on quality, distance, fit and exploration. Distance is measured from the centre of a coarse grid cell, never from your exact point, and is not stored (D079). The sampling is seeded per session, so the same inputs give the same ranking. No language model is called.
 - **One decision per meal.** A session is keyed by user and meal window. Responses are idempotent, and conflicting answers sent at the same moment resolve to exactly one winner.
 - **Your own schedule.** Each user sets which meals, which days and what time window.
 - **Confirmation after Go.** Go means intent. A visit tied to a suggestion is recorded only after a Go on that exact suggestion, and only when you confirm it.
@@ -361,6 +361,14 @@ npm run typecheck && npm run lint && npm test -- --runInBand
 npx expo install --check && npx expo-doctor
 ```
 
+Browser tests: Playwright runs the app as a web page, with invented restaurants and, for the server source, the real API on a throwaway database. They are not part of CI. What they need and what they cannot test is in [`apps/mobile/e2e/README.md`](apps/mobile/e2e/README.md).
+
+```bash
+cd apps/mobile
+npm run e2e:personal
+npm run e2e:server
+```
+
 ## Deploy the API
 
 The API runs on one small Fly.io machine with the Supabase project's Postgres (D030), first deployed on 2026-12-24. For a later deploy, only step 3 is needed. Run everything from `services/api`, signed in to the [Fly command-line tool](https://fly.io/docs/flyctl/install/).
@@ -424,6 +432,41 @@ fly deploy --ha=false --skip-release-command --image <image from the list>
 
 `--skip-release-command` is needed when the newer version added a migration, because the older image doesn't know that migration and would fail. This rolls back the code only; the database keeps the newer schema, so check that the older code can run on it. Avoid `alembic downgrade` in production: it can delete data, and below `0002` it opens the tables to Supabase's Data API again.
 
+### End the pilot
+
+Nosh keeps the pilot's data until 90 days after the pilot ends, then deletes it (D079). Nothing happens until you say when it ended. **The deletion covers every user and cannot be undone.**
+
+1. Set the last day of the pilot, with the real date:
+
+   ```bash
+   fly secrets set PILOT_END_DATE=YYYY-MM-DD
+   ```
+
+   The server restarts and, 30 seconds later, records the date. Check the line `Pilot retention: end date …, deletion due on …` in `fly logs`. A date must have been recorded for 7 days before it deletes anything, so a wrong one can still be corrected: set it again, or run `fly secrets unset PILOT_END_DATE`. After unsetting it, wait for the line `the earlier end date … was removed`: only then does the same date, set again, wait a full 7 days.
+
+   Set the date on the server before you run the job below with `--apply`. Both use the same record. If the job recorded the date a week or more ago, a server started with that date can delete within 30 seconds; and a server that starts without the date removes the record.
+
+   The 90 days are counted in UTC from the start of that day. In California the deletion can therefore begin late in the afternoon of day 89.
+
+2. On or after the due date, wake the server with any request, for example `curl https://nosh-api-winston.fly.dev/health/live`, and read `fly logs` a minute later. It checks 30 seconds after each start and then daily, but only while it is awake. If the Supabase project is paused, resume it first.
+
+   Or run the job from `services/api`, with the server's settings:
+
+   ```bash
+   # Report only. Add --apply to delete what is due.
+   DATABASE_URL=<the server's> SUPABASE_URL=<the server's> SUPABASE_SERVICE_ROLE_KEY=<the server's> \
+   AUTH_LOCAL_DEV=false PILOT_END_DATE=YYYY-MM-DD \
+     uv run --frozen python -m jobs.delete_after_pilot.delete
+   ```
+
+   The job first prints the database and the Supabase host it acts on. **Check that they belong together.** If it warns `0 sign-in identities deleted` and some `not found`, the address and key may be another project's. Their IDs are then kept, and the server logs the same as an error. Look at the project's users. If it is the right project and the sign-ins really are gone, run the job with `--apply --identities-already-gone`. That project is then remembered as the right one until the end date is changed or removed, for the server too, so use the flag only when you have looked.
+
+   A project that has deleted a sign-in itself is remembered in the same way. So you need not do anything when a tester uses the app within about an hour after the deletion: their phone can still write until its access token expires, and the next check removes that again.
+
+3. Check that nothing was left: run the job again without `--apply`. It should say `Users with data: 0`. Someone who signed up during the deletion, or whose phone wrote just after it, goes with the next run. Without a usable key the sign-ins stay and are counted; run it again with the key. Then look at the users in Supabase's dashboard: people who signed in but have no data in Nosh are not found by this. Logs, email records and backups are yours to clear.
+
+4. Before a second pilot, run `fly secrets unset PILOT_END_DATE`. Until then, everyone who signs up is deleted at the next daily check.
+
 ## Project structure
 
 ```
@@ -440,10 +483,11 @@ services/api/
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
     meals/            What was eaten after a Go on a dish: answers, corrections, journal, paused dishes
     visits/           Restaurants: confirmation, ratings, history, monthly progress
+    retention/        Deletes everyone's data 90 days after the pilot ends (D079)
     users/            Profile, onboarding answers, and deletion of product data or the whole account
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
-  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, pilot restaurant facts, area list, menu mapping, offering review, mapping scorer)
+  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, pilot restaurant facts, area list, menu mapping, offering review, mapping scorer, deletion after the pilot)
   alembic/            Database migrations
   tests/              Unit and integration tests
 apps/mobile/
@@ -468,7 +512,7 @@ docs/                 Historical research and early design notes (not canonical)
 - **No reminder after Go.** The confirmation screen opens right after Go; "Remind me later" just closes it.
 - **API-only features.** Place-state edits and rating corrections exist in the API, but the app has no screens for them.
 - **Price ceiling not applied.** The app sets the old 1 to 4 ceiling, which is accepted and unused. Dish suggestions use a limit in dollars (`price_limit_cents`), which the app does not show yet.
-- **No offline retry.** Failed writes are not queued for retry.
+- **No offline retry, with one exception.** Failed writes are not queued for retry. With the server source (D074, off by default), an answer after lunch is kept on the phone and sent again until the server has it (D078).
 - **Dishes only in the personal build.** The normal app still suggests restaurants. The server can suggest dishes, but none are published. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
 - **Not shipped.** The API is [deployed](#deploy-the-api), but no app build uses it. A TestFlight build for testers is still to come; only the owner's personal build is on TestFlight (`apps/mobile/eas.json`, profile `personal`), uploaded on 2026-12-16.
 

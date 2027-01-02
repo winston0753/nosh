@@ -30,6 +30,7 @@ from app.places.models import (  # noqa: F401
     PlaceSource,
     UserPlaceState,
 )
+from app.retention.models import PilotRetention  # noqa: F401
 from app.schedules.models import MealSchedule  # noqa: F401
 from app.suggestions.models import Proposal, ProposalResponse, SuggestionSession  # noqa: F401
 from app.users.models import Profile, UserFoodLimit, UserLovedDish  # noqa: F401

@@ -7,7 +7,8 @@ import { GENERIC_REMINDER, planReminders } from '../../personal/reminder';
 import { DEFAULT_SETTINGS } from '../../personal/settings';
 import type { PilotData } from '../../personal/types';
 import { AREA, DISHES, FakeServer, HERE, lunchPlan, NEXT_AREA, north } from '../__fixtures__/fakeServer';
-import { ServerError } from '../api';
+import { ANSWERS_KEY, loadAnswers, sameAnswer } from '../answers';
+import { checkDishName, ServerError } from '../api';
 import { clearServerCache, loadDay, saveDay, TODAY_KEY, type ServerDay } from '../cache';
 import { chooseOption } from '../choose';
 import { blockedText } from '../day';
@@ -163,6 +164,59 @@ const ate = (dishId: number, enjoyed: boolean): NoshEvent[] => {
     { ...base, id: `${dishId}e`, type: 'enjoy', enjoyed },
   ];
 };
+
+describe('answers kept on the phone (D078)', () => {
+  const meal = (more: Partial<ServerMeal>) => ({ outcome: 'ate_other', dish: null, dish_name: null, ...more }) as ServerMeal;
+  it('knows whether the server’s meal is the one the user meant', () => {
+    expect(sameAnswer({ outcome: 'ate_pick' }, meal({ outcome: 'ate_pick', dish: DISHES[11] }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_pick' }, meal({ dish: DISHES[12] }))).toBe(false);
+    expect(sameAnswer({ outcome: 'ate_other', dish_id: 12 }, meal({ dish: DISHES[12] }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_other', dish_id: 12 }, meal({ outcome: 'didnt_go' }))).toBe(false);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'Mum’s  soup' }, meal({ dish_name: "mum's soup" }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'kappa stew' }, meal({ dish: DISHES[91], dish_name: 'Kappa Stew' }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'beta broth noodles' }, meal({ outcome: 'ate_pick', dish: DISHES[11], dish_name: 'Beta Broth Noodles' }))).toBe(true);
+    // Another name of that dish, or another phone's answer: the phone cannot tell.
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'stew' }, meal({ dish: DISHES[91], dish_name: 'Kappa Stew' }))).toBe(false);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'stew' }, meal({ outcome: 'ate_pick', dish: DISHES[11], dish_name: 'Beta Broth Noodles' }))).toBe(false);
+  });
+  it('reads nothing from a broken store, and takes only what it can send', async () => {
+    const storage = memoryStorage({ [ANSWERS_KEY]: '{oops' });
+    expect(await loadAnswers(storage, 'a')).toEqual([]);
+    storage.data[ANSWERS_KEY] = JSON.stringify({ a: [null, {}, { windowKey: 'w', proposalId: 'p', go: {} }], b: 'x' });
+    expect(await loadAnswers(storage, 'a')).toEqual([]);
+    expect(await loadAnswers(storage, 'b')).toEqual([]);
+  });
+  it('leaves out an entry with a part missing, and keeps the good one next to it', async () => {
+    const go = { dishId: 11, dishName: 'Soup', restaurant: 'R', minute: 735 };
+    const good = { windowKey: KEY, proposalId: 'p', at: '2026-01-05T20:00:00Z', go, answer: { outcome: 'ate_pick' }, dish: null, meal: null, enjoyment: null };
+    const broken = [
+      { ...good, at: undefined }, { ...good, go: { ...go, dishName: undefined } }, { ...good, go: { ...go, restaurant: 3 } }, { ...good, go: { ...go, dishId: '11' } }, { ...good, go: { ...go, minute: undefined } },
+      { ...good, answer: {} }, { ...good, answer: { outcome: 'ate_it_all' } }, { ...good, answer: { outcome: 'ate_other' } }, { ...good, answer: null },
+      { ...good, answer: null, enjoyment: { enjoyed: true }, meal: {} }, { ...good, dish: {} }, { ...good, enjoyment: {} },
+    ];
+    const kept = await loadAnswers(memoryStorage({ [ANSWERS_KEY]: JSON.stringify({ a: [...broken, good] }) }), 'a');
+    expect(kept).toEqual([good]);
+    expect(journal(historyEvents([], undefined, [], pilotFixture, 735, { list: kept, late: true }))).toHaveLength(1);
+  });
+  it.each([
+    ['x'.repeat(120), null],
+    ['🍜'.repeat(120), null],
+    ['Mum’s  soup', null],
+    ['x'.repeat(121), 'long_name'],
+    ['soup\u0007', 'unreadable_name'],
+    ['soup\nof the day', 'unreadable_name'],
+    ['soup \ud83c', 'unreadable_name'],
+    ['\u200b\u200d', 'unreadable_name'],
+  ])('knows which typed names the server refuses (%#)', (name, code) => {
+    let found: string | null = null;
+    try {
+      checkDishName(name);
+    } catch (e) {
+      found = (e as ServerError).code;
+    }
+    expect(found).toBe(code);
+  });
+});
 
 describe('moving in', () => {
   const input = (more: Partial<MoveInInput> = {}): MoveInInput => ({
