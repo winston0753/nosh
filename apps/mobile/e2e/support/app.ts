@@ -73,7 +73,8 @@ export async function answerLimits({ page }: Phone, { food = [], price = 2500, o
 
 /** The dish and the restaurant in front on Today. Waits until a pick is there. */
 export async function pickInFront({ page }: Phone): Promise<{ dish: string; place: string }> {
-  const layer = page.getByTestId('today-layer');
+  const layer = page.getByTestId('today-words'); // not "One moment. Finding another pick.", which lies over it
+  await expect(page.getByTestId('passing')).toHaveCount(0);
   await expect(layer.getByTestId('pick-info')).toBeInViewport();
   const label = async (id: string) => (await layer.getByTestId(id).getAttribute('aria-label')) ?? '';
   // "Pad thai, Thai" and "Somewhere Thai (Invented). $15.50 · till 9:00"

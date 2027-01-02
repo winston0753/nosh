@@ -7,25 +7,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { pickInFront, tab } from './app';
 import { TUESDAY } from './clock';
 import type { Phone } from './phone';
-import { test as base } from './test';
 
-export { expect } from './test';
-
-/**
- * The shared `test`, on a page that cannot be zoomed out. What the app keeps beside the screen (the other tabs, the
- * next paintings) is wider than it, and Chromium's phone emulation then lays out every sheet at that larger size,
- * mostly outside the screen. An app has no such zoom.
- */
-export const test = base.extend({
-  phone: async ({ phone }, run) => {
-    await phone.page.addInitScript(() => {
-      document.addEventListener('DOMContentLoaded', () => {
-        document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1');
-      });
-    });
-    await run(phone);
-  },
-});
+export { expect, test } from './test';
 
 // --- The invented data
 

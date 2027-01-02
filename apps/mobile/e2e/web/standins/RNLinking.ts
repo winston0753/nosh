@@ -9,5 +9,4 @@ import RNLinking from '../../../node_modules/expo-linking/build/RNLinking.web.js
 export default {
   ...RNLinking,
   openURL: async (url: string) => void window.open(url),
-  openSettings: async () => void window.open('app-settings:'),
 };

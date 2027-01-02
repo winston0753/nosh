@@ -3,7 +3,7 @@
  * The same bundle as `expo export --platform web`, with the stand-ins of ./metro.js.
  */
 import { spawnSync } from 'node:child_process';
-import { cpSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,4 +31,21 @@ rmSync(out, { recursive: true, force: true });
 const { status } = spawnSync('npx', ['expo', 'export', '--platform', 'web', '--clear', '--output-dir', out], { cwd: app, env, stdio: 'inherit' });
 if (status !== 0) process.exit(status ?? 1);
 cpSync(path.join(app, 'node_modules/canvaskit-wasm/bin/full/canvaskit.wasm'), path.join(out, 'canvaskit.wasm'));
-readFileSync(path.join(out, 'index.html')); // fails here, not in every test, if there is no page
+
+// A phone's screen has one size, and a part of the app that is not a list never scrolls. In a browser, what the app
+// keeps beside the screen (the other tabs, the next paintings) makes the page wider than the screen: phone emulation
+// then zooms out and lays out sheets at that size. And `overflow: hidden` still scrolls when something inside gets the
+// focus or is looked for, which puts two tabs on one picture. `clip` does neither.
+const PAGE = `
+    <style id="like-a-phone">
+      html, body, #root { overflow: clip; max-width: 100vw; }
+      [class*="css-view-"].r-overflow-1udh08x { overflow: clip !important; }
+    </style>
+  </head>`;
+const index = path.join(out, 'index.html');
+const html = readFileSync(index, 'utf8'); // fails here, not in every test, if there is no page
+const phoneLike = html
+  .replace(/<meta name="viewport"[^>]*>/, '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1" />')
+  .replace(/\n\s*<\/head>/, () => PAGE);
+if (!phoneLike.includes('minimum-scale=1') || !phoneLike.includes('like-a-phone')) throw new Error('The page of the build is not what this script expects.');
+writeFileSync(index, phoneLike);

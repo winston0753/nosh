@@ -1,7 +1,7 @@
 /** What a test does to the phone around the app: its clock, connection, storage, alerts, notifications and links. */
 
 import path from 'node:path';
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Page, type Request, type Route } from '@playwright/test';
 import { KEYS, type NotificationPermission, type ScheduledNotification, type ShownAlert } from '../web/bridge';
 
 const SHOTS = path.resolve(__dirname, '../screenshots');
@@ -30,6 +30,9 @@ export class Phone {
   /** What went wrong in the page, or left this computer. A test fails at its end if this is not empty. */
   readonly faults: string[] = [];
 
+  /** Requests to the API that the page waits for. */
+  private readonly waiting = new Set<Request>();
+
   constructor(
     readonly page: Page,
     private readonly mode: string,
@@ -40,6 +43,13 @@ export class Phone {
     const { page } = this;
     const context = page.context();
     page.on('pageerror', (e) => this.faults.push(`Error in the page: ${e.stack ?? e.message}`));
+
+    page.on('request', (r) => {
+      if (r.isNavigationRequest()) this.waiting.clear(); // what the page before this one waited for
+      else if (new URL(r.url()).pathname.startsWith('/v1/')) this.waiting.add(r);
+    });
+    page.on('requestfinished', (r) => this.waiting.delete(r));
+    page.on('requestfailed', (r) => this.waiting.delete(r));
 
     // Nothing may leave this computer, whatever the app or a library tries.
     await context.route(
@@ -95,12 +105,31 @@ export class Phone {
     await this.page.clock.fastForward(seconds * 1000);
   }
 
-  /** Goes on to a later moment, and until the app has seen it: it looks at the clock every 30 seconds. */
+  /**
+   * Goes on to a later moment, and until the app has seen it: it looks at the clock every 30 seconds. Requests are
+   * answered in real time, and the app gives up on one after 20 seconds of its own clock, so this goes in small steps
+   * and lets the answers arrive in between.
+   */
   async waitUntil(moment: Date): Promise<void> {
     const ms = moment.getTime() - (await this.page.evaluate(() => Date.now()));
     if (ms < 0) throw new Error(`It is past ${moment.toISOString()} already.`);
+    await this.answered();
     await this.page.clock.fastForward(ms);
-    await this.page.clock.fastForward(30_000);
+    for (let i = 0; i < 6; i += 1) {
+      await this.answered();
+      await this.page.clock.fastForward(5000);
+    }
+    await this.answered();
+  }
+
+  /** Until no request to the API is under way, for three seconds at most: a test may hold one back on purpose. */
+  private async answered(): Promise<void> {
+    const end = Date.now() + 3000;
+    // The app sends the next request a moment after an answer, so one quiet look is not enough.
+    for (let quiet = 0; quiet < 2 && Date.now() < end; ) {
+      await new Promise((done) => setTimeout(done, 50));
+      quiet = this.waiting.size ? 0 : quiet + 1;
+    }
   }
 
   // --- The connection

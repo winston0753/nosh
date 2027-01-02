@@ -153,6 +153,7 @@ const SECURE = 'e2e.secure.';
 const SETTINGS = 'nosh.personal.settings.v1';
 const MOVED = 'nosh.server.moved.v1';
 export const ANSWERS = 'nosh.server.answers.v1';
+export const GOES = 'nosh.server.goes.v1';
 
 /** Writes to the phone's storage without starting the app. */
 export async function seedStorage({ page }: Phone, values: Record<string, string>): Promise<void> {
@@ -195,18 +196,11 @@ export async function afterLunch(phone: Phone, time = '13:00'): Promise<void> {
   await expect(page.getByTestId('ate-pick')).toBeInViewport();
 }
 
-/**
- * To a later lunch, until its pick is there.  The leap can also jump over the 20 seconds that a request just sent has,
- * and the app then says "No connection", as it should; this presses "Try again", as a user would.
- */
+/** To a later lunch, until its pick is there. */
 export async function toLunch(phone: Phone, moment: Date): Promise<void> {
   const { page } = phone;
   await phone.waitUntil(moment);
-  const again = page.getByTestId('try-again').or(page.getByRole('button', { name: /^No connection/ }));
-  await expect(async () => {
-    if (await again.first().isVisible()) await again.first().click();
-    await expect(page.getByTestId('turn-over').or(page.getByTestId('pick-info')).first()).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 20_000 });
+  await expect(page.getByTestId('turn-over').or(page.getByTestId('pick-info')).first()).toBeVisible();
 }
 
 /**
@@ -233,19 +227,27 @@ export async function enjoy(phone: Phone, button: 'enjoy-yes' | 'enjoy-no' | 'en
 export const stored = async (phone: Phone): Promise<Record<string, unknown[]> | null> =>
   JSON.parse((await phone.page.evaluate((key) => localStorage.getItem(key), ANSWERS)) ?? 'null') as Record<string, unknown[]> | null;
 
+export interface StoredGo {
+  windowKey: string;
+  proposalId: string;
+  at: string;
+  go: Record<string, unknown>;
+  answered: boolean;
+}
+
+/** The Gos that the phone remembers until their day ends; null when nothing is stored. */
+export const storedGoes = async (phone: Phone): Promise<{ userId: string; goes: StoredGo[] } | null> =>
+  JSON.parse((await phone.page.evaluate((key) => localStorage.getItem(key), GOES)) ?? 'null') as { userId: string; goes: StoredGo[] } | null;
+
 export const openYou = async ({ page }: Phone): Promise<void> => {
   await tab(page, 'You').click();
   await expect(page.getByTestId('you-title')).toBeInViewport();
 };
 
-/**
- * Another area on You.  Web only: once a pick was passed, its painting lies beside the screen and makes the page wider
- * than it.  The browser then widens the sheets too, and the rows end up out of reach, so the page is cut off first.
- */
+/** Another area on You. */
 export async function changeArea(phone: Phone, area: string): Promise<void> {
   const { page } = phone;
   await openYou(phone);
-  await page.addStyleTag({ content: 'html, body, #root { overflow: clip !important; max-width: 100vw }' });
   await page.getByTestId('change-area').click();
   await page.getByTestId(`area-${area}`).click();
 }

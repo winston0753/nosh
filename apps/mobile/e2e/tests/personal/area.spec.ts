@@ -128,9 +128,9 @@ test('location refused in You: an alert, a way to the settings, and the area sta
   await openTab(phone, 'You');
   await page.getByTestId('change-area').click();
   await page.getByTestId('area-follow').click();
-  // That the button opens iOS Settings cannot be seen here: expo-linking refuses it on the web.
   const alert = await phone.answerAlert('Location is off for Nosh', 'Open Settings');
   expect(alert.buttons.map((b) => b.text)).toEqual(['Not now', 'Open Settings']);
+  await expect.poll(() => phone.opened).toEqual(['app-settings:']);
   await expect(page.getByRole('switch', { name: 'Use my location' })).not.toBeChecked();
   expect((await settingsOf(phone)).area).toEqual({ id: 'san-mateo-downtown', follow: false });
 });

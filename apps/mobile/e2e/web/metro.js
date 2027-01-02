@@ -19,6 +19,7 @@ const BY_NAME = {
 /** By the file that the import leads to. */
 const BY_FILE = [
   [path.join('react-native-web', 'dist', 'exports', 'Alert', 'index.js'), standin('Alert.ts')],
+  [path.join('expo-linking', 'build', 'Linking.js'), standin('Linking.ts')],
   [path.join('expo-linking', 'build', 'RNLinking.web.js'), standin('RNLinking.ts')],
   [path.join('expo-router', 'build', 'SafeAreaProvider.js'), standin('SafeAreaProvider.ts')],
   [path.join('src', 'personal', 'map', 'loadMapCanvas.ts'), standin('loadMapCanvas.ts')],
