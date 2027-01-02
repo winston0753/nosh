@@ -195,6 +195,26 @@ export async function afterLunch(phone: Phone, time = '13:00'): Promise<void> {
   await expect(page.getByTestId('ate-pick')).toBeInViewport();
 }
 
+/**
+ * To a later lunch, until its pick is there.  The leap can also jump over the 20 seconds that a request just sent has,
+ * and the app then says "No connection", as it should; this presses "Try again", as a user would.
+ */
+export async function toLunch(phone: Phone, moment: Date): Promise<void> {
+  const { page } = phone;
+  await phone.waitUntil(moment);
+  const again = page.getByTestId('try-again').or(page.getByRole('button', { name: /^No connection/ }));
+  await expect(async () => {
+    if (await again.first().isVisible()) await again.first().click();
+    await expect(page.getByTestId('turn-over').or(page.getByTestId('pick-info')).first()).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+/**
+ * For a test that says "Not for me" to a dish: once two people said so, nobody gets the dish there any more (D068), and
+ * other tests count on it.  Without the account's data its answer does not count.
+ */
+export const forget = (userId: string) => ask(userId, 'DELETE', '/v1/me/product-data');
+
 /** "Something else", then "What did you eat?". */
 export async function eatOther(phone: Phone): Promise<void> {
   await answerLunch(phone, 'ate-other');

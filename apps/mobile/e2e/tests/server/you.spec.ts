@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { at, TUESDAY, WEDNESDAY } from '../../support/clock';
 import { answerLunch, DISH, go, pickInFront, signIn, tab } from '../../support/app';
-import { afterLunch, ask, begin, enjoy, makeAccount, mealsOf, openAs, openYou, picksOf, Wire, type Session } from '../../support/serverMode';
+import { afterLunch, ask, begin, enjoy, forget, makeAccount, mealsOf, openAs, openYou, picksOf, toLunch, Wire, type Session } from '../../support/serverMode';
 import { expect, test } from '../../support/test';
 
 interface Schedule {
@@ -67,6 +67,7 @@ test('the journal shows what the account has: other dishes, a skipped question, 
   // Newest first.
   const text = await page.locator('body').innerText();
   expect(text.indexOf('Our secret')).toBeLessThan(text.indexOf(two.dish));
+  await forget(userId);
 });
 
 test('a correction is added, not written over, and changes the journal and the count', async ({ phone }) => {
@@ -176,7 +177,7 @@ test('yesterday’s lunch can still be answered, and lands on its own day', asyn
   const userId = await begin(phone);
   const { dish } = await pickInFront(phone);
   await go(phone);
-  await phone.waitUntil(at(WEDNESDAY, '11:30'));
+  await toLunch(phone, at(WEDNESDAY, '11:30'));
   await page.getByTestId('pending-banner').click();
   await phone.shot('yesterday');
   await answerLunch(phone, 'ate-pick');
@@ -187,6 +188,7 @@ test('yesterday’s lunch can still be answered, and lands on its own day', asyn
   await expect(page.getByTestId('you-layer')).toContainText('Not for me');
   expect((await mealsOf(userId)).map((m) => [m.outcome, m.events.at(-1)?.enjoyed])).toEqual([['ate_pick', false]]);
   expect((await picksOf(userId)).map((p) => p.window)).toEqual([`${TUESDAY}#lunch`, `${WEDNESDAY}#lunch`]);
+  await forget(userId);
 });
 
 test('the credit names OpenStreetMap’s contributors and the Open Database License, and its address opens (PR 46)', async ({ phone }) => {
@@ -218,4 +220,29 @@ test('after Go: the ways out open a map, the restaurant’s website and delivery
   expect(phone.opened.length).toBeGreaterThanOrEqual(2);
   expect(phone.opened[0]).toContain('maps.apple.com');
   expect(wire.of('POST', '/responses')).toEqual([]);
+});
+
+test('two people who did not enjoy a dish somewhere pause it there for everybody, until one of them leaves (D068)', async () => {
+  // A dish and a restaurant that no other test counts on.
+  const [DORO, area] = [101, 'san-mateo'];
+  const people = await Promise.all([1, 2, 3].map(() => makeAccount({ loves: [DORO] })));
+  const offers = async (userId: string, day: string) => {
+    const now = at(day, '11:30');
+    const { options } = await ask<{ options: { dish_id: number }[] }>(userId, 'POST', '/v1/suggestion-options', { meal_window_key: `${day}#lunch`, area }, { now });
+    return options.some((o) => o.dish_id === DORO);
+  };
+  expect(await offers(people[2], '2027-03-05')).toBe(true);
+  for (const userId of people.slice(0, 2)) {
+    const now = at('2027-03-04', '11:30');
+    const s = await ask<Session>(userId, 'POST', '/v1/suggestion-sessions', { meal_window_key: '2027-03-04#lunch', area }, { now });
+    expect(s.current_proposal?.dish?.id).toBe(DORO);
+    const id = s.current_proposal?.id;
+    await ask(userId, 'POST', `/v1/proposals/${id}/responses`, { response: 'go', client_event_id: `${id}:go` }, { now });
+    const meal = await ask<{ id: string }>(userId, 'POST', '/v1/meals', { proposal_id: id, outcome: 'ate_pick' }, { now });
+    await ask(userId, 'POST', `/v1/meals/${meal.id}/enjoyment`, { enjoyed: false }, { now });
+  }
+  expect(await offers(people[2], '2027-03-05')).toBe(false);
+  await forget(people[0]);
+  expect(await offers(people[2], '2027-03-05')).toBe(true);
+  await forget(people[1]);
 });

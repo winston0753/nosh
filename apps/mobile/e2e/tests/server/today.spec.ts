@@ -2,7 +2,7 @@
 
 import { at, TUESDAY, WEDNESDAY } from '../../support/clock';
 import { DISH, go, pickInFront, tab } from '../../support/app';
-import { ask, begin, changeArea, factsOf, makeAccount, openAs, openYou, passOnEverything, picksOf, sql, Wire } from '../../support/serverMode';
+import { ask, begin, changeArea, factsOf, makeAccount, openAs, openYou, passOnEverything, picksOf, sql, toLunch, Wire } from '../../support/serverMode';
 import { expect, test } from '../../support/test';
 import type { Phone } from '../../support/phone';
 
@@ -101,8 +101,7 @@ test('Not today is final after the five seconds, and counts nothing against the 
   await expect(page.getByTestId('today-layer')).toContainText('Lunch skipped');
   await expect(page.getByTestId('another')).toHaveCount(0);
   await phone.shot('not-today');
-  await phone.waitUntil(at(TUESDAY, '15:05'));
-  await page.getByTestId('turn-over').or(page.getByTestId('pick-info')).first().waitFor();
+  await toLunch(phone, at(TUESDAY, '15:05'));
   expect((await picksOf(userId)).map((p) => p.window)).toEqual([`${TUESDAY}#lunch`, `${WEDNESDAY}#lunch`]);
   expect(before.dish).toBeTruthy();
 });
@@ -214,10 +213,10 @@ test('after 15:00 Today is about tomorrow’s lunch, and the pick of the night b
   const { page } = phone;
   const userId = await begin(phone);
   await go(phone);
-  await phone.waitUntil(at(TUESDAY, '15:05'));
+  await toLunch(phone, at(TUESDAY, '15:05'));
   const tomorrow = await pickInFront(phone);
   await phone.shot('tomorrow');
-  await phone.waitUntil(at(WEDNESDAY, '11:30'));
+  await toLunch(phone, at(WEDNESDAY, '11:30'));
   expect(await pickInFront(phone)).toEqual(tomorrow);
   expect((await picksOf(userId)).map((p) => p.window)).toEqual([`${TUESDAY}#lunch`, `${WEDNESDAY}#lunch`]);
   expect(await ask<unknown[]>(userId, 'GET', '/v1/meals/pending', undefined, { now: at(WEDNESDAY, '11:30') })).toHaveLength(1);

@@ -2,7 +2,7 @@
 
 import { at, TUESDAY, WEDNESDAY } from '../../support/clock';
 import { answerLunch, go, pickInFront, signIn, tab } from '../../support/app';
-import { afterLunch, begin, eatOther, enjoy, makeAccount, mealsOf, openYou, signOut, stored, triesOver, Wire } from '../../support/serverMode';
+import { afterLunch, begin, eatOther, enjoy, forget, makeAccount, mealsOf, openYou, signOut, stored, triesOver, Wire } from '../../support/serverMode';
 import { expect, test } from '../../support/test';
 import type { Phone } from '../../support/phone';
 
@@ -148,6 +148,7 @@ for (const v of VARIANTS) {
     await expect(page.getByTestId('kept-note')).toBeInViewport();
     const wire = new Wire(page);
     await phone.goOnline();
+    await phone.wait(60); // test 4b is about "at once"
     await expect.poll(() => stored(phone)).toBeNull();
     await expect(page.getByTestId('kept-note')).toBeHidden();
     expect(wire.answers.filter((a) => a.status !== null).map((a) => a.what)).toEqual(v.sent);
@@ -160,6 +161,7 @@ for (const v of VARIANTS) {
     await openYou(phone);
     await expect(page.getByTestId('you-layer')).not.toContainText('Not sent yet');
     expect(await phone.alerts()).toEqual([]);
+    await forget(userId);
   });
 }
 
