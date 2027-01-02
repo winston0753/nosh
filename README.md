@@ -361,6 +361,14 @@ npm run typecheck && npm run lint && npm test -- --runInBand
 npx expo install --check && npx expo-doctor
 ```
 
+Browser tests: Playwright runs the app as a web page, with invented restaurants and, for the server source, the real API on a throwaway database. They are not part of CI. What they need and what they cannot test is in [`apps/mobile/e2e/README.md`](apps/mobile/e2e/README.md).
+
+```bash
+cd apps/mobile
+npm run e2e:personal
+npm run e2e:server
+```
+
 ## Deploy the API
 
 The API runs on one small Fly.io machine with the Supabase project's Postgres (D030), first deployed on 2026-12-24. For a later deploy, only step 3 is needed. Run everything from `services/api`, signed in to the [Fly command-line tool](https://fly.io/docs/flyctl/install/).
