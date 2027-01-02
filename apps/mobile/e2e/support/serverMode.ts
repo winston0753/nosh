@@ -217,6 +217,18 @@ export const openYou = async ({ page }: Phone): Promise<void> => {
   await expect(page.getByTestId('you-title')).toBeInViewport();
 };
 
+/**
+ * Another area on You.  Web only: once a pick was passed, its painting lies beside the screen and makes the page wider
+ * than it.  The browser then widens the sheets too, and the rows end up out of reach, so the page is cut off first.
+ */
+export async function changeArea(phone: Phone, area: string): Promise<void> {
+  const { page } = phone;
+  await openYou(phone);
+  await page.addStyleTag({ content: 'html, body, #root { overflow: clip !important; max-width: 100vw }' });
+  await page.getByTestId('change-area').click();
+  await page.getByTestId(`area-${area}`).click();
+}
+
 /** Signs out on You.  Ends at the sign-in. */
 export async function signOut(phone: Phone): Promise<string> {
   await openYou(phone);
@@ -282,3 +294,72 @@ export class Wire {
 export async function triesOver(wire: Wire, tries = 2): Promise<void> {
   await expect.poll(() => wire.answers.length, { message: 'the first tries to send the answers', timeout: 15_000 }).toBe(3 * tries);
 }
+
+// --- Lunch after lunch, without the page
+
+export interface Session {
+  id: string;
+  state: string;
+  picks_left: number | null;
+  current_proposal: { id: string; place_id: string; dish: { id: number; name: string } | null; distance_meters: number | null } | null;
+  nothing_fits: { blocked_by: string[]; price_raise: { price_limit_cents: number } | null } | null;
+}
+
+/** Opens the lunch of each day in each area in turn and passes on every pick, half an hour before lunch. */
+export async function passOnEverything(userId: string, days: readonly string[], areas: readonly string[] = [AREA]): Promise<void> {
+  for (const [i, day] of days.entries()) {
+    const options = { now: at(day, '11:30') };
+    const body = { meal_window_key: `${day}#lunch`, area: areas[i % areas.length] };
+    let pick = (await ask<Session>(userId, 'POST', '/v1/suggestion-sessions', body, options)).current_proposal;
+    while (pick) {
+      const answer = { response: 'another', client_event_id: `${pick.id}:another` };
+      pick = (await ask<{ next_proposal: Session['current_proposal'] }>(userId, 'POST', `/v1/proposals/${pick.id}/responses`, answer, options)).next_proposal;
+    }
+  }
+}
+
+export interface PickFacts {
+  window: string;
+  sequence_number: number;
+  dish_id: number;
+  dish: string;
+  place: string;
+  area: string;
+  proteins: string[];
+  contains: string[];
+  ingredients: string[];
+  spice: number;
+  price_cents: number | null;
+  /** Open at a quarter past twelve on the day of the lunch, and for half an hour more. */
+  open: boolean;
+  chain: boolean;
+}
+
+/** Every pick ever shown to an account, with what the catalog, the menu and the restaurant's hours say about it. */
+export const factsOf = (userId: string) =>
+  sql<PickFacts>(
+    `SELECT s.meal_window_key AS window, p.sequence_number, d.id AS dish_id, d.name AS dish, l.canonical_name AS place, a.area, a.is_chain AS chain,
+       d.proteins, d.typically_contains AS contains, d.spice,
+       ARRAY(SELECT lower(i.name) FROM dish_ingredients i WHERE i.dish_id = d.id) AS ingredients,
+       (SELECT min(m.price_cents) FROM offering_evidence e JOIN menu_items m ON m.id = e.menu_item_id WHERE e.offering_id = p.offering_id) AS price_cents,
+       EXISTS (SELECT 1 FROM place_hours h WHERE h.place_id = p.place_id AND h.open_minute <= 735 AND h.close_minute >= 765
+                 AND h.weekday = extract(isodow FROM split_part(s.meal_window_key, '#', 1)::date)::int - 1) AS open
+     FROM proposals p JOIN suggestion_sessions s ON s.id = p.suggestion_session_id JOIN dishes d ON d.id = p.dish_id
+       JOIN places l ON l.id = p.place_id JOIN pilot_places a ON a.place_id = p.place_id
+     WHERE s.user_id = $1::text::uuid ORDER BY s.meal_window_key, p.sequence_number`,
+    [userId],
+  );
+
+const MEATLESS = ['cheese', 'egg', 'legume', 'none', 'tofu'];
+const has = (f: PickFacts, food: string) => f.proteins.includes(food) || f.contains.includes(food) || f.ingredients.some((i) => new RegExp(`\\b${food}\\b`).test(i));
+
+/** D063 by the catalog's facts, written here again on purpose: whether a dish shows what someone does not eat. */
+export const BREAKS: Record<string, (f: PickFacts) => boolean> = {
+  meat_and_fish: (f) => f.proteins.some((p) => !MEATLESS.includes(p)) || ['fish', 'shellfish'].some((x) => f.contains.includes(x)),
+  pork: (f) => has(f, 'pork'),
+  beef: (f) => has(f, 'beef'),
+  fish: (f) => has(f, 'fish'),
+  shellfish: (f) => has(f, 'shellfish') || has(f, 'shrimp'),
+  dairy: (f) => has(f, 'dairy') || has(f, 'cheese'),
+  spicy: (f) => f.spice >= 2,
+};

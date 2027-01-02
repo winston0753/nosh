@@ -53,6 +53,7 @@ async def fill() -> None:
     from app.offerings.mapping import line_key
     from app.offerings.models import DishOffering, OfferingEvidence
     from app.places.models import PilotPlace, Place, PlaceHours, PlaceSource
+    from app.places.service import load_fixture_data
 
     data, catalog = fixture()
     engine = create_async_engine(url)
@@ -102,6 +103,9 @@ async def fill() -> None:
                 db.add_all([item, offering])
                 await db.flush()
                 db.add(OfferingEvidence(menu_item_id=item.id, offering_id=offering.id, method="name", line_key=key))
+    # The app's own twenty fictional restaurants in San Francisco, for the older suggestions by location (D079).
+    async with AsyncSession(engine) as db:
+        await load_fixture_data(db)
     await engine.dispose()
     print(f"{url.database}: {len(data['restaurants'])} invented restaurants loaded")
 
