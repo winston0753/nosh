@@ -285,7 +285,7 @@ place_score =
 ```
 
 - `quality_score`: the fixture's fictional `quality_score` from place metadata; 0.5 when missing.
-- `distance_score`: `1 - distance / 1,600 m`, so 1 at the anchor and 0 at the edge.
+- `distance_score`: `1 - distance / 1,600 m`, so 1 at the anchor and 0 at the edge. The anchor is the centre of the 0.005 degree grid cell that holds the point sent, never the point itself (D079).
 - `context_fit`: 1.0 when a meal type is given and the cuisine is the place's primary cuisine, otherwise 0.5. Sessions always pass a meal type and fixtures have primary cuisines, so in practice it is constant.
 - `exploration_score`: a hash of the place ID and sequence number, scaled to `[0, 1]`. It acts as a deterministic tie-breaker, not a real measure of exposure.
 
@@ -329,7 +329,7 @@ A place is never repeated within a session. The old design's rule against propos
 Stored today:
 
 - on the session: policy version, meal-schedule version, and anchor source (`device`, `home`, `work`, or `legacy_context`; never the coordinate);
-- on each proposal: place ID, cuisine ID, sequence number, total score, each score component, reason codes, and a snapshot holding the candidate count, chosen cuisine, sampled cuisine value, unvisited pool size, exclusion counts, session seed, and distance in metres.
+- on each proposal: place ID, cuisine ID, sequence number, total score, each score component, reason codes, and a snapshot holding the candidate count, chosen cuisine, sampled cuisine value, unvisited pool size, exclusion counts, and session seed. No distance is stored (D079); the distance score is measured from the centre of a grid cell.
 
 The candidate place IDs themselves are not stored, only their count. The user's coordinates are not stored.
 

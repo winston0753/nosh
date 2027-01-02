@@ -1472,9 +1472,9 @@ The loader never overwrites a reviewed fact, so marking first would block the co
 
 ## D061 — Privacy work required before outside testers
 
-- **Status:** Partially implemented (2026-12-23) — the code for all three is built (migration 0009). Still missing before outside testers: the policy itself and its address, and the server's key for deleting identities. One deletion against a real sign-in project has not been tried either. Of the five choices below, four were settled and one was left open on 2026-12-23 by the agent on the owner's delegation; the open one, the exact distances, must be settled before the app sends a real location
+- **Status:** Partially implemented (2026-12-23) — the code for all three is built (migration 0009). Still missing before outside testers: the policy itself and its address, and the server's key for deleting identities. One deletion against a real sign-in project has not been tried either. Of the five choices below, four were settled on 2026-12-23 by the agent on the owner's delegation. The fifth, the exact distances, was settled by D079 (2027-01-02), which awaits the owner
 - **Date:** 2026-12-22
-- **Relates to:** D009, D035, D048; open questions 11 and 18. **Amends:** D020 (the saved Home and Work points)
+- **Relates to:** D009, D035, D048; open questions 11 and 18. **Amended by:** D079 (choice 5). **Amends:** D020 (the saved Home and Work points)
 
 ### Decision
 
@@ -1505,7 +1505,7 @@ All three are required before anyone outside uses the product:
 - **Logs.** Database errors no longer include query parameters, which could hold the location sent with a session request.
 - **Privacy policy link.** On the sign-in screen and in both settings screens, from `EXPO_PUBLIC_PRIVACY_POLICY_URL`. Without an `https://` address there is no link.
 
-**The five choices. Decided by the agent on the owner's delegation (2026-12-23).** The build needed an answer to each of these. They were listed here as awaiting the owner, who then told the agent to use its best judgement. All five stay as built, and no code changed. The owner did not choose them and can revisit any of them.
+**The five choices. Decided by the agent on the owner's delegation (2026-12-23).** The build needed an answer to each of these. They were listed here as awaiting the owner, who then told the agent to use its best judgement. All five stayed as built, and no code changed then; D079 has since changed the fifth. The owner did not choose them and can revisit any of them.
 
 | # | Question | What the build does now | Outcome (2026-12-23) |
 |---|---|---|---|
@@ -1513,7 +1513,7 @@ All three are required before anyone outside uses the product:
 | 2 | Is there a grace period in which a deletion can be undone? | No. Deletion is immediate and final, after one confirmation | Stays as built |
 | 3 | What replaces the Home and Work spots before the meal area exists? | Nothing. The points were removed, not coarsened, because the cell size is open (question 11) | Stays as built. The cell size is still open |
 | 4 | An access token stays valid until it expires (one hour by default in Supabase). In that time another signed-in device could write new data for a deleted account. A request already in progress that commits just after the deletion can also leave rows. Should the server remember deleted user IDs to refuse such writes, or make a user's requests wait for each other with a per-user lock? | Neither is built, so both gaps remain. Remembering means keeping an ID after deletion. A lock alone covers only requests in progress, not later ones with a token that is still valid | Stays as built. The gap is accepted for the private pilot only, and **must be revisited before a wider release** |
-| 5 | Each suggestion keeps its exact distance from the location used. Several of them together could reveal that location. Should distances be rounded or dropped? | Unchanged, because the app sends only a fixed placeholder location today | **Still open.** Unchanged for now. **Must be settled before the app sends a real location** |
+| 5 | Each suggestion keeps its exact distance from the location used. Several of them together could reveal that location. Should distances be rounded or dropped? | Unchanged, because the app sends only a fixed placeholder location today | Left open on 2026-12-23. **Settled by D079 (2027-01-02), awaiting the owner:** no distance is stored, and the scores come from the centre of a coarse grid cell |
 
 ## D062 — Personal mode: what counts as open, and as served at lunch
 
@@ -2188,6 +2188,63 @@ A dish was scored by its best likeness to any loved dish, so the nearest cousins
 - A slide whose undo ran out while iOS had stopped the app is recorded as Go on return, also when that lunch is over by then.
 - With an account (D074), the server's own rules apply. None of this changes them.
 
+## D079 — No exact distances on the server, and pilot data deleted 90 days after the pilot
+
+- **Status:** Proposed by the agent on the owner's delegation and implemented 2027-01-02 (migrations `0014` and `0015`). Every choice under "Choices" is the agent's and awaits the owner. Not on the live server. No end date of the pilot is set, so nothing is scheduled for deletion, and no run has been made against a real sign-in project
+- **Date:** 2027-01-02
+- **Relates to:** settles D061, choice 5; amends how D022 and D017 treat the location of a restaurant suggestion; keeps D009, D035 (the meal area) and D072 (dishes: no position reaches the server). D078 is not missing: the number is reserved for other work
+
+### Context
+
+Two gaps were left between what the server does and what Nosh is to promise outside testers.
+
+- **Distances.** A session opened with a `location` suggests restaurants. The point itself was never stored, but the exact distance to each suggested restaurant was, and the stored distance score and total score held the same distance in another form. A few distances to known places give the point.
+- **Keeping data.** The draft privacy policy, which is not published, says that data is kept until the person deletes it, or until 90 days after the pilot ends. Nothing did the second half.
+
+### Decision
+
+**Distances.**
+
+- The server replaces the point with the centre of a fixed grid cell before it does anything else. Which restaurants are near, the distances, the scores and the order all come from that centre, so two people in one cell leave the same traces.
+- It stores no distance. `distance_meters` stays in the API's answer, always null, so that older apps can read it. The app shows no distance when it is null.
+- Migration `0014` removes the stored distances. The stored scores stay: the app has only ever sent its fixed placeholder point.
+- **This grid is not the meal area of D035.** The size of that cell is still open (question 11).
+
+**Deletion after the pilot.**
+
+- The owner declares the end by setting `PILOT_END_DATE` on the server. Without it, nothing is ever deleted. Anything that is not a date in the form YYYY-MM-DD stops the server from starting.
+- The server deletes when both are true: the date is 90 days past (UTC), and the server recorded that same date at least 7 days ago. The second rule is there for a mistyped year, because the deletion cannot be undone. Another date starts the 7 days again, and removing the setting removes the record.
+- Everyone goes: each user's product data, then the sign-in identity, one user at a time. An error with one user does not stop the others, and the next run finishes what is left. Anyone who signs up later goes with the next run. The catalog, menus, offerings and restaurants stay.
+- The server checks 30 seconds after each start and then daily. `jobs/delete_after_pilot` does the same by hand, and only reports unless given `--apply`.
+- **Product data goes even when the sign-in cannot be deleted,** for example without `SUPABASE_SERVICE_ROLE_KEY`. "Delete my account" does the opposite and deletes nothing (D061). There a person is waiting who can try again; here nobody is, and keeping the data longer than promised is the worse failure. The identities left are counted in the log and by the job.
+- Such a user keeps an empty profile, which holds only their ID and dates. Without it, no later run could find the identity that is left.
+
+### Choices (the agent's, awaiting the owner)
+
+| # | Choice | Why |
+|---|---|---|
+| 1 | Grid cells of 0.005 degrees, about 550 by 440 m in the Bay Area | A few blocks: too coarse for an address, fine enough for a 1.6 km search |
+| 2 | The card shows no distance | A distance from the middle of a cell can be off by about 350 m, so it would mislead |
+| 3 | 90 days after the end date | The draft policy's promise. A constant in the code, not a setting |
+| 4 | 7 days' notice for each new date | Time to see a wrong date in the log or the job's report |
+| 5 | Product data goes even without the server's key | See above |
+| 6 | The check runs in the API process, daily, and there is a job | No new service or scheduler to run |
+
+### Alternatives rejected
+
+- **Dropping only `distance_meters`:** the scores would still hold the exact distance.
+- **Rounding the distances:** several rounded distances still narrow the point down, and the scores would have to be rounded too.
+- **Deleting as soon as the date is 90 days past:** one wrong digit would delete everything at the next start.
+- **Failing closed without the key:** data would stay past the promise, perhaps unnoticed.
+
+### Consequences
+
+- The reason "Nearby" is also worked out from the cell's centre, so it can be wrong by up to about 350 m.
+- **The check runs only while the server is awake.** The Fly.io machine sleeps when idle, and a free Supabase project pauses after about a week without activity. After the pilot, the owner must wake the server with any request on or after the due date, or run the job, and then check its report.
+- **The code finds people by their rows in Nosh's database.** Someone who only signed in, or who used "Delete my Nosh data" and never came back, has a sign-in identity and no rows, so their email address stays in Supabase. After the deletion, the owner must look at the project's list of users and remove who is left.
+- Copies in logs, email records and backups are not touched by this code. The draft policy promises those within 30 days; that stays the owner's to do.
+- After an end date is removed or changed, the record of the last deletion goes too. The log line is then the only trace.
+
 ## Open questions
 
 These are not decided. Do not build on an assumed answer; raise the question and record the answer as a decision.
@@ -2204,7 +2261,7 @@ Numbers are stable, because other documents refer to them. When a question is an
 8. **Price ceiling (D026).** **Answered by D064 (2026-12-23):** a firm limit in dollars on the dish's menu price.
 9. **Response meanings for dishes.** **Answered by D064 (2026-12-23):** Another and Not today are not dislikes; only the after-meal answer changes taste. "Been here" leaves the card.
 10. **Explicit constraints.** **Answered by D063 (2026-12-23):** seven food limits under "Anything you don't eat?", and no allergy setting. The policy never overrides them.
-11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Also open, and **required before the app sends a real location**: whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5). **Partly answered for dishes by D072 (2026-12-25):** the app sends a named area, and no position or distance reaches the server. **For the personal build by D069 and D070 (2026-12-25):** named areas, set by location or by hand; distances are worked out on the phone and never stored.
+11. **Meal area (D035).** The size of the coarse cell, how the user confirms or changes the area, and how long it is kept. Whether the saved Home/Work spots remain: **answered by D061 (2026-12-22)** — the server stops storing exact points before outside testers. Whether the exact distance stored with each suggestion is rounded or dropped (D061, choice 5): **answered by D079 (2027-01-02), awaiting the owner** — dropped, and restaurants are ranked from the centre of a 0.005 degree grid cell. That grid does not settle the size of the meal-area cell. **Partly answered for dishes by D072 (2026-12-25):** the app sends a named area, and no position or distance reaches the server. **For the personal build by D069 and D070 (2026-12-25):** named areas, set by location or by hand; distances are worked out on the phone and never stored.
 12. **Notifications (D035, D044).** The pilot starts with a nudge about 15 minutes before the scheduled eating time, as a hypothesis to test (D044); the lasting send time is open. Also open: what a dish-naming notification may show, and whether it offers actions.
 13. **"I ate something else" (D037).** How the user picks the actual dish at confirmation, and what happens when it is not in the catalog. **Chosen for now by the agent (D068), awaiting the owner:** the app gets the restaurant's other published dishes to choose from, or the user types a name. A typed name that is exactly one catalog dish is stored as that dish; any other stays as the user's own words, and nothing is added to the catalog.
 14. **Active user (D033, D044).** The period that defines "active", how "week two" is counted for each participant, and any target values for either measure.
