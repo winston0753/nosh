@@ -59,6 +59,8 @@ export function AskSheet({ lunch, session, look, width, day, nextLine }: AskProp
     return (
       <View style={styles.box}>
         {where}
+        {/* Above the buttons: the sheet stands on the bottom edge, so they stay where they are when this comes or goes. */}
+        <KeptNote session={session} look={look} />
         <View style={styles.stickers}>
           <Pressable onPress={() => lunch.enjoy(true)} disabled={lunch.busy} style={styles.big} accessibilityRole="button" accessibilityLabel="Yes, I enjoyed it" testID="enjoy-yes">
             <Sticker label="Yes!" color={ORANGE} ink="#ffffff" size={128} fontSize={36} turn={-8} />
@@ -72,7 +74,6 @@ export function AskSheet({ lunch, session, look, width, day, nextLine }: AskProp
             </Txt>
           </Pressable>
         </View>
-        <KeptNote session={session} look={look} />
       </View>
     );
   }

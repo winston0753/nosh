@@ -74,7 +74,7 @@ export function useServerQuestions(input: { data: PilotData; busy: boolean; run:
   const { api, userId, today, answers, remember } = useServer();
   const { now } = usePersonal();
   const { data, ...rest } = input;
-  const lunch = useServerMeals({ api: today && api, userId, events: today?.events ?? [], accepted: today?.accepted ?? null, answers, now, ...rest });
+  const lunch = useServerMeals({ api: today && api, userId, events: today?.events ?? [], accepted: today?.accepted ?? [], answers, now, ...rest });
   const { otherDishes, others } = lunch;
   useEffect(() => remember(otherDishes), [remember, otherDishes]);
   return { ...lunch, others: others.filter((id) => data.dishes[id]) }; // a new dish is there one step later

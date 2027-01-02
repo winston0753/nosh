@@ -11,7 +11,7 @@ import { currentLunchWindow, type LunchWindow } from '../../personal/mealWindow'
 import { AREA, FakeServer, FAR_AREA, HERE, lunchPlan, NEXT_AREA } from '../__fixtures__/fakeServer';
 import { ANSWERS_KEY } from '../answers';
 import type { ServerApi } from '../api';
-import { TODAY_KEY } from '../cache';
+import { GOES_KEY, TODAY_KEY } from '../cache';
 import { useServerCacheGuard } from '../queries';
 import { useAnswers, type KeptAnswers } from '../useAnswers';
 import { useServerMeals, type ServerMeals } from '../useServerMeals';
@@ -60,7 +60,7 @@ function Probe(p: Props) {
     reveal: { enabled: p.revealOn, revealedWindow: null }, onReveal, storage, answers: a,
   });
   const m = useServerMeals({
-    api, userId: p.user, events: t?.events ?? [], accepted: t?.accepted ?? null, answers: a, now: new Date(), busy: t?.busy ?? false, run: t?.run ?? (async () => false), toToday: jest.fn(), toMap: jest.fn(),
+    api, userId: p.user, events: t?.events ?? [], accepted: t?.accepted ?? [], answers: a, now: new Date(), busy: t?.busy ?? false, run: t?.run ?? (async () => false), toToday: jest.fn(), toMap: jest.fn(),
   });
   const s = useServerSettings(api, p.user);
   React.useEffect(() => {
@@ -960,6 +960,111 @@ describe('an answer that cannot be sent yet (D078)', () => {
     server.offline = false;
     await pass(20_000);
     expect(server.account().journal).toMatchObject([{ meal_window_key: KEY, outcome: 'ate_pick' }]);
+  });
+  describe('to today’s Go, after 3 PM and without a connection', () => {
+    const at = async (...time: [day: number, hour: number, minute: number]) => {
+      await close();
+      jest.setSystemTime(new Date(2026, 0, ...time));
+      server.offline = true;
+      await open({ lunch: currentLunchWindow(new Date()) });
+      await pass(3000);
+    };
+    it('can be given, and arrives', async () => {
+      await open();
+      await does(() => today.go(), 6000);
+      expect(storage.data[GOES_KEY]).not.toMatch(/37\.5|122\.3|"km"|latitude|longitude|token|@/);
+      await at(5, 15, 5);
+      expect(today.pending).toMatchObject({ windowKey: KEY, go: { restaurant: 'near House' } });
+      await does(() => expect(meals.open(KEY)).toBe(true), 1000);
+      await does(() => meals.ate(), 5000);
+      await does(() => meals.enjoy(true), 5000);
+      expect(meals.step).toBe('payoff');
+      server.offline = false;
+      await pass(60_000);
+      expect(server.account().journal).toMatchObject([{ meal_window_key: KEY, outcome: 'ate_pick', enjoyed: true }]);
+      expect(alerts).not.toHaveBeenCalled();
+      // The next start without a connection does not ask again.
+      await at(5, 16, 0);
+      expect(today.pending).toBeNull();
+    });
+    it('also when tomorrow’s Go has been given in between', async () => {
+      await open();
+      await does(() => today.go(), 6000);
+      await close();
+      jest.setSystemTime(new Date(2026, 0, 5, 16, 0));
+      await open({ lunch: currentLunchWindow(new Date()) });
+      await does(() => today.go(), 6000);
+      await at(5, 17, 0);
+      expect(today.view.kind).toBe('going');
+      expect(today.pending?.windowKey).toBe(KEY);
+      await does(() => meals.open(KEY), 1000);
+      await does(() => meals.didntGo(), 3000);
+      expect(stored()['user-a']).toMatchObject([{ windowKey: KEY, answer: { outcome: 'didnt_go' } }]);
+    });
+    it('ends with its day, and with the sign-out', async () => {
+      await open();
+      await does(() => today.go(), 6000);
+      const saved = storage.data[GOES_KEY];
+      await at(6, 0, 5);
+      expect(today.pending).toBeNull();
+      storage.data[GOES_KEY] = saved;
+      await at(5, 15, 5);
+      expect(today.pending).not.toBeNull();
+      await open({ user: null });
+      expect(storage.data[GOES_KEY]).toBeUndefined();
+      await open({ user: 'user-a' });
+      await pass(3000);
+      expect(today.pending).toBeNull();
+    });
+    it('gives way to what the server says', async () => {
+      await open();
+      await does(() => today.go(), 6000);
+      await at(5, 15, 5);
+      server.account().sessions = []; // erased on another phone
+      server.offline = false;
+      await does(() => today.retry(), 3000);
+      expect(today.pending).toBeNull();
+    });
+  });
+  it('keeps the enjoyment when the account leaves and comes back during the request', async () => {
+    await ask();
+    server.aliases = { 'groundnut stew': 91 };
+    server.delay = 3000;
+    await does(() => meals.chooseOther(), 1000);
+    await does(() => meals.type('groundnut stew'));
+    await does(() => meals.saveTyped(), 100);
+    await does(() => client.clear());
+    await open({ user: null });
+    await open({ user: 'user-a' });
+    await does(() => meals.open(PAST), 1000);
+    await does(() => meals.enjoy(true), 30_000);
+    expect(server.account().journal).toMatchObject([{ dish: { id: 91 }, enjoyed: true }]);
+    expect([sentMeals().length, sentEnjoyment().length]).toEqual([1, 1]);
+    expect(stored()).toEqual({});
+    expect(meals.journal).toMatchObject([{ dishId: 91, enjoyed: true }]);
+  });
+  it('shows an answer that was taken while the account was away', async () => {
+    await ask();
+    server.delay = 3000;
+    await does(() => meals.ate(), 100);
+    await does(() => client.clear());
+    await open({ user: null });
+    await open({ user: 'user-a' });
+    await pass(30_000);
+    expect(sentMeals()).toHaveLength(1);
+    expect(meals.journal).toMatchObject([{ dishId: 11 }]);
+    expect(meals.journal[0]).not.toHaveProperty('kept');
+    expect(today.pending).toBeNull();
+  });
+  it('is not taken, and the user told why, when the server would never take the typed name', async () => {
+    await ask();
+    await does(() => meals.chooseOther(), 1000);
+    await does(() => meals.type('x'.repeat(121)));
+    await does(() => meals.saveTyped(), 1000);
+    expect(alerts).toHaveBeenCalledWith('Could not save', 'That name is too long. Please use up to 120 characters.');
+    expect(meals).toMatchObject({ step: 'other', typed: 'x'.repeat(121) });
+    expect(stored()).toEqual({});
+    expect(sentMeals()).toHaveLength(0);
   });
   it('belongs to its account: another one neither sees nor sends it, and signing in again does', async () => {
     await ask();

@@ -40,14 +40,16 @@ export function useAnswers(api: ServerApi | null, userId: string | null, storage
   useEffect(() => {
     if (!api || userId === null) return;
     let here = true;
+    const reload = () => [keys.pending(userId), keys.meals(userId)].forEach((queryKey) => client.invalidateQueries({ queryKey }));
     const mine = new AnswerSender(api, userId, storage, {
       onChange: (now) => setState((was) => ({ saved: was.owner === userId ? was.saved : [], ...now, owner: userId })),
       onSaved: async (meal) => {
         setState((was) => ({ ...was, saved: [meal, ...was.saved.filter((m) => m.id !== meal.id)] }));
         await showMeal(client, userId, meal, () => here);
       },
+      onGone: reload,
       onRefused: (kept) => {
-        [keys.pending(userId), keys.meals(userId)].forEach((queryKey) => client.invalidateQueries({ queryKey }));
+        reload();
         Alert.alert(...refusedText(kept));
       },
     });

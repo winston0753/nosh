@@ -2211,11 +2211,11 @@ A dish was scored by its best likeness to any loved dish, so the nearest cousins
 | 4 | It tries again when the app starts, when it comes back to the front, after a new answer, when a browser says that it is online again, and soon after any other request has worked. Otherwise it waits 15 seconds, 30 seconds, 1, 2, 5 and then always 10 minutes, and only while the app is open. There is no background work and no new package |
 | 5 | No connection, no answer in time, an error of the server (5xx), too many requests, or a sign-in that has run out: the answer stays. So does a 4xx without one of Nosh's own error codes, because something between the phone and the server may have sent it |
 | 6 | Any other refusal with a code of Nosh's (`not_found`, `forbidden`, `validation_error` and so on) is final. The entry goes, the lists are loaded again, and one message says that the answer was not saved |
-| 7 | If another phone answered first, the server's answer shows. An enjoyment that was about another dish is not sent, and "Did you enjoy it?" is open again for the dish that the server has: in the questions, if they are still on screen, and on Today for that day's lunch. An earlier lunch then has no button for it, so its enjoyment stays unanswered. The server says whether this request made the meal (201) or one was there already (200). After 201 the enjoyment is always sent, also when typed words became a catalog dish. After 200 it was another phone, or an earlier try of this one whose reply was lost; then the two are compared, and typed words count as the same dish only when they are its name. So after a lost reply, an enjoyment of a dish typed under another name is not sent |
+| 7 | If another phone answered first, the server's answer shows. An enjoyment that was about another dish is not sent, and "Did you enjoy it?" is open again for the dish that the server has: in the questions, if they are still on screen, and on Today for that day's lunch. An earlier lunch then has no button for it, so its enjoyment stays unanswered. The server says whether this request made the meal (201) or one was there already (200). After 201 the enjoyment is always sent, also when typed words became a catalog dish. After 200 it was another phone, or an earlier try of this one whose reply was lost; then the two are compared, and typed words count as the same dish only when they are its name. So after a lost reply, an enjoyment of a dish typed under another name is not sent. Nor is one after a 200 when the catalog has merged the dish into another since: dishes are compared by number, and the phone does not know the new one |
 | 8 | An entry belongs to one account and goes out only with that account's sign-in. Signing out keeps it, which adds to D074's default 5, and the question before signing out says so. "Erase my data" and "Delete my account" remove that account's entries; another account's stay |
 | 9 | If the phone cannot write the answer down, the question stays and a message says that it was not saved |
-| 10 | The phone also remembers the number of today's accepted pick, so that lunch can be answered after a start without a connection |
-| 11 | D073's rule is checked when the answer is given: no lunch before its own day |
+| 10 | The phone also remembers each Go given on it (the pick's number and what the card showed) until that lunch's day ends, so that the lunch can be answered after a start without a connection. This includes the time after 3 PM, when Today already shows tomorrow's lunch. Lists that the server sends later go first. Signing out and erasing remove it |
+| 11 | D073's rule is checked when the answer is given: no lunch before its own day. So is a typed dish name that the server never takes (over 120 characters, or with control characters): a message says so, and nothing is kept |
 
 ### Alternatives rejected
 
@@ -2225,10 +2225,10 @@ A dish was scored by its best likeness to any loved dish, so the nearest cousins
 
 ### Consequences
 
-- New on the phone: `nosh.server.answers.v1`, by account number. An entry has the dish, the restaurant and what the card showed at Go. It has no position, distance, token or email address.
+- New on the phone: `nosh.server.answers.v1`, by account number. An entry has the dish, the restaurant and what the card showed at Go. It has no position, distance, token or email address. Also new is `nosh.server.goes.v1`, for the last signed-in account: the Go of today and of tomorrow, with the same kind of content.
 - The server needed no change: each of its meal requests already commits once. The change of the older services to one commit per request (D038) is still not built, and neither are rewards.
 - An answer can wait for a long time if the app is not opened. Until it is sent, the account, other phones and the next picks do not know of it.
-- After a start without a connection, only today's lunch can be answered for the first time. Earlier lunches come from the server.
+- After a start without a connection, only today's lunch can be answered for the first time, until midnight, and only if Go was given on this phone. Earlier lunches come from the server.
 
 ## D079 — No exact distances on the server, and pilot data deleted 90 days after the pilot
 

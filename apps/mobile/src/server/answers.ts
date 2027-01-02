@@ -33,9 +33,18 @@ export interface KeptAnswer {
 
 type Book = Record<string, KeptAnswer[]>;
 
+const strings = (...v: unknown[]) => v.every((x) => typeof x === 'string');
+const isAnswer = (a: Partial<Record<'outcome' | 'dish_id' | 'dish_name', unknown>> | null | undefined) =>
+  a?.outcome === 'ate_pick' || a?.outcome === 'didnt_go' || (a?.outcome === 'ate_other' && (typeof a.dish_id === 'number' || typeof a.dish_name === 'string'));
+const isMeal = (m: Partial<ServerMeal> | null | undefined) => !!m && strings(m.id, m.proposal_id, m.meal_window_key, m.confirmed_at, m.place_name, m.outcome);
+
+/** Everything the screens and the sender rely on: one broken entry must not stop the app at every start. */
 const isKept = (v: unknown): v is KeptAnswer => {
   const k = v as Partial<KeptAnswer> | null;
-  return typeof k?.windowKey === 'string' && typeof k.proposalId === 'string' && !!k.go && (!!k.answer || !!(k.meal && k.enjoyment));
+  if (!k || !strings(k.windowKey, k.proposalId, k.at, k.go?.dishName, k.go?.restaurant) || typeof k.go?.dishId !== 'number') return false;
+  if (k.dish && !(typeof k.dish.id === 'number' && typeof k.dish.name === 'string')) return false;
+  if (k.enjoyment && ![true, false, null].includes(k.enjoyment.enjoyed)) return false;
+  return k.answer ? isAnswer(k.answer) && (!k.meal || isMeal(k.meal)) : !!k.enjoyment && isMeal(k.meal);
 };
 
 // One change after another: each reads what is there and writes all of it.
@@ -98,6 +107,8 @@ interface Hooks {
   onChange: (now: Answers) => void;
   /** The server has taken an answer.  Resolves when the screens have its meal. */
   onSaved: (meal: ServerMeal) => Promise<void>;
+  /** An earlier sender has sent some of them: what the server has must be asked for. */
+  onGone: () => void;
   /** The server will never take it, and it is gone from the phone. */
   onRefused: (kept: KeptAnswer) => void;
 }
@@ -136,8 +147,10 @@ export class AnswerSender {
   }
 
   private async load(): Promise<void> {
+    const { loaded, list: before } = this;
     await this.edit((was) => was);
-    if (this.list.length) this.set({ late: true }); // from an earlier run: they were not sent at once
+    if (loaded && before.some((k) => !this.list.some((n) => n.proposalId === k.proposalId))) this.hooks.onGone();
+    if (!loaded && this.list.length) this.set({ late: true }); // from an earlier run: they were not sent at once
   }
 
   /** The account has left the screen.  What is not sent stays on the phone. */
@@ -200,7 +213,8 @@ export class AnswerSender {
     this.due = Infinity;
     const slow = setTimeout(() => this.set({ late: true }), LATE_MS);
     const turn = line.then(async () => {
-      if (!this.loaded) await this.load();
+      // Each time: the sender before this one, from before a sign-out, may have sent some of them.
+      await this.load();
       return this.tryAll();
     });
     line = turn.catch(() => undefined);
@@ -244,7 +258,9 @@ export class AnswerSender {
   private async edit(change: (was: KeptAnswer[]) => KeptAnswer[]) {
     const list = await edit(this.storage, this.userId, change);
     this.loaded = true;
-    this.set({ list });
+    // A meal that could not be written down is still known here.
+    const meals = new Map(this.list.flatMap((k) => (k.answer && k.meal ? [[k.proposalId, k.meal]] : [])));
+    this.set({ list: list.map((k) => (k.answer && !k.meal && meals.has(k.proposalId) ? { ...k, meal: meals.get(k.proposalId) ?? null } : k)) });
   }
 
   private change(kept: KeptAnswer, to: (k: KeptAnswer) => KeptAnswer | null) {
