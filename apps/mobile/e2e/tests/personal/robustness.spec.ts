@@ -28,7 +28,8 @@ for (const [what, text] of Object.entries(DAMAGED)) {
 }
 
 test('a history with a broken entry between the good ones still opens', async ({ phone }) => {
-  // Expected: the broken entry is passed over. Actual: an empty white page ("Cannot read properties of null (reading 'windowKey')").
+  // Expected: the broken entry is passed over. Actual: an empty white page ("Cannot read properties of null (reading 'windowKey')"):
+  // only the list as a whole is checked when it is read (src/personal/events.ts).
   test.fail();
   const good = history([{ date: '2027-03-08', dish: 'Pad kra pao', place: 'Somewhere Thai (Invented)', answer: 'ate_pick', enjoyed: true }]);
   await openSetUp(phone, { raw: { [KEY.events]: JSON.stringify([...good.slice(0, 1), null, ...good.slice(1)]) } });

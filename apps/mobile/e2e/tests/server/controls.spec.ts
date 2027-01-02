@@ -190,7 +190,8 @@ test('a screen reader is told which limits are chosen', async ({ phone }) => {
   await openYou(phone);
   await page.getByTestId('change-limits').click();
   await expect(page.getByTestId('limit-pork')).toBeVisible();
-  // Expected: checked. Actual: nothing, because react-native-web ignores `accessibilityState`. Web only: iOS reads it.
+  // Expected: checked. Actual: nothing, because react-native-web ignores `accessibilityState`. Web only: on iOS
+  // React Native passes it on to VoiceOver.
   test.fail();
   await expect(page.getByTestId('limit-pork')).toHaveAttribute('aria-checked', 'true', { timeout: 2000 });
 });

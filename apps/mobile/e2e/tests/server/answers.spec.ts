@@ -200,8 +200,12 @@ test('4b. after such a start, "online" from the browser sends the answer at once
   await enjoy(phone);
   await triesOver(wire);
   await phone.goOnline();
-  // Expected (D078, default 4): sent when the browser says so. Actual: TanStack's onlineManager starts as "online" and
-  // reports no change, so it waits for the pause or another request. Web only: a phone has no such event.
+  // Expected (D078, default 4): sent when the browser says so. Actual: TanStack's onlineManager starts as "online"
+  // whatever the browser says, so "online" is no change to it and it tells nobody (useAnswers.ts). The answer waits for
+  // the next pause or for another request that works.
+  // Web only, so it cannot delay an answer on an iPhone: React Native has no "online" event and the app has no
+  // NetInfo, so onlineManager never speaks up there. What counts there is coming back to the front
+  // (AppState), a request that works, and the pauses, which tests 2 to 4 wait for.
   test.fail();
   await expect.poll(async () => (await mealsOf(userId)).length, { timeout: 5000 }).toBe(1);
 });

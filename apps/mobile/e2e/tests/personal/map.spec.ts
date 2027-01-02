@@ -40,7 +40,7 @@ for (const loves of [[31, 16], [31]]) {
   test(`"today’s picks" counts the picks marked on the map (loves ${loves})`, async ({ phone }) => {
     const { page } = phone;
     // Expected: the number is that of the picks marked. Actual: always the size of today's three, also when two of them
-    // share a spot and only one can be on the map (D065, default 2).
+    // share a spot and only one can be on the map (HomeScreen.tsx gives MapSheet the count; D065, default 2).
     test.fail(loves.length === 2);
     await openSetUp(phone, { loves });
     await pickInFront(phone);

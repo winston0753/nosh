@@ -1,12 +1,13 @@
 /**
  * After-lunch answers that wait (D078): what reviewers of the change asked about, and its rules about refusals. Each
- * test says what should happen. `test.fail()` stands right before the one expectation that the app does not meet.
+ * test says what should happen.
  */
 
-import { at, TUESDAY } from '../../support/clock';
+import { at, TUESDAY, WEDNESDAY } from '../../support/clock';
 import { answerLunch, go, pickInFront, tab } from '../../support/app';
 import {
-  afterLunch, ANSWERS, ask, begin, eatOther, enjoy, mealsOf, openAs, openYou, picksOf, rowsOf, seedStorage, signOut, stored, triesOver, Wire,
+  afterLunch, ANSWERS, ask, begin, eatOther, enjoy, LUNCH, mealsOf, openAs, openYou, picksOf, rowsOf, seedStorage, signOut, stored, storedGoes, triesOver,
+  Wire,
 } from '../../support/serverMode';
 import { expect, test } from '../../support/test';
 import type { Phone } from '../../support/phone';
@@ -19,20 +20,126 @@ async function atTheQuestion(phone: Phone): Promise<string> {
   return userId;
 }
 
-test('a. Go at noon, then a start without a connection at 15:05: today’s lunch can still be answered', async ({ phone }) => {
+test('a. Go at noon, then a start without a connection at 15:05: today’s lunch can still be answered, and is sent later', async ({ phone }) => {
   const { page } = phone;
-  await begin(phone);
+  const userId = await begin(phone);
+  const { dish } = await pickInFront(phone);
   await phone.waitUntil(at(TUESDAY, '12:00'));
   await go(phone);
+  await expect.poll(async () => (await picksOf(userId))[0].response).toBe('go');
+  const [{ id }] = await picksOf(userId);
+  await expect.poll(async () => (await storedGoes(phone))?.goes).toEqual([expect.objectContaining({ windowKey: LUNCH, proposalId: id, answered: false })]);
   await phone.goOffline();
   await phone.waitUntil(at(TUESDAY, '15:05'));
   await phone.open();
-  await expect(tab(page, 'Today')).toBeVisible();
   await expect(page.getByTestId('today-layer')).toContainText('No connection');
+  await expect(page.getByTestId('pending-banner')).toBeInViewport();
   await phone.shot('offline-start-after-three');
-  // Expected (D078, default 10): a way to answer. Actual: after 15:00 the app is on tomorrow's lunch and reads only that one from the phone.
-  test.fail();
-  await expect(page.getByTestId('pending-banner').or(page.getByTestId('did-you-eat'))).toBeInViewport();
+  await page.getByTestId('pending-banner').click();
+  await expect(page.getByTestId('question')).toBeInViewport();
+  await expect(page.getByTestId('today-words')).toContainText(dish);
+  await answerLunch(phone, 'ate-pick');
+  await expect(page.getByTestId('kept-note')).toBeVisible();
+  await enjoy(phone);
+  await phone.shot('offline-start-after-three-answered');
+  expect((await stored(phone))?.[userId]).toEqual([expect.objectContaining({ windowKey: LUNCH, proposalId: id })]);
+  // A second start: the question does not come back.
+  await phone.open();
+  await expect(page.getByTestId('today-layer')).toContainText('No connection');
+  await expect(page.getByTestId('pending-banner')).toHaveCount(0);
+
+  await phone.goOnline();
+  await phone.wait(60);
+  await expect.poll(async () => (await mealsOf(userId)).map((m) => [m.proposal_id, m.outcome, m.dish, m.events.at(-1)?.enjoyed])).toEqual([[id, 'ate_pick', dish, true]]);
+  await expect.poll(() => stored(phone)).toBeNull();
+  await expect.poll(async () => (await storedGoes(phone))?.goes.map((g) => g.answered)).toEqual([true]);
+  expect(await phone.alerts()).toEqual([]);
+});
+
+test('a3. a Go given on another phone cannot be answered without a connection after 15:00, and can with one', async ({ phone }) => {
+  const { page } = phone;
+  const userId = await begin(phone);
+  const [{ id }] = await picksOf(userId);
+  await ask(userId, 'POST', `/v1/proposals/${id}/responses`, { response: 'go', client_event_id: `${id}:go` });
+  await phone.open(); // this phone learns of it from the server
+  await expect(page.getByTestId('today-layer')).toContainText('On your way');
+  await phone.goOffline();
+  await phone.waitUntil(at(TUESDAY, '15:05'));
+  await phone.open();
+  await expect(page.getByTestId('today-layer')).toContainText('No connection');
+  await phone.wait(60);
+  // As D078 says under "Consequences": only if Go was given on this phone.
+  await expect(page.getByTestId('pending-banner')).toHaveCount(0);
+  await expect(page.getByTestId('did-you-eat')).toHaveCount(0);
+  expect((await storedGoes(phone))?.goes ?? []).toEqual([]);
+  await phone.shot('offline-start-go-elsewhere');
+  await phone.goOnline();
+  await phone.open();
+  await page.getByTestId('pending-banner').click();
+  await answerLunch(phone, 'ate-pick');
+  await expect.poll(async () => (await mealsOf(userId)).map((m) => m.outcome)).toEqual(['ate_pick']);
+});
+
+test.describe('a4. the remembered Go', () => {
+  // With a location, so that there is one to leak.
+  test.use({ geolocation: { latitude: 37.56593, longitude: -122.32391, accuracy: 10 }, permissions: ['geolocation'] });
+
+  test('holds no position, token or email address, and goes when its day ends', async ({ phone }) => {
+    const { page } = phone;
+    const userId = await begin(phone, { settings: { area: { id: 'san-mateo-downtown', follow: true } } });
+    await phone.open(); // `begin` leaves out onboarding, so the first start had no list of areas to find the phone in
+    await expect(page.getByTestId('pick-info')).toContainText(/\d+\smin\swalk/); // the phone knows the distance
+    await go(phone);
+    await expect.poll(async () => (await storedGoes(phone))?.goes.length).toBe(1);
+    const kept = (await storedGoes(phone)) as NonNullable<Awaited<ReturnType<typeof storedGoes>>>;
+    // The account's number is there to tell accounts apart.  It is also the token of the developer sign-in, and only of that.
+    expect(Object.keys(kept).sort()).toEqual(['goes', 'userId']);
+    expect(kept.userId).toBe(userId);
+    const [entry] = kept.goes;
+    expect(Object.keys(entry).sort()).toEqual(['answered', 'at', 'go', 'proposalId', 'windowKey']);
+    const card = ['dishId', 'dishName', 'restaurant', 'address', 'city', 'website', 'price', 'why', 'isNew', 'minute'];
+    expect(Object.keys(entry.go).filter((k) => !card.includes(k))).toEqual([]);
+    const text = JSON.stringify(kept.goes);
+    expect(text).not.toContain(userId);
+    expect(text).not.toMatch(/\b3[78]\.\d{2,}|12[12]\.\d{2,}|latitude|longitude|position|distance|walk|token|bearer|@/i);
+
+    await phone.waitUntil(at(TUESDAY, '23:50'));
+    expect((await storedGoes(phone))?.goes).toHaveLength(1);
+    await phone.waitUntil(at(WEDNESDAY, '00:01'));
+    await expect.poll(async () => (await storedGoes(phone))?.goes).toEqual([]);
+  });
+
+  test('also goes at the first start after its day', async ({ phone }) => {
+    const { page } = phone;
+    await begin(phone);
+    await go(phone);
+    await expect.poll(async () => (await storedGoes(phone))?.goes.length).toBe(1);
+    await seedStorage(phone, {}); // closes the app
+    await phone.wait(24 * 3600);
+    expect((await storedGoes(phone))?.goes).toHaveLength(1);
+    await phone.open();
+    await expect(tab(page, 'You')).toBeVisible();
+    await expect.poll(async () => (await storedGoes(phone))?.goes).toEqual([]);
+  });
+
+  for (const how of ['signing out', 'Erase my data'] as const) {
+    test(`goes with ${how}`, async ({ phone }) => {
+      const { page } = phone;
+      await begin(phone);
+      await go(phone);
+      await expect.poll(async () => (await storedGoes(phone))?.goes.length).toBe(1);
+      if (how === 'signing out') await signOut(phone);
+      else {
+        await openYou(phone);
+        await page.getByTestId('erase-data').click();
+        await phone.answerAlert('Erase my data', 'Erase');
+        await expect(page.getByTestId('dev-sign-in')).toBeVisible();
+      }
+      await expect.poll(() => storedGoes(phone)).toBeNull();
+      await phone.wait(60);
+      expect(await storedGoes(phone)).toBeNull();
+    });
+  }
 });
 
 test('a2. the same while the app stays open: the question is still there after 15:00', async ({ phone }) => {
@@ -51,19 +158,62 @@ test('a2. the same while the app stays open: the question is still there after 1
   await expect.poll(async () => (await mealsOf(userId))[0]?.events.at(-1)?.enjoyed).toBe(true);
 });
 
-test('b. typed words longer than the server takes: said at once, not "saved" and refused later', async ({ phone }) => {
+const LONG = 'A very long name of a dish '.repeat(6).trim(); // 161 characters
+const REFUSED: [name: string, typed: string, message: string][] = [
+  ['161 characters', LONG, 'That name is too long. Please use up to 120 characters.'],
+  ['121 characters', 'x'.repeat(121), 'That name is too long. Please use up to 120 characters.'],
+  ['a control character', 'Pad\u0007 thai', 'Nosh can’t read some of those characters. Please type the dish again.'],
+  ['half an emoji', 'Soup \ud83c', 'Nosh can’t read some of those characters. Please type the dish again.'],
+  ['only characters that show nothing', '\u200b\u200b', 'Nosh can’t read some of those characters. Please type the dish again.'],
+];
+/** As `fill`, which would turn half an emoji into a question mark on its way to the browser. */
+const typeUnits = ({ page }: Phone, words: string) =>
+  page.getByTestId('other-type').evaluate((field, units) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, String.fromCharCode(...units));
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }, [...Array(words.length).keys()].map((i) => words.charCodeAt(i)));
+
+for (const [name, typed, words] of REFUSED) {
+  test(`b. typed words that the server never takes, ${name}: said at once, and nothing is kept or sent`, async ({ phone }) => {
+    const { page } = phone;
+    const userId = await atTheQuestion(phone);
+    const wire = new Wire(page);
+    await phone.goOffline();
+    await eatOther(phone);
+    await typeUnits(phone, typed);
+    await page.getByTestId('other-save').click();
+    const { message } = await phone.answerAlert('Could not save');
+    expect(message).toBe(words);
+    if (typed === LONG) await phone.shot('offline-long-words');
+    expect(await stored(phone)).toBeNull();
+    await expect(page.getByTestId('other-panel')).toBeVisible(); // still on the question, with what was typed
+    expect(await page.getByTestId('other-type').inputValue()).toBe(typed);
+    await expect(page.getByTestId('kept-note')).toHaveCount(0);
+    await phone.goOnline();
+    await phone.wait(60);
+    expect(wire.answers).toEqual([]);
+    expect(await mealsOf(userId)).toEqual([]);
+    expect(await phone.alerts()).toHaveLength(1);
+
+    // A name that is fine goes through from there.
+    await page.getByTestId('other-type').fill('x'.repeat(120));
+    await page.getByTestId('other-save').click();
+    await expect.poll(async () => (await mealsOf(userId)).map((m) => m.dish_name)).toEqual(['x'.repeat(120)]);
+  });
+}
+
+test('b. only spaces: the button does nothing', async ({ phone }) => {
   const { page } = phone;
   const userId = await atTheQuestion(phone);
-  await phone.goOffline();
   await eatOther(phone);
-  await page.getByTestId('other-type').fill('A very long name of a dish '.repeat(6).trim()); // 161 characters
-  await page.getByTestId('other-save').click();
-  await expect.poll(async () => (await stored(phone))?.[userId]?.length ?? (await phone.alerts()).length).toBe(1);
-  await phone.shot('offline-long-words');
-  const [kept] = ((await stored(phone))?.[userId] ?? []) as { answer: { dish_name: string } }[];
-  // Expected: no more than 120 characters can be given, or a message now. Actual: "Saved on this phone", and refused once there is a connection.
-  test.fail();
-  expect(kept?.answer.dish_name.length ?? 0).toBeLessThanOrEqual(120);
+  await page.getByTestId('other-type').fill('    ');
+  await expect(page.getByTestId('other-save')).toBeDisabled();
+  await page.getByTestId('other-save').click({ force: true });
+  await phone.wait(5);
+  await expect(page.getByTestId('other-panel')).toBeVisible();
+  expect(await stored(phone)).toBeNull();
+  expect(await phone.alerts()).toEqual([]);
+  expect(await mealsOf(userId)).toEqual([]);
 });
 
 test('b2. what the server refuses later is said in one alert, and the question is open again', async ({ phone }) => {
@@ -71,10 +221,12 @@ test('b2. what the server refuses later is said in one alert, and the question i
   const userId = await atTheQuestion(phone);
   await phone.goOffline();
   await eatOther(phone);
-  await page.getByTestId('other-type').fill('A very long name of a dish '.repeat(6).trim());
+  await page.getByTestId('other-type').fill('Grandma’s secret casserole');
   await page.getByTestId('other-save').click();
   await enjoy(phone);
+  // The phone refuses what it knows the server never takes, so the refusal is made up here.
   await phone.goOnline();
+  await phone.failApi({ path: /\/v1\/meals$/, method: 'POST' }, { status: 422, code: 'validation_error', times: 1 });
   await phone.wait(60);
   const { message } = await phone.answerAlert('Your answer was not saved');
   expect(message).toContain('no longer on this phone');
@@ -159,12 +311,7 @@ for (const [name, book] of DAMAGED) {
     await phone.goOffline();
     await seedStorage(phone, { [ANSWERS]: book(userId, id) });
     await phone.open();
-    if (name === 'two without a time') {
-      // Expected: the app starts. Actual: it crashes while it sorts the answers by their time ("localeCompare" of undefined), so nothing can be reached.
-      await phone.shot('two-answers-without-a-time');
-      test.fail();
-      await expect(tab(page, 'You')).toBeVisible({ timeout: 5000 });
-    }
+    await expect(tab(page, 'You')).toBeVisible();
     await openYou(phone);
     await page.getByTestId('see-journal').or(page.getByTestId('journal-again')).first().waitFor();
     await phone.goOnline();
@@ -193,12 +340,7 @@ test('e. the note does not move the buttons of "Did you enjoy it?" under the fin
   await expect(page.getByTestId('kept-note')).toBeVisible();
   await phone.still();
   const after = await spots();
-  await phone.shot('note-under-enjoyment');
-  const shift = before['enjoy-yes'] - after['enjoy-yes'];
-  console.log(`The note moves the buttons up by ${shift} px`);
-  test.info().annotations.push({ type: 'the buttons move up by', description: `${shift} px` });
-  // Expected: nothing moves. Actual: the sheet is fixed at the bottom and grows by the note, so the buttons move up.
-  test.fail();
+  await phone.shot('note-over-enjoyment');
   expect(after).toEqual(before);
 });
 

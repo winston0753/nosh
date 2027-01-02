@@ -82,7 +82,8 @@ test('a pinned dish is unpinned in the list, without an event', async ({ phone }
 });
 
 test('a double tap on a dish’s cross takes off that dish only', async ({ phone }) => {
-  // Expected: one dish gone. Actual: the list closes up at once, so the second tap is on the cross of the next dish, which goes too.
+  // Expected: one dish gone. Actual: the list closes up at once, so the second tap is on the cross of
+  // the next dish, which goes too (the list in YouContent.tsx has no pause after a tap).
   test.fail();
   const { page } = phone;
   await openSetUp(phone, { loves: [31, 16, 60] });
