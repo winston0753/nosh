@@ -9,7 +9,7 @@ import Txt from '../taste/Txt';
 export default function KeptNote({ session, look }: { session: MealSession | null; look: RegionKey }) {
   if (!session || !isKept(session)) return null;
   return (
-    <Txt w="semibold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={{ fontSize: 15, lineHeight: 20, color: look.soft }} accessibilityLiveRegion="polite" testID="kept-note">
+    <Txt w="semibold" maxFontSizeMultiplier={MAX_TEXT_SCALE} style={{ fontSize: 15.5, lineHeight: 21, color: look.soft }} accessibilityLiveRegion="polite" testID="kept-note">
       {KEPT_NOTE}
     </Txt>
   );
