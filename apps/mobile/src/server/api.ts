@@ -79,7 +79,17 @@ const LATER = new Set([401, 408, 429]);
 export const isRefusal = (e: ServerError) => e.status !== null && e.status >= 400 && e.status < 500 && !LATER.has(e.status) && e.code !== 'unknown';
 
 const passing = (e: ServerError) => e.code === 'network' || (e.status !== null && WAKING.has(e.status));
-const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+/** Ends early when `signal` does. */
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((done) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', end);
+      done();
+    };
+    const timer = setTimeout(end, ms);
+    signal?.addEventListener('abort', end);
+  });
 
 /** The same for the same answer to the same pick, so that a repeat is recognised. */
 export const responseId = (proposalId: string, response: DishResponse) => `${proposalId}:${response}`;
@@ -89,17 +99,21 @@ export class ServerApi {
 
   private async once<T>(path: string, options: RequestInit, outer?: AbortSignal, onStatus?: (status: number) => void): Promise<T> {
     const abort = new AbortController();
-    const stop = () => abort.abort();
-    if (outer?.aborted) stop();
-    outer?.addEventListener('abort', stop);
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let stop = () => abort.abort();
     // A race, because reading the token can hang too, and that cannot be aborted.
     const late = new Promise<never>((_, fail) => {
       timer = setTimeout(() => {
         fail(new ServerError('offline', 'timeout', null, 'No answer in time'));
-        stop();
+        abort.abort();
       }, TIMEOUT_MS);
+      stop = () => {
+        fail(new ServerError('offline', 'aborted', null, 'No longer wanted'));
+        abort.abort();
+      };
     });
+    if (outer?.aborted) stop();
+    outer?.addEventListener('abort', stop);
     try {
       return await Promise.race([this.client['request']<T>(path, { ...options, signal: abort.signal }, onStatus), late]);
     } finally {
@@ -116,7 +130,8 @@ export class ServerApi {
       } catch (e) {
         const error = sortError(e);
         if (signal?.aborted || attempt >= RETRY_AFTER_MS.length || !passing(error)) throw error;
-        await pause(RETRY_AFTER_MS[attempt]);
+        await pause(RETRY_AFTER_MS[attempt], signal);
+        if (signal?.aborted) throw error;
       }
     }
   }
@@ -224,16 +239,16 @@ export class ServerApi {
    * `created`: this request made the meal, so it says what was sent.  Otherwise it was there
    * already: from another phone, or from an earlier try whose reply was lost.
    */
-  async confirmMeal(proposalId: string, answer: MealAnswer): Promise<{ meal: ServerMeal; created: boolean }> {
+  async confirmMeal(proposalId: string, answer: MealAnswer, signal?: AbortSignal): Promise<{ meal: ServerMeal; created: boolean }> {
     let status = 0;
     const body = JSON.stringify({ proposal_id: proposalId, ...answer });
-    const meal = await this.call<ServerMeal>('/v1/meals', { method: 'POST', body }, undefined, (s) => (status = s));
+    const meal = await this.call<ServerMeal>('/v1/meals', { method: 'POST', body }, signal, (s) => (status = s));
     return { meal, created: status === 201 };
   }
 
   /** null: the question was skipped. */
-  answerEnjoyment(mealId: string, enjoyed: boolean | null): Promise<ServerMeal> {
-    return this.send('POST', `/v1/meals/${mealId}/enjoyment`, { enjoyed });
+  answerEnjoyment(mealId: string, enjoyed: boolean | null, signal?: AbortSignal): Promise<ServerMeal> {
+    return this.send('POST', `/v1/meals/${mealId}/enjoyment`, { enjoyed }, signal);
   }
 
   /** The whole answer again.  `key` is a UUID, the same for every try of one correction. */

@@ -861,14 +861,65 @@ describe('an answer that cannot be sent yet (D078)', () => {
     expect([sentMeals().length, sentEnjoyment().length]).toEqual([1, 1]);
     expect(stored()).toEqual({});
   });
-  it('sends nothing more when the erasing begins during a request', async () => {
+  it('sends nothing, and keeps the entry, when the erasing begins during a request', async () => {
     await ask();
     server.delay = 1000;
     await does(() => meals.ate(), 500);
     await does(() => meals.enjoy(true), 200);
     answersNow.hold();
     await pass(700_000);
-    expect([sentMeals().length, sentEnjoyment().length]).toEqual([1, 0]);
+    expect([sentMeals().length, sentEnjoyment().length]).toEqual([0, 0]); // broken off on its way
+    expect(stored()['user-a']).toMatchObject([{ answer: { outcome: 'ate_pick' }, enjoyment: { enjoyed: true } }]);
+    expect(alerts).not.toHaveBeenCalled();
+  });
+  describe('when a try has just failed and its repeat is due', () => {
+    /** Every request for a meal that left the phone, also one that did not arrive. */
+    const left = () => (globalThis.fetch as jest.Mock).mock.calls.filter(([url, init]) => /meals$/.test(String(url)) && init?.method === 'POST').length;
+    const failed = async () => {
+      await ask();
+      server.faults = [{ path: /meals$/, method: 'POST', how: 'offline' }];
+      await does(() => meals.ate(), 200);
+      expect(left()).toBe(1);
+    };
+    it('is not repeated after the account has left, and stays on the phone', async () => {
+      await failed();
+      await open({ user: null });
+      await pass(60_000);
+      expect(left()).toBe(1);
+      expect(stored()['user-a']).toMatchObject([{ answer: { outcome: 'ate_pick' }, meal: null }]);
+      expect(alerts).not.toHaveBeenCalled();
+      await does(() => client.clear());
+      await open({ user: 'user-a' });
+      await pass(2000);
+      expect(left()).toBe(2);
+      expect(server.account().journal).toHaveLength(1);
+    });
+    it.each([['long after', 60_000], ['at once', 0]])('is not repeated while the account is being erased, and goes out once on the way back (%s)', async (_, ms) => {
+      await failed();
+      const goOn = answersNow.hold();
+      if (ms) await pass(ms);
+      expect(left()).toBe(1);
+      expect(stored()['user-a']).toHaveLength(1);
+      await does(goOn, 300);
+      expect(left()).toBe(2);
+      await pass(60_000);
+      expect(left()).toBe(2);
+      expect(server.account().journal).toHaveLength(1);
+      expect(stored()).toEqual({});
+      expect(alerts).not.toHaveBeenCalled();
+    });
+  });
+  it('stays when it was broken off, also if it had arrived, and a second time does no harm', async () => {
+    await ask();
+    server.faults = [{ path: /meals$/, method: 'POST', how: 'lost' }];
+    await does(() => meals.ate(), 200);
+    const goOn = answersNow.hold();
+    await pass(1000);
+    expect(server.account().journal).toHaveLength(1);
+    expect(stored()['user-a']).toHaveLength(1);
+    await does(goOn, 2000);
+    expect(server.account().journal).toHaveLength(1);
+    expect(stored()).toEqual({});
     expect(alerts).not.toHaveBeenCalled();
   });
   it('keeps to the usual pauses when the phone cannot remove what the server has', async () => {

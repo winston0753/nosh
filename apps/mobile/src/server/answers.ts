@@ -125,6 +125,8 @@ export class AnswerSender {
   private stopped = false;
   private held = false;
   private running = false;
+  /** Ends the request under way, and its repeats, at `stop` and `hold`. */
+  private abort = new AbortController();
   /** Asked to send while a try was under way. */
   private again = false;
   private failures = 0;
@@ -157,14 +159,21 @@ export class AnswerSender {
   stop(): void {
     this.stopped = true;
     clearTimeout(this.timer);
+    this.abort.abort();
   }
 
-  /** While the account's data is being erased nothing is sent.  Gives the way back. */
+  /**
+   * While the account's data is being erased nothing is sent.  A request that has left the phone may
+   * still arrive; its entry stays.  Gives the way back.
+   */
   hold(): () => void {
     this.held = true;
     clearTimeout(this.timer);
+    this.abort.abort();
     return () => {
+      if (!this.held) return;
       this.held = false;
+      this.abort = new AbortController();
       void this.send();
     };
   }
@@ -212,10 +221,12 @@ export class AnswerSender {
     clearTimeout(this.timer);
     this.due = Infinity;
     const slow = setTimeout(() => this.set({ late: true }), LATE_MS);
+    let { signal } = this.abort;
     const turn = line.then(async () => {
+      signal = this.abort.signal;
       // Each time: the sender before this one, from before a sign-out, may have sent some of them.
       await this.load();
-      return this.tryAll();
+      return this.tryAll(signal);
     });
     line = turn.catch(() => undefined);
     let done = false;
@@ -228,12 +239,14 @@ export class AnswerSender {
     this.running = false;
     if (this.stopped) return;
     this.set({ late: !done && this.list.length > 0 });
-    this.failures = done ? 0 : this.failures + 1;
+    // One that was broken off says nothing about the connection.
+    if (done) this.failures = 0;
+    else if (!signal.aborted) this.failures += 1;
     const now = this.again;
     this.again = false;
     if (this.loaded && !this.list.length) return;
     if (now || done) void this.send();
-    else this.plan(WAIT_MS[Math.min(this.failures, WAIT_MS.length) - 1]);
+    else this.plan(WAIT_MS[Math.min(Math.max(this.failures, 1), WAIT_MS.length) - 1]);
   }
 
   private get active() {
@@ -268,7 +281,7 @@ export class AnswerSender {
   }
 
   /** True when everything there was has been dealt with.  Throws when the phone's storage fails. */
-  private async tryAll(): Promise<boolean> {
+  private async tryAll(signal: AbortSignal): Promise<boolean> {
     const failed = new Set<string>();
     this.unreached = false;
     for (;;) {
@@ -277,12 +290,11 @@ export class AnswerSender {
       this.lastTry = Date.now();
       let reply: { meal: ServerMeal; created: boolean };
       try {
-        reply = await this.request(kept);
+        reply = await this.request(kept, signal);
       } catch (e) {
+        if (signal.aborted) return false; // not sent, as far as anyone here knows: it stays
         const error = sortError(e);
         if (isRefusal(error)) {
-          // After leaving, it stays for the next sign-in, which then says so.
-          if (!this.active) return false;
           await this.change(kept, () => null);
           this.hooks.onRefused(kept);
           continue;
@@ -300,10 +312,10 @@ export class AnswerSender {
     }
   }
 
-  private async request({ proposalId, answer, meal, enjoyment }: KeptAnswer): Promise<{ meal: ServerMeal; created: boolean }> {
-    if (answer && !meal) return this.api.confirmMeal(proposalId, answer);
+  private async request({ proposalId, answer, meal, enjoyment }: KeptAnswer, signal: AbortSignal): Promise<{ meal: ServerMeal; created: boolean }> {
+    if (answer && !meal) return this.api.confirmMeal(proposalId, answer, signal);
     // `isKept` lets no entry through that has neither.
-    return { meal: await this.api.answerEnjoyment((meal as ServerMeal).id, enjoyment?.enjoyed ?? null), created: false };
+    return { meal: await this.api.answerEnjoyment((meal as ServerMeal).id, enjoyment?.enjoyed ?? null, signal), created: false };
   }
 
   /** The server has taken the part of `kept` that was sent. */
