@@ -80,6 +80,62 @@ test('a3. a Go given on another phone cannot be answered without a connection af
   await expect.poll(async () => (await mealsOf(userId)).map((m) => m.outcome)).toEqual(['ate_pick']);
 });
 
+for (const [name, refresh] of [
+  ['is started again', (phone: Phone) => phone.open()],
+  [
+    'comes back to the front',
+    async (phone: Phone) => {
+      await phone.wait(61); // it asks again for what is older than a minute
+      await phone.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    },
+  ],
+] as const) {
+  test(`a5. a Go that never arrived, then Go on another dish on a second phone: when the first phone ${name}, it never asks about its own dish`, async ({ phone }) => {
+    const { page } = phone;
+    const userId = await begin(phone);
+    const own = await pickInFront(phone);
+    const wire = new Wire(page);
+    const lost = /\/v1\/proposals\/[^/]+\/responses$/;
+    await page.route(lost, (route) => route.abort('connectionreset'));
+    await page.getByTestId('go').click();
+    await phone.wait(6);
+    await expect.poll(() => wire.of('POST', '/responses').length).toBe(3);
+    await phone.answerAlert('No connection');
+    await page.unroute(lost);
+    const [{ id }] = await picksOf(userId);
+
+    // The second phone passes on that dish and goes for the next one.
+    const answer = (pick: string, response: string) =>
+      ask<{ next_proposal: { id: string } | null }>(userId, 'POST', `/v1/proposals/${pick}/responses`, { response, client_event_id: `${pick}:${response}` });
+    const next = (await answer(id, 'another')).next_proposal?.id as string;
+    await answer(next, 'go');
+    expect((await picksOf(userId)).map((p) => [p.id, p.response])).toEqual([[id, 'another'], [next, 'go']]);
+
+    await refresh(phone);
+    await expect(page.getByTestId('today-layer')).toContainText('On your way');
+    await expect(page.getByTestId('did-you-eat')).toBeVisible(); // it knows the second phone's dish
+    await expect(page.getByTestId('today-layer')).not.toContainText(own.dish);
+    expect((await storedGoes(phone))?.goes ?? []).toEqual([]);
+
+    await phone.goOffline();
+    await phone.waitUntil(at(TUESDAY, '15:05'));
+    await phone.open();
+    await expect(page.getByTestId('today-layer')).toContainText('No connection');
+    await phone.wait(60);
+    await expect(page.getByTestId('pending-banner')).toHaveCount(0);
+    await expect(page.getByTestId('did-you-eat')).toHaveCount(0);
+    expect(JSON.stringify((await storedGoes(phone)) ?? {})).not.toContain(id);
+
+    // With a connection it asks, about the dish of the second phone.
+    await phone.goOnline();
+    await phone.open();
+    await page.getByTestId('pending-banner').click();
+    await expect(page.getByTestId('today-words')).not.toContainText(own.dish);
+    await answerLunch(phone, 'ate-pick');
+    await expect.poll(async () => (await mealsOf(userId)).map((m) => [m.proposal_id, m.outcome])).toEqual([[next, 'ate_pick']]);
+  });
+}
+
 test.describe('a4. the remembered Go', () => {
   // With a location, so that there is one to leak.
   test.use({ geolocation: { latitude: 37.56593, longitude: -122.32391, accuracy: 10 }, permissions: ['geolocation'] });

@@ -311,8 +311,7 @@ export class Wire {
 
 /**
  * Waits until both answers have been tried and given up for now: each try is three requests, two seconds apart in all
- * (src/server/api.ts), when nothing answers.  A request that is still to be repeated goes out even after sign-out with
- * the developer sign-in; with Supabase it would find no token.
+ * (src/server/api.ts), when nothing answers.  For a test that counts requests and wants none under way.
  */
 export async function triesOver(wire: Wire, tries = 2): Promise<void> {
   await expect.poll(() => wire.answers.length, { message: 'the first tries to send the answers', timeout: 15_000 }).toBe(3 * tries);
