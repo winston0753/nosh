@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -13,14 +14,22 @@ from app.api.v1 import v1_router
 from app.config import get_settings
 from app.core.database import get_engine
 from app.core.errors import NoshError, nosh_error_handler, validation_error_handler
+from app.retention.background import watch_retention
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Validate auth configuration at startup; fail loudly rather than silently
     # accepting requests with broken auth.
-    get_settings().validate_auth_config()
-    yield
+    settings = get_settings()
+    settings.validate_auth_config()
+    retention = asyncio.create_task(watch_retention(settings.pilot_end_date))
+    try:
+        yield
+    finally:
+        retention.cancel()
+        with suppress(asyncio.CancelledError):
+            await retention
 
 
 def create_app() -> FastAPI:
