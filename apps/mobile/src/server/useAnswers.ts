@@ -52,7 +52,7 @@ export function useAnswers(api: ServerApi | null, userId: string | null, storage
       },
     });
     sender.current = mine;
-    mine.start().catch(() => console.warn('Nosh: could not read the answers kept on this phone.'));
+    void mine.start();
 
     const front = AppState.addEventListener('change', (s) => {
       if (s === 'active') void mine.send();

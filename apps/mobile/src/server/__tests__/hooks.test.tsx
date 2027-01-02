@@ -785,6 +785,94 @@ describe('an answer that cannot be sent yet (D078)', () => {
     expect(stored()).toEqual({});
     expect(alerts).not.toHaveBeenCalled();
   });
+  it('does not put an enjoyment of typed words on a dish that another phone named', async () => {
+    await ask();
+    server.offline = true;
+    await does(() => meals.chooseOther(), 1000);
+    await does(() => meals.type('Soup of the day'));
+    await does(() => meals.saveTyped(), 5000);
+    await does(() => meals.enjoy(true), 5000);
+    server.offline = false;
+    const proposal = server.account().sessions.find((s) => s.key === PAST)?.proposals[0].id as string;
+    await server.api().confirmMeal(proposal, { outcome: 'ate_other', dish_id: 12 });
+    await does(() => front.forEach((f) => f('active')), 2000);
+    expect(server.account().journal).toMatchObject([{ dish: { id: 12 }, enjoyment_answered: false }]);
+    expect(sentEnjoyment()).toHaveLength(0);
+    expect(meals.step).toBe('enjoy');
+  });
+  it('sends the enjoyment that was answered while the first answer was on its way', async () => {
+    await ask();
+    server.delay = 1000;
+    await does(() => meals.ate(), 500);
+    expect(meals.step).toBe('enjoy');
+    await does(() => meals.enjoy(true), 200);
+    expect(sentMeals()).toHaveLength(0); // still on its way
+    await pass(5000);
+    expect(server.account().journal).toMatchObject([{ outcome: 'ate_pick', enjoyed: true }]);
+    expect([sentMeals().length, sentEnjoyment().length]).toEqual([1, 1]);
+    expect(stored()).toEqual({});
+  });
+  it('sends nothing more when the erasing begins during a request', async () => {
+    await ask();
+    server.delay = 1000;
+    await does(() => meals.ate(), 500);
+    await does(() => meals.enjoy(true), 200);
+    answersNow.hold();
+    await pass(700_000);
+    expect([sentMeals().length, sentEnjoyment().length]).toEqual([1, 0]);
+    expect(alerts).not.toHaveBeenCalled();
+  });
+  it('keeps to the usual pauses when the phone cannot remove what the server has', async () => {
+    await ask();
+    const { removeItem } = storage;
+    storage.removeItem = async () => Promise.reject(new Error('Broken'));
+    server.delay = 300;
+    await does(() => meals.ate(), 600_000);
+    // At once, then after 15 s, 30 s, 1, 2 and 5 minutes.
+    expect(sentMeals()).toHaveLength(6);
+    expect(server.account().journal).toHaveLength(1);
+    storage.removeItem = removeItem;
+    await pass(600_000);
+    expect(stored()).toEqual({});
+  });
+  it('is found later when the phone’s storage could not be read at the start', async () => {
+    await ask();
+    server.offline = true;
+    await does(() => meals.ate(), 5000);
+    await close();
+    server.offline = false;
+    const { getItem } = storage;
+    storage.getItem = async (k) => (k === ANSWERS_KEY ? Promise.reject(new Error('Broken')) : getItem(k));
+    await open();
+    await pass(5000);
+    expect(sentMeals()).toHaveLength(0);
+    storage.getItem = getItem;
+    await pass(15_000);
+    expect(server.account().journal).toHaveLength(1);
+    expect(stored()).toEqual({});
+  });
+  it('is not taken, and the user told, while nobody knows which pick it is about', async () => {
+    await open();
+    await does(() => today.go(), 6000);
+    await close();
+    // Saved by a version from before D078, without the number of the pick.
+    const saved = JSON.parse(storage.data[TODAY_KEY]) as { day: { goId?: string } };
+    delete saved.day.goId;
+    storage.data[TODAY_KEY] = JSON.stringify(saved);
+    server.offline = true;
+    await open();
+    await pass(3000);
+    await does(() => meals.open(KEY), 1000);
+    await does(() => meals.ate(), 1000);
+    expect(alerts).toHaveBeenCalledWith('Could not save', expect.any(String));
+    expect(meals.step).toBe('ate');
+    expect(stored()).toEqual({});
+    // It looked for the lunches again, so the next try works.
+    server.offline = false;
+    await does(() => meals.ate(), 3000);
+    await does(() => meals.ate(), 1000);
+    expect(server.account().journal).toMatchObject([{ meal_window_key: KEY }]);
+  });
   it('takes the first of two answers on the phone', async () => {
     await ask();
     server.offline = true;

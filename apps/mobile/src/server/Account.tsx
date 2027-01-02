@@ -105,9 +105,12 @@ export default function Account({ api, userId, data, storage, areasError, retryA
   };
   /** The phone's part of leaving for good.  The server's part is over by then, and cannot fail any more. */
   const wipe = async () => {
-    await phone.eraseAll();
-    await clearServerCache(storage);
-    await forgetAnswers(storage, userId);
+    try {
+      await phone.eraseAll();
+      await clearServerCache(storage);
+    } finally {
+      await forgetAnswers(storage, userId); // whatever else fails: they would be sent at the next sign-in
+    }
   };
   /** Tells the server to erase.  Meanwhile no answer is sent, which it would only refuse afterwards. */
   const erase = async (work: () => Promise<void>) => {

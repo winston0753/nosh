@@ -72,13 +72,13 @@ export const forgetAnswers = (storage: KeyValueStorage, userId: string) => edit(
 /**
  * Whether the server's meal says what the user said here.  Another phone may have answered
  * first; then "did you enjoy it?" was about another dish and must not be sent.  Typed words
- * may have become a catalog dish.  When in doubt it is not the same, and the app asks again.
+ * that the server knows as another name of a dish cannot be told from that, so they are not the same.
  */
 export function sameAnswer(answer: MealAnswer, meal: ServerMeal): boolean {
   if (answer.outcome !== 'ate_other') return meal.outcome === answer.outcome;
   if ('dish_id' in answer) return meal.dish?.id === answer.dish_id;
   const words = (s: string | null) => normalizeDishName((s ?? '').normalize('NFC').replace(/’/g, "'"));
-  return words(meal.dish_name) === words(answer.dish_name) || (meal.outcome === 'ate_other' && meal.dish !== null);
+  return meal.outcome !== 'didnt_go' && [meal.dish_name, meal.dish?.name ?? null].some((name) => words(name) === words(answer.dish_name));
 }
 
 /** The pauses after one failed try, two, and so on. */
@@ -108,6 +108,8 @@ let line: Promise<unknown> = Promise.resolve();
 /** Keeps and sends the answers of one account, for as long as it is signed in. */
 export class AnswerSender {
   private list: readonly KeptAnswer[] = [];
+  /** The phone's storage has been read, so that `list` is all there is. */
+  private loaded = false;
   private late = false;
   private stopped = false;
   private held = false;
@@ -129,9 +131,13 @@ export class AnswerSender {
   ) {}
 
   async start(): Promise<void> {
+    await this.load().catch(() => undefined); // `send` tries again
+    await this.send();
+  }
+
+  private async load(): Promise<void> {
     await this.edit((was) => was);
     if (this.list.length) this.set({ late: true }); // from an earlier run: they were not sent at once
-    await this.send();
   }
 
   /** The account has left the screen.  What is not sent stays on the phone. */
@@ -188,18 +194,21 @@ export class AnswerSender {
       this.again = true;
       return;
     }
-    if (!this.active || !this.list.length) return;
+    if (!this.active || (this.loaded && !this.list.length)) return;
     this.running = true;
     clearTimeout(this.timer);
     this.due = Infinity;
     const slow = setTimeout(() => this.set({ late: true }), LATE_MS);
-    const turn = line.then(() => this.tryAll());
+    const turn = line.then(async () => {
+      if (!this.loaded) await this.load();
+      return this.tryAll();
+    });
     line = turn.catch(() => undefined);
     let done = false;
     try {
       done = await turn;
     } catch {
-      // The phone's own storage failed.  Nothing is lost by sending again.
+      // The phone's own storage failed.  Nothing is lost by sending again, after the usual pause.
     }
     clearTimeout(slow);
     this.running = false;
@@ -208,7 +217,7 @@ export class AnswerSender {
     this.failures = done ? 0 : this.failures + 1;
     const now = this.again;
     this.again = false;
-    if (!this.list.length) return;
+    if (this.loaded && !this.list.length) return;
     if (now || done) void this.send();
     else this.plan(WAIT_MS[Math.min(this.failures, WAIT_MS.length) - 1]);
   }
@@ -233,14 +242,16 @@ export class AnswerSender {
   }
 
   private async edit(change: (was: KeptAnswer[]) => KeptAnswer[]) {
-    this.set({ list: await edit(this.storage, this.userId, change) });
+    const list = await edit(this.storage, this.userId, change);
+    this.loaded = true;
+    this.set({ list });
   }
 
   private change(kept: KeptAnswer, to: (k: KeptAnswer) => KeptAnswer | null) {
     return this.edit((was) => was.flatMap((k) => (k.proposalId === kept.proposalId ? (to(k) ?? []) : k)));
   }
 
-  /** True when everything there was has been dealt with. */
+  /** True when everything there was has been dealt with.  Throws when the phone's storage fails. */
   private async tryAll(): Promise<boolean> {
     const failed = new Set<string>();
     this.unreached = false;
@@ -248,8 +259,9 @@ export class AnswerSender {
       const kept = this.list.find((k) => !failed.has(k.proposalId));
       if (!kept || !this.active) return failed.size === 0;
       this.lastTry = Date.now();
+      let saved: ServerMeal;
       try {
-        await this.sendOne(kept);
+        saved = await this.request(kept);
       } catch (e) {
         const error = sortError(e);
         if (isRefusal(error)) {
@@ -265,23 +277,26 @@ export class AnswerSender {
           this.unreached = true;
           return false;
         }
+        continue;
       }
+      // Not in the `try`: what fails from here on is not the connection.
+      await this.taken(kept, saved);
     }
   }
 
-  private async sendOne(kept: KeptAnswer): Promise<void> {
-    const { answer, meal, enjoyment } = kept;
-    if (answer) {
-      const saved = await this.api.confirmMeal(kept.proposalId, answer);
-      if (!this.stopped) await this.hooks.onSaved(saved);
-      // The enjoyment may have been answered during the request.
-      await this.change(kept, (k) =>
-        k.enjoyment && saved.outcome !== 'didnt_go' && !saved.enjoyment_answered && sameAnswer(answer, saved) ? { ...k, answer: null, meal: saved } : null,
-      );
-    } else if (meal && enjoyment) {
-      const saved = await this.api.answerEnjoyment(meal.id, enjoyment.enjoyed);
-      if (!this.stopped) await this.hooks.onSaved(saved);
-      await this.change(kept, () => null);
-    }
+  private request({ proposalId, answer, meal, enjoyment }: KeptAnswer): Promise<ServerMeal> {
+    if (answer) return this.api.confirmMeal(proposalId, answer);
+    // `isKept` lets no entry through that has neither.
+    return this.api.answerEnjoyment((meal as ServerMeal).id, enjoyment?.enjoyed ?? null);
+  }
+
+  /** The server has taken the part of `kept` that was sent. */
+  private async taken(kept: KeptAnswer, saved: ServerMeal): Promise<void> {
+    const { answer } = kept;
+    if (!this.stopped) await this.hooks.onSaved(saved);
+    // The enjoyment may have been answered during the request.
+    await this.change(kept, (k) =>
+      answer && k.enjoyment && saved.outcome !== 'didnt_go' && !saved.enjoyment_answered && sameAnswer(answer, saved) ? { ...k, answer: null, meal: saved } : null,
+    );
   }
 }

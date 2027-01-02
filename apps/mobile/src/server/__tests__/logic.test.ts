@@ -173,8 +173,10 @@ describe('answers kept on the phone (D078)', () => {
     expect(sameAnswer({ outcome: 'ate_other', dish_id: 12 }, meal({ dish: DISHES[12] }))).toBe(true);
     expect(sameAnswer({ outcome: 'ate_other', dish_id: 12 }, meal({ outcome: 'didnt_go' }))).toBe(false);
     expect(sameAnswer({ outcome: 'ate_other', dish_name: 'Mum’s  soup' }, meal({ dish_name: "mum's soup" }))).toBe(true);
-    // An alias became a catalog dish; but the pick is more likely another phone's answer.
-    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'stew' }, meal({ dish: DISHES[91], dish_name: 'Kappa Stew' }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'kappa stew' }, meal({ dish: DISHES[91], dish_name: 'Kappa Stew' }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'beta broth noodles' }, meal({ outcome: 'ate_pick', dish: DISHES[11], dish_name: 'Beta Broth Noodles' }))).toBe(true);
+    // Another name of that dish, or another phone's answer: the phone cannot tell.
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'stew' }, meal({ dish: DISHES[91], dish_name: 'Kappa Stew' }))).toBe(false);
     expect(sameAnswer({ outcome: 'ate_other', dish_name: 'stew' }, meal({ outcome: 'ate_pick', dish: DISHES[11], dish_name: 'Beta Broth Noodles' }))).toBe(false);
   });
   it('reads nothing from a broken store, and takes only what it can send', async () => {

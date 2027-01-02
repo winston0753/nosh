@@ -718,4 +718,32 @@ describe('an answer without a connection (D078)', () => {
     expect(has('dev-sign-in')).toBe(true);
     expect(Object.keys(JSON.parse(storage.data[ANSWERS_KEY]) as object)).toEqual([OTHER]);
   });
+  it('is removed also when the rest of the phone’s data cannot be', async () => {
+    await asked();
+    await press('ate-pick', 3000);
+    const { removeItem } = storage;
+    storage.removeItem = async (k) => (k === SETTINGS_KEY ? Promise.reject(new Error('Broken')) : removeItem(k));
+    server.offline = false;
+    await press('erase-data', 0);
+    expect(storage.data[ANSWERS_KEY]).toContain('ate_pick');
+    await agree();
+    expect(server.sent('POST', /meals/)).toHaveLength(0); // erased, not sent
+    expect(server.sent('DELETE', /product-data/)).toHaveLength(1);
+    expect(alerts).toHaveBeenLastCalledWith('Something went wrong', expect.any(String));
+    expect(storage.data[ANSWERS_KEY]).toBeUndefined();
+  });
+  it('leaves nothing behind when the erasing begins while it is being sent', async () => {
+    await asked();
+    server.offline = false;
+    server.delay = 1000;
+    await press('ate-pick', 500);
+    await press('enjoy-yes', 100);
+    await press('erase-data', 0);
+    await agree(5000);
+    expect(has('dev-sign-in')).toBe(true);
+    expect(storage.data[ANSWERS_KEY]).toBeUndefined();
+    expect(server.account(USER).journal).toEqual([]);
+    expect(server.sent('POST', /enjoyment/)).toHaveLength(0);
+    expect(alerts).not.toHaveBeenCalledWith('Your answer was not saved', expect.anything());
+  });
 });
