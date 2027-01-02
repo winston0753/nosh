@@ -389,7 +389,7 @@ Expected: keep the full event history, make writes idempotent, append correction
 - The maps app cannot find the place.
 - App and server versions differ.
 
-Expected: keep session and proposal IDs on the device, make every write idempotent, and reject unsupported app versions gracefully. There is no general offline write queue (D048). An after-meal confirmation that has not reached the server is saved on the phone and retried with the same idempotency key until the server accepts it; other writes fail visibly and the user can retry. (Today the app does not queue or store unsent writes.)
+Expected: keep session and proposal IDs on the device, make every write idempotent, and reject unsupported app versions gracefully. There is no general offline write queue (D048). An after-meal confirmation that has not reached the server is saved on the phone and retried with the same idempotency key until the server accepts it; other writes fail visibly and the user can retry. (Built for dishes only, in the app's server source, which is off by default (D074, D078). The restaurant screens do not store or queue unsent writes.)
 
 ### Privacy and account state
 

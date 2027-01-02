@@ -1,7 +1,8 @@
 /**
  * The after-lunch questions with the server's answers: the same `AfterLunch` the
  * sheets draw.  The step comes from what the server has saved, so a double tap, a
- * retry or a second phone never records twice: the first answer stays (D038).
+ * retry or a second phone never records twice: the first answer stays (D038).  An answer
+ * is kept on the phone until the server has it (D078), and shows as the answer meanwhile.
  */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,8 +11,10 @@ import { lunchStep } from '../personal/afterLunch/logic';
 import { canAnswer, journal, sessionFor, type JournalEntry, type NoshEvent } from '../personal/events';
 import { DOUBLE_TAP_MS, type AfterLunch } from '../personal/home/useAfterLunch';
 import { ServerError, type ServerApi } from './api';
-import { keys, QUERY, useMeals, type PendingMeals } from './queries';
+import { keys, QUERY, showMeal, useMeals } from './queries';
 import type { DishSummary, MealAnswer, ServerMeal } from './types';
+import type { KeptAnswers } from './useAnswers';
+import type { ServerToday } from './useServerToday';
 
 export interface ServerMeals extends AfterLunch {
   /** The server's journal, newest first. */
@@ -30,6 +33,9 @@ interface Input {
   userId: string | null;
   /** `ServerToday`'s: the server's lunches as events. */
   events: readonly NoshEvent[];
+  /** `ServerToday`'s too. */
+  accepted: ServerToday['accepted'];
+  answers: KeptAnswers;
   now: Date;
   busy: boolean;
   run: (fn: () => Promise<unknown>) => Promise<boolean>;
@@ -41,7 +47,7 @@ const hex = (n: number) => Math.floor(Math.random() * 16 ** n).toString(16).padS
 /** A version 4 UUID.  It only has to differ from the other corrections of one meal. */
 const newKey = () => `${hex(8)}-${hex(4)}-4${hex(3)}-${'89ab'[Math.floor(Math.random() * 4)]}${hex(3)}-${hex(6)}${hex(6)}`;
 
-export function useServerMeals({ api, userId, events, now, busy, run, toToday, toMap }: Input): ServerMeals {
+export function useServerMeals({ api, userId, events, accepted, answers, now, busy, run, toToday, toMap }: Input): ServerMeals {
   const client = useQueryClient();
   const { pending, meals } = useMeals(api, userId, client);
   const [windowKey, setWindowKey] = useState<string | null>(null);
@@ -81,7 +87,7 @@ export function useServerMeals({ api, userId, events, now, busy, run, toToday, t
   const mine = draft.key === windowKey ? draft : { key: windowKey ?? '', choosing: false, typed: '' };
   const step = session && lunchStep(session, mine.choosing);
   const open = pending.data?.open.find((m) => m.meal_window_key === windowKey) ?? null;
-  const proposalId = open?.proposal_id ?? null;
+  const proposalId = open?.proposal_id ?? (accepted?.windowKey === windowKey ? accepted.proposalId : null);
 
   const others = useQuery({
     ...QUERY,
@@ -101,8 +107,8 @@ export function useServerMeals({ api, userId, events, now, busy, run, toToday, t
     if (Math.abs(Date.now() - appeared.current) >= DOUBLE_TAP_MS) fn();
   };
 
-  /** Shows what the server saved, and only that. */
-  const keep = async (send: () => Promise<ServerMeal>) => {
+  /** For a correction, which is not kept: shows what the server saved, and only that. */
+  const save = async (send: () => Promise<ServerMeal>) => {
     const lists = [keys.pending(userId), keys.meals(userId)];
     // Lists asked for before this answer must not come in after it.
     await Promise.all(lists.map((queryKey) => client.cancelQueries({ queryKey })));
@@ -113,12 +119,7 @@ export function useServerMeals({ api, userId, events, now, busy, run, toToday, t
       if (account.current === userId) lists.forEach((queryKey) => client.invalidateQueries({ queryKey }));
       throw e;
     }
-    if (account.current !== userId) return;
-    client.setQueryData<ServerMeal[]>(keys.meals(userId), (was = []) =>
-      [saved, ...was.filter((m) => m.id !== saved.id)].sort((a, b) => b.meal_window_key.localeCompare(a.meal_window_key)),
-    );
-    client.setQueryData<PendingMeals>(keys.pending(userId), (was) => was && { ...was, open: was.open.filter((m) => m.proposal_id !== saved.proposal_id) });
-    client.invalidateQueries({ queryKey: keys.meals(userId) });
+    if (userId !== null) await showMeal(client, userId, saved, () => account.current === userId);
   };
 
   /** Looks for it again, so that the next try can work. */
@@ -130,12 +131,13 @@ export function useServerMeals({ api, userId, events, now, busy, run, toToday, t
   const check = () => {
     if (windowKey === null || !canAnswer(windowKey, now)) throw new ServerError('validation', 'not_yet', null, 'This lunch has not come yet');
   };
-  const confirm = (what: MealAnswer) =>
+  /** `dish`: what was eaten, where the phone knows it. */
+  const confirm = (what: MealAnswer, dish: DishSummary | null = null) =>
     answer(() =>
       run(async () => {
         check();
-        if (!api || !proposalId) throw missing();
-        await keep(() => api.confirmMeal(proposalId, what));
+        if (!session?.go || !proposalId) throw missing();
+        await answers.keep({ windowKey: session.windowKey, proposalId, go: session.go, answer: what, dish });
       }),
     );
 
@@ -157,7 +159,7 @@ export function useServerMeals({ api, userId, events, now, busy, run, toToday, t
       setWindowKey(null);
       setWanted(null);
     },
-    ate: () => confirm({ outcome: 'ate_pick' }),
+    ate: () => confirm({ outcome: 'ate_pick' }, open?.dish),
     chooseOther: () => answer(() => setDraft({ ...mine, choosing: true })),
     backToAsk: () => setDraft({ ...mine, choosing: false }),
     type: (typed) => setDraft({ ...mine, typed }),
@@ -166,18 +168,22 @@ export function useServerMeals({ api, userId, events, now, busy, run, toToday, t
       const name = mine.typed.trim();
       if (name) confirm({ outcome: 'ate_other', dish_name: name });
     },
-    ateOther: (id) => confirm({ outcome: 'ate_other', dish_id: id }),
+    ateOther: (id) => confirm({ outcome: 'ate_other', dish_id: id }, otherDishes.find((d) => d.id === id)),
     didntGo: () => confirm({ outcome: 'didnt_go' }),
-    enjoy: (enjoyed) => {
-      const meal = meals.data?.find((m) => m.meal_window_key === windowKey);
+    enjoy: (enjoyed) =>
       answer(() =>
         run(async () => {
           check();
-          if (!api || !meal) throw missing();
-          await keep(() => api.answerEnjoyment(meal.id, enjoyed));
+          const go = session?.go;
+          // Looked up when it is kept: the first answer may have arrived a moment ago.
+          const known = () => {
+            const meal = [...(client.getQueryData<ServerMeal[]>(keys.meals(userId)) ?? []), ...answers.saved].find((m) => m.meal_window_key === windowKey);
+            return meal && go ? { meal, go } : null;
+          };
+          if (!go || !(await answers.keepEnjoyment(session.windowKey, enjoyed, known))) throw missing();
         }),
-      );
-    },
+      ),
+    partial: meals.data === undefined,
     toToday,
     toMap,
     journal: useMemo(() => journal(events), [events]),
@@ -188,7 +194,7 @@ export function useServerMeals({ api, userId, events, now, busy, run, toToday, t
         const same = JSON.stringify([meal.id, what, enjoyed]);
         if (unsent.current?.what !== same) unsent.current = { what: same, key: newKey() };
         const id = unsent.current.key;
-        await keep(() => api.correctMeal(meal.id, id, what, enjoyed));
+        await save(() => api.correctMeal(meal.id, id, what, enjoyed));
         unsent.current = null;
       }),
   };

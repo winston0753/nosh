@@ -7,6 +7,7 @@ import { GENERIC_REMINDER, planReminders } from '../../personal/reminder';
 import { DEFAULT_SETTINGS } from '../../personal/settings';
 import type { PilotData } from '../../personal/types';
 import { AREA, DISHES, FakeServer, HERE, lunchPlan, NEXT_AREA, north } from '../__fixtures__/fakeServer';
+import { ANSWERS_KEY, loadAnswers, sameAnswer } from '../answers';
 import { ServerError } from '../api';
 import { clearServerCache, loadDay, saveDay, TODAY_KEY, type ServerDay } from '../cache';
 import { chooseOption } from '../choose';
@@ -163,6 +164,29 @@ const ate = (dishId: number, enjoyed: boolean): NoshEvent[] => {
     { ...base, id: `${dishId}e`, type: 'enjoy', enjoyed },
   ];
 };
+
+describe('answers kept on the phone (D078)', () => {
+  const meal = (more: Partial<ServerMeal>) => ({ outcome: 'ate_other', dish: null, dish_name: null, ...more }) as ServerMeal;
+  it('knows whether the server’s meal is the one the user meant', () => {
+    expect(sameAnswer({ outcome: 'ate_pick' }, meal({ outcome: 'ate_pick', dish: DISHES[11] }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_pick' }, meal({ dish: DISHES[12] }))).toBe(false);
+    expect(sameAnswer({ outcome: 'ate_other', dish_id: 12 }, meal({ dish: DISHES[12] }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_other', dish_id: 12 }, meal({ outcome: 'didnt_go' }))).toBe(false);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'Mum’s  soup' }, meal({ dish_name: "mum's soup" }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'kappa stew' }, meal({ dish: DISHES[91], dish_name: 'Kappa Stew' }))).toBe(true);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'beta broth noodles' }, meal({ outcome: 'ate_pick', dish: DISHES[11], dish_name: 'Beta Broth Noodles' }))).toBe(true);
+    // Another name of that dish, or another phone's answer: the phone cannot tell.
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'stew' }, meal({ dish: DISHES[91], dish_name: 'Kappa Stew' }))).toBe(false);
+    expect(sameAnswer({ outcome: 'ate_other', dish_name: 'stew' }, meal({ outcome: 'ate_pick', dish: DISHES[11], dish_name: 'Beta Broth Noodles' }))).toBe(false);
+  });
+  it('reads nothing from a broken store, and takes only what it can send', async () => {
+    const storage = memoryStorage({ [ANSWERS_KEY]: '{oops' });
+    expect(await loadAnswers(storage, 'a')).toEqual([]);
+    storage.data[ANSWERS_KEY] = JSON.stringify({ a: [null, {}, { windowKey: 'w', proposalId: 'p', go: {} }], b: 'x' });
+    expect(await loadAnswers(storage, 'a')).toEqual([]);
+    expect(await loadAnswers(storage, 'b')).toEqual([]);
+  });
+});
 
 describe('moving in', () => {
   const input = (more: Partial<MoveInInput> = {}): MoveInInput => ({

@@ -1,7 +1,8 @@
 /**
  * What the phone keeps of the server.  The last lunch, so that it can be read without a
  * connection: one account's, and only until its lunch is over.  And the areas that
- * have dishes, which are the same for everybody.  No position, no distance, no token.
+ * have dishes, which are the same for everybody.  Answers still to be sent are in
+ * `answers.ts`.  No position, no distance, no token.
  */
 
 import type { HandoffEvent, KeyValueStorage, PickSnapshot } from '../personal/events';
@@ -25,6 +26,8 @@ export interface ServerDay {
   passed: number[];
   /** What the card showed at Go. */
   go: PickSnapshot | null;
+  /** The pick that Go was given to, for its answer when the lunches cannot be loaded.  Missing in lunches saved before D078. */
+  goId?: string | null;
   /** A Go that may have arrived: no answer came back. */
   sent: { proposalId: string; go: PickSnapshot } | null;
   /** Ways out chosen after Go.  The server does not keep them. */

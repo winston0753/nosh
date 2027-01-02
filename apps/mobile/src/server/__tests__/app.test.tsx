@@ -17,6 +17,7 @@ import { useReminders } from '../../personal/source';
 import { SETTINGS_KEY } from '../../personal/settings';
 import { useToday } from '../../personal/useToday';
 import { FakeServer, HERE } from '../__fixtures__/fakeServer';
+import { ANSWERS_KEY } from '../answers';
 import { AREAS_KEY, TODAY_KEY } from '../cache';
 import { MOVED_KEY } from '../moveInSteps';
 import ServerRoot from '../ServerRoot';
@@ -172,6 +173,7 @@ afterEach(async () => {
   // The position stays on the phone, whatever happened.
   expect(JSON.stringify(server.calls) + JSON.stringify(storage.data)).not.toMatch(new RegExp(`${HERE.latitude}|${HERE.longitude}`));
   await close();
+  await jest.advanceTimersByTimeAsync(60_000); // a request under way ends, so that the next test's answers need not wait for it
   jest.restoreAllMocks();
   jest.useRealTimers();
 });
@@ -631,4 +633,117 @@ it('asks about yesterday’s lunch and shows the answer in the journal', async (
   mockParams = {};
   await open(<HistoryScreen />);
   expect(words()).toContain('Iota Dumplings'); // a dish that the bundled data does not have
+});
+
+describe('an answer without a connection (D078)', () => {
+  const NOTE = 'Saved on this phone until Nosh can send it.';
+  /** Yesterday's lunch, asked about, with the connection gone. */
+  const asked = async () => {
+    movedIn();
+    server.past('2026-01-04#lunch', 'far', USER);
+    mockParams = { ask: '2026-01-04#lunch' };
+    await open();
+    await pass(1000);
+    server.offline = true;
+  };
+  it('moves on, says where the answer is, and says so no more once it is sent', async () => {
+    await asked();
+    await press('ate-pick', 3000);
+    expect(has('enjoy-yes')).toBe(true);
+    expect(words()).toContain(NOTE);
+    await press('enjoy-yes', 3000);
+    expect(has('payoff')).toBe(true);
+    expect(words()).toContain(NOTE);
+    // Whether it was new is the server's to say.
+    expect(words()).toMatch(/Good lunch\|Iota Dumplings is in your journal\./);
+    expect(words()).not.toMatch(/already had|New to you!|dishes you love\|/);
+    expect(words()).toContain('Not sent yet');
+    expect(alerts).not.toHaveBeenCalled();
+    server.offline = false;
+    await pass(60_000);
+    expect(server.account(USER).journal).toMatchObject([{ outcome: 'ate_pick', enjoyed: true }]);
+    expect(words()).toContain('New to you!');
+    expect(words()).not.toMatch(/Saved on this phone|Not sent yet/);
+  });
+  it('says so for a lunch that was missed too', async () => {
+    await asked();
+    await press('didnt-go', 3000);
+    expect(words()).toMatch(new RegExp(`Nothing counts against.*${NOTE}`));
+  });
+  it('after a start without a connection, lists the answer and counts nothing', async () => {
+    await asked();
+    await press('ate-pick', 3000);
+    await close();
+    mockParams = {};
+    await open();
+    await pass(3000);
+    expect(words()).toMatch(/No connection to your lunches\|They are safe in your account/);
+    expect(words()).toMatch(/Iota Dumplings\|.*Not sent yet/);
+    expect(words()).not.toMatch(/lunch so far|dish tried/);
+    await close();
+    await open(<HistoryScreen />);
+    await pass(3000);
+    expect(words()).toContain('Not sent yet');
+    expect(words()).not.toContain('1 dish logged');
+  });
+  it('tells someone who signs out, keeps the answer, and sends it after the next sign-in', async () => {
+    await asked();
+    await press('ate-pick', 3000);
+    await press('sign-out');
+    expect(alerts).toHaveBeenLastCalledWith('Sign out?', expect.stringContaining('An answer has not been sent yet. It stays on this phone'), expect.anything());
+    await agree();
+    expect(has('dev-sign-in')).toBe(true);
+    server.offline = false;
+    mockParams = {};
+    await signIn(OTHER);
+    await pass(60_000);
+    expect(server.sent('POST', /meals$/)).toHaveLength(0);
+    expect(storage.data[ANSWERS_KEY]).toContain(USER);
+    await close();
+    mockKeychain.set('nosh_dev_token', USER);
+    await open();
+    await pass(1000);
+    expect(server.sent('POST', /meals$/)).toMatchObject([{ user: USER }]);
+    expect(storage.data[ANSWERS_KEY]).toBeUndefined();
+  });
+  it.each(['erase-data', 'delete-account'])('is removed by %s, and another account’s is not', async (button) => {
+    await asked();
+    server.offline = false;
+    server.faults = [{ path: /meals$/, method: 'POST', how: { status: 500, body: {} }, times: Infinity }];
+    await press('ate-pick', 3000);
+    const book = JSON.parse(storage.data[ANSWERS_KEY]) as Record<string, unknown>;
+    storage.data[ANSWERS_KEY] = JSON.stringify({ ...book, [OTHER]: book[USER] });
+    await press(button);
+    await agree();
+    expect(has('dev-sign-in')).toBe(true);
+    expect(Object.keys(JSON.parse(storage.data[ANSWERS_KEY]) as object)).toEqual([OTHER]);
+  });
+  it('is removed also when the rest of the phone’s data cannot be', async () => {
+    await asked();
+    await press('ate-pick', 3000);
+    const { removeItem } = storage;
+    storage.removeItem = async (k) => (k === SETTINGS_KEY ? Promise.reject(new Error('Broken')) : removeItem(k));
+    server.offline = false;
+    await press('erase-data', 0);
+    expect(storage.data[ANSWERS_KEY]).toContain('ate_pick');
+    await agree();
+    expect(server.sent('POST', /meals/)).toHaveLength(0); // erased, not sent
+    expect(server.sent('DELETE', /product-data/)).toHaveLength(1);
+    expect(alerts).toHaveBeenLastCalledWith('Something went wrong', expect.any(String));
+    expect(storage.data[ANSWERS_KEY]).toBeUndefined();
+  });
+  it('leaves nothing behind when the erasing begins while it is being sent', async () => {
+    await asked();
+    server.offline = false;
+    server.delay = 1000;
+    await press('ate-pick', 500);
+    await press('enjoy-yes', 100);
+    await press('erase-data', 0);
+    await agree(5000);
+    expect(has('dev-sign-in')).toBe(true);
+    expect(storage.data[ANSWERS_KEY]).toBeUndefined();
+    expect(server.account(USER).journal).toEqual([]);
+    expect(server.sent('POST', /enjoyment/)).toHaveLength(0);
+    expect(alerts).not.toHaveBeenCalledWith('Your answer was not saved', expect.anything());
+  });
 });

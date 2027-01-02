@@ -106,6 +106,8 @@ export class FakeServer {
   expired = new Set<string>();
   blocked: Blocker[] = ['price', 'hours'];
   areas = [AREA];
+  /** Other names of dishes, in small letters. */
+  aliases: Record<string, number> = {};
   calls: { method: string; path: string; body: Record<string, unknown> | null; user: string }[] = [];
   private accounts: Record<string, Account> = {};
   private count = 0;
@@ -429,7 +431,8 @@ export class FakeServer {
   }
 
   private meal(a: Account, s: Session, p: Proposal, b: Record<string, unknown>): Omit<ServerMeal, 'id'> {
-    const named = Object.values(DISHES).find((d) => d.name.toLowerCase() === String(b.dish_name).toLowerCase()) ?? null;
+    const words = String(b.dish_name).toLowerCase();
+    const named = Object.values(DISHES).find((d) => d.name.toLowerCase() === words) ?? DISHES[this.aliases[words]] ?? null;
     const picked = DISHES[p.offering.dish];
     const dish = b.outcome === 'didnt_go' ? null : b.outcome === 'ate_pick' ? picked : b.dish_id !== undefined ? DISHES[b.dish_id as number] : named;
     // Another dish that turns out to be the pick counts as the pick.

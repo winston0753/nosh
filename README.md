@@ -468,7 +468,7 @@ docs/                 Historical research and early design notes (not canonical)
 - **No reminder after Go.** The confirmation screen opens right after Go; "Remind me later" just closes it.
 - **API-only features.** Place-state edits and rating corrections exist in the API, but the app has no screens for them.
 - **Price ceiling not applied.** The app sets the old 1 to 4 ceiling, which is accepted and unused. Dish suggestions use a limit in dollars (`price_limit_cents`), which the app does not show yet.
-- **No offline retry.** Failed writes are not queued for retry.
+- **No offline retry, with one exception.** Failed writes are not queued for retry. With the server source (D074, off by default), an answer after lunch is kept on the phone and sent again until the server has it (D078).
 - **Dishes only in the personal build.** The normal app still suggests restaurants. The server can suggest dishes, but none are published. Dish suggestions exist in the [prototypes](prototypes/) and in the owner-only personal build (D051), which uses the unreviewed lunch-pick data and keeps everything on the phone.
 - **Not shipped.** The API is [deployed](#deploy-the-api), but no app build uses it. A TestFlight build for testers is still to come; only the owner's personal build is on TestFlight (`apps/mobile/eas.json`, profile `personal`), uploaded on 2026-12-16.
 
