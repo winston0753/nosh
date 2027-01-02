@@ -16,12 +16,12 @@ import {
   eventIds, pendingConfirmations, sessionFor, tasteInputs, type DeliveryApp, type HandoffMode, type KeyValueStorage, type NoshEvent,
   type PickSnapshot,
 } from '../personal/events';
-import { DEFAULT_LUNCH_MINUTE, LUNCH_WINDOW_END, type LunchWindow } from '../personal/mealWindow';
+import { DEFAULT_LUNCH_MINUTE, localDate, LUNCH_WINDOW_END, type LunchWindow } from '../personal/mealWindow';
 import type { Candidate } from '../personal/rank';
 import type { PilotData } from '../personal/types';
 import type { Today, TodayView } from '../personal/useToday';
 import { saveProblem, sortError, type ServerApi, type ServerErrorKind } from './api';
-import { loadDay, saveDay, type ServerDay } from './cache';
+import { editGoes, loadDay, saveDay, type KeptGo, type ServerDay } from './cache';
 import type { Answers } from './answers';
 import { chooseOption } from './choose';
 import { answerDay, blockedText, canSwap, findOptions, isFinal, mergeDay, openDay } from './day';
@@ -61,8 +61,8 @@ export interface ServerToday extends Today {
   events: NoshEvent[];
   /** Loved dishes, which the phone calls seeds. */
   seeds: number[];
-  /** This lunch's Go, which can be answered also when the lunches could not be loaded. */
-  accepted: { windowKey: string; proposalId: string } | null;
+  /** The Go of this lunch, and of today's after 3 PM, which can be answered also when the lunches could not be loaded. */
+  accepted: readonly { windowKey: string; proposalId: string }[];
   /** Dishes the server mentioned, for `withDishes`. */
   dishes: DishSummary[];
   /** The lunches so far.  `missing`: they could not be loaded, so an empty journal means nothing. */
@@ -138,12 +138,14 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   const [revealedHere, setRevealedHere] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
   const [passing, setPassing] = useState(false);
+  const [goes, setGoes] = useState<readonly KeptGo[]>([]);
   const [owner, setOwner] = useState(userId);
   if (owner !== userId) {
     // Another account: an answer still waiting out its undo is not theirs.
     setOwner(userId);
     setLeaving(null);
     setRevealedHere(null);
+    setGoes([]);
   }
   /** The lunch whose saved copy has been looked for. */
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -199,6 +201,37 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     saveDay(storage, userId, day).catch(() => console.warn('Nosh: could not keep this lunch for later.'));
   }, [day, storage, userId]);
 
+  // --- The Go stays answerable until its own day ends, also after 3 PM without a connection (D078).
+  const todayDate = localDate(now);
+  const changeGoes = useCallback(
+    (change?: (was: KeptGo[]) => KeptGo[]) => {
+      if (userId === null) return;
+      editGoes(storage, userId, todayDate, change).then(
+        (list) => {
+          if (account.current === userId) setGoes(list);
+        },
+        () => console.warn('Nosh: could not keep the Go for later.'),
+      );
+    },
+    [storage, userId, todayDate],
+  );
+  const rememberGo = useCallback(
+    (windowKey: string, proposalId: string, go: PickSnapshot) =>
+      changeGoes((was) =>
+        was.some((g) => g.proposalId === proposalId)
+          ? was
+          : [...was.filter((g) => g.windowKey !== windowKey), { windowKey, proposalId, at: new Date().toISOString(), go, answered: false }],
+      ),
+    [changeGoes],
+  );
+  useEffect(() => changeGoes(), [changeGoes]);
+  const accepted = day?.session.state === 'accepted';
+  const goId = accepted ? (day.goId ?? day.sent?.proposalId ?? null) : null;
+  const goCard = accepted ? (day.go ?? day.sent?.go ?? null) : null;
+  useEffect(() => {
+    if (goId !== null && goCard) rememberGo(wk, goId, goCard);
+  }, [wk, goId, goCard, rememberGo]);
+
   const moving = day !== null && day.area !== area.id && !isFinal(day.session);
   const canOpen = on && loaded === mine && !holding;
   useEffect(() => {
@@ -245,6 +278,14 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     () => meals.data ?? [...new Map([...answers.list.flatMap((k) => k.meal ?? []), ...answers.saved].map((m) => [m.id, m])).values()],
     [meals.data, answers.list, answers.saved],
   );
+  useEffect(() => {
+    const done = (g: KeptGo) => !g.answered && known.some((m) => m.proposal_id === g.proposalId);
+    if (goes.some(done)) changeGoes((was) => was.map((g) => (done(g) ? { ...g, answered: true } : g)));
+  }, [goes, known, changeGoes]);
+  const waitingGoes = useMemo(
+    () => goes.filter((g) => !g.answered && g.windowKey !== wk && g.windowKey.slice(0, 10) >= todayDate && pending.dataUpdatedAt <= Date.parse(g.at)),
+    [goes, wk, todayDate, pending.dataUpdatedAt],
+  );
   const eaten = useMemo(() => [...known.flatMap((m) => m.dish ?? []), ...answers.list.flatMap((k) => k.dish ?? [])], [known, answers.list]);
   const current = day?.session.current_proposal ?? null;
   const card = current?.dish ?? null;
@@ -255,7 +296,11 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
   const seeds = useMemo(() => loved?.map((d) => d.id) ?? [], [loved]);
 
   const events = useMemo<NoshEvent[]>(() => {
-    const history = historyEvents(known, pending.data, loved ?? [], data, start, answers);
+    const told = historyEvents(known, pending.data, loved ?? [], data, start, answers);
+    const history = [
+      ...told,
+      ...waitingGoes.filter((g) => !told.some((e) => e.windowKey === g.windowKey)).map((g) => goEvent(g.windowKey, g.at, g.go)),
+    ];
     if (!day) return history;
     const base = { at: `${lunch.date}T12:00:00.000Z`, windowKey: wk, type: 'response' as const };
     const now: NoshEvent[] = day.passed.map((dishId, i) => ({ ...base, id: eventIds.another(wk, i, dishId, ''), action: 'another', dishId, restaurant: '' }));
@@ -266,7 +311,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     if (day.session.state === 'accepted' && go) now.push(goEvent(wk, base.at, go));
     if (day.session.state === 'skipped') now.push({ ...base, id: eventIds.toggle(wk, 'not_today', 0), action: 'not_today', dishId: null, restaurant: null });
     return [...now, ...day.handoffs, ...history];
-  }, [known, answers, pending.data, loved, data, start, day, lunch.date, wk]);
+  }, [known, answers, pending.data, loved, data, start, day, lunch.date, wk, waitingGoes]);
 
   const session = useMemo(() => sessionFor(events, wk), [events, wk]);
   const asked = useMemo(() => pendingConfirmations(events, wk, now)[0] ?? null, [events, wk, now]);
@@ -319,6 +364,8 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
       const next = chooseOption(options, day.area, position);
       const result = await api.respond(p.id, action, next?.option.offering_id);
       write((was) => answerDay(was, p, action, result, { go, options }));
+      // Here too: the lunch on screen may have changed to tomorrow's during the request.
+      if (go && account.current === userId) rememberGo(wk, p.id, go);
       if (action === 'go') client.invalidateQueries({ queryKey: keys.pending(userId) });
       // Only the session says what got in the way.
       if (result.session_state === 'exhausted' && day.session.picks_left !== 1 && account.current === userId) refetch();
@@ -369,8 +416,6 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     };
   }, [leaving, wk, userId]);
 
-  const accepted = day?.session.state === 'accepted';
-  const goId = accepted ? (day.goId ?? day.sent?.proposalId ?? null) : null;
   // Go was given on another device, or its answer got lost: the lunches tell which dish.
   const unknownGo = accepted && session.state !== 'go';
   const { refetch: refetchPending } = pending;
@@ -520,7 +565,7 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     passing,
     events,
     seeds,
-    accepted: goId === null ? null : { windowKey: wk, proposalId: goId },
+    accepted: [...(goId === null ? [] : [{ windowKey: wk, proposalId: goId }]), ...waitingGoes],
     dishes,
     history: meals.data ? 'ready' : meals.isError && !meals.isFetching ? 'missing' : 'loading',
   };

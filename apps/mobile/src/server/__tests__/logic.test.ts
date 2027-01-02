@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS } from '../../personal/settings';
 import type { PilotData } from '../../personal/types';
 import { AREA, DISHES, FakeServer, HERE, lunchPlan, NEXT_AREA, north } from '../__fixtures__/fakeServer';
 import { ANSWERS_KEY, loadAnswers, sameAnswer } from '../answers';
-import { ServerError } from '../api';
+import { checkDishName, ServerError } from '../api';
 import { clearServerCache, loadDay, saveDay, TODAY_KEY, type ServerDay } from '../cache';
 import { chooseOption } from '../choose';
 import { blockedText } from '../day';
@@ -185,6 +185,36 @@ describe('answers kept on the phone (D078)', () => {
     storage.data[ANSWERS_KEY] = JSON.stringify({ a: [null, {}, { windowKey: 'w', proposalId: 'p', go: {} }], b: 'x' });
     expect(await loadAnswers(storage, 'a')).toEqual([]);
     expect(await loadAnswers(storage, 'b')).toEqual([]);
+  });
+  it('leaves out an entry with a part missing, and keeps the good one next to it', async () => {
+    const go = { dishId: 11, dishName: 'Soup', restaurant: 'R' };
+    const good = { windowKey: KEY, proposalId: 'p', at: '2026-01-05T20:00:00Z', go, answer: { outcome: 'ate_pick' }, dish: null, meal: null, enjoyment: null };
+    const broken = [
+      { ...good, at: undefined }, { ...good, go: { ...go, dishName: undefined } }, { ...good, go: { ...go, restaurant: 3 } }, { ...good, go: { ...go, dishId: '11' } },
+      { ...good, answer: {} }, { ...good, answer: { outcome: 'ate_it_all' } }, { ...good, answer: { outcome: 'ate_other' } }, { ...good, answer: null },
+      { ...good, answer: null, enjoyment: { enjoyed: true }, meal: {} }, { ...good, dish: {} }, { ...good, enjoyment: {} },
+    ];
+    const kept = await loadAnswers(memoryStorage({ [ANSWERS_KEY]: JSON.stringify({ a: [...broken, good] }) }), 'a');
+    expect(kept).toEqual([good]);
+    expect(journal(historyEvents([], undefined, [], pilotFixture, 735, { list: kept, late: true }))).toHaveLength(1);
+  });
+  it.each([
+    ['x'.repeat(120), null],
+    ['🍜'.repeat(120), null],
+    ['Mum’s  soup', null],
+    ['x'.repeat(121), 'long_name'],
+    ['soup\u0007', 'unreadable_name'],
+    ['soup\nof the day', 'unreadable_name'],
+    ['soup \ud83c', 'unreadable_name'],
+    ['\u200b\u200d', 'unreadable_name'],
+  ])('knows which typed names the server refuses (%#)', (name, code) => {
+    let found: string | null = null;
+    try {
+      checkDishName(name);
+    } catch (e) {
+      found = (e as ServerError).code;
+    }
+    expect(found).toBe(code);
   });
 });
 

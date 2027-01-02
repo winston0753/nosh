@@ -32,6 +32,18 @@ export class ServerError extends Error {
   }
 }
 
+/** What the server never takes as a typed dish (`_clean_name` in its `meals/schemas.py`), said before anything is kept. */
+export function checkDishName(typed: string): void {
+  const name = typed.normalize('NFC').trim().replace(/\s+/g, ' ');
+  const signs = [...name];
+  // Control characters, and half an emoji.
+  const bad = [...typed].some((c) => /^[\u0000-\u001f\u007f-\u009f\ud800-\udfff]$/.test(c));
+  // Characters that show nothing.
+  const visible = name.replace(/[\s\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
+  if (bad || !visible) throw new ServerError('validation', 'unreadable_name', null, 'The dish name has characters that cannot be saved');
+  if (signs.length > 120) throw new ServerError('validation', 'long_name', null, 'The dish name is too long');
+}
+
 /** The server sleeps when idle, so a first answer can take several seconds. */
 export const TIMEOUT_MS = 20_000;
 const RETRY_AFTER_MS: readonly number[] = [500, 1500];
@@ -231,7 +243,10 @@ export class ServerApi {
 
 /** Title and words for an alert after something could not be saved. */
 export function saveProblem(e: unknown): [title: string, body: string] {
-  switch (sortError(e).kind) {
+  const error = sortError(e);
+  if (error.code === 'long_name') return ['Could not save', 'That name is too long. Please use up to 120 characters.'];
+  if (error.code === 'unreadable_name') return ['Could not save', 'Nosh can’t read some of those characters. Please type the dish again.'];
+  switch (error.kind) {
     case 'offline':
       return ['No connection', 'Nosh can’t tell whether that was saved. Check your connection and try again; doing it twice does no harm.'];
     case 'signed_out':

@@ -1,7 +1,8 @@
 /**
  * What the phone keeps of the server.  The last lunch, so that it can be read without a
  * connection: one account's, and only until its lunch is over.  And the areas that
- * have dishes, which are the same for everybody.  Answers still to be sent are in
+ * have dishes, which are the same for everybody.  The last Go of a day, until that day
+ * ends, so that it can be answered (D078).  Answers still to be sent are in
  * `answers.ts`.  No position, no distance, no token.
  */
 
@@ -11,6 +12,7 @@ import { MAP_KEY } from '../personal/map/mapDay';
 import type { PickOption, ServerSession } from './types';
 
 export const TODAY_KEY = 'nosh.server.today.v1';
+export const GOES_KEY = 'nosh.server.goes.v1';
 export const AREAS_KEY = 'nosh.server.areas.v1';
 
 export interface ServerDay {
@@ -70,11 +72,48 @@ export function loadDay(storage: KeyValueStorage, userId: string, windowKey: str
   });
 }
 
+/** A Go given on this phone.  The saved lunch gives way to tomorrow's at 3 PM; this stays until its own day ends. */
+export interface KeptGo {
+  windowKey: string;
+  proposalId: string;
+  /** When it was written down: lists that the server sent later know better. */
+  at: string;
+  /** What the card showed. */
+  go: PickSnapshot;
+  /** The server has the answer, so there is nothing to ask. */
+  answered: boolean;
+}
+
+const isGo = (v: unknown): v is KeptGo => {
+  const g = v as Partial<KeptGo> | null;
+  return [g?.windowKey, g?.proposalId, g?.at, g?.go?.dishName, g?.go?.restaurant].every((x) => typeof x === 'string') && typeof g?.go?.dishId === 'number';
+};
+
+/** Changes the account's list and gives it back.  Lunches before `today` (a local date) are left out. */
+export function editGoes(storage: KeyValueStorage, userId: string, today: string, change: (was: KeptGo[]) => KeptGo[] = (was) => was): Promise<KeptGo[]> {
+  const mine = epoch;
+  return next(async () => {
+    let was: KeptGo[] = [];
+    try {
+      const v = JSON.parse((await storage.getItem(GOES_KEY)) ?? 'null') as { userId?: string; goes?: unknown } | null;
+      if (v?.userId === userId && Array.isArray(v.goes)) was = v.goes.filter(isGo);
+    } catch {
+      // Not readable: as if there were none.
+    }
+    if (mine !== epoch) return [];
+    const now = change(was);
+    const goes = now.filter((g) => g.windowKey.slice(0, 10) >= today);
+    if (now !== was || goes.length !== was.length) await storage.setItem(GOES_KEY, JSON.stringify({ userId, goes }));
+    return goes;
+  });
+}
+
 /** On sign-out and account switch.  The map's dishes are the account's too.  The query cache is cleared by AuthProvider. */
 export function clearServerCache(storage: KeyValueStorage): Promise<void> {
   epoch += 1;
   return next(async () => {
     await storage.removeItem(TODAY_KEY);
+    await storage.removeItem(GOES_KEY);
     await storage.removeItem(MAP_KEY);
   });
 }

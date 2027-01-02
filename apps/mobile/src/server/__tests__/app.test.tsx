@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
-import { Alert, Text, type AlertButton } from 'react-native';
+import { AccessibilityInfo, Alert, Text, type AlertButton } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import AccountScreen from '../../../app/personal/account';
 import HistoryScreen from '../../../app/personal/history';
@@ -664,6 +664,35 @@ describe('an answer without a connection (D078)', () => {
     expect(server.account(USER).journal).toMatchObject([{ outcome: 'ate_pick', enjoyed: true }]);
     expect(words()).toContain('New to you!');
     expect(words()).not.toMatch(/Saved on this phone|Not sent yet/);
+  });
+  it('shows the note above the buttons, and reads it out once', async () => {
+    const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+    const read = () => say.mock.calls.filter(([text]) => text === NOTE).length;
+    await asked();
+    const ids: unknown[] = ['kept-note', 'enjoy-yes', 'to-today'];
+    const order = () => r?.root.findAll((n) => typeof n.type === 'string' && ids.includes(n.props.testID)).map((n) => n.props.testID);
+    await press('ate-pick', 3000);
+    expect(order()).toEqual(['kept-note', 'enjoy-yes']);
+    expect(read()).toBe(1);
+    await press('enjoy-yes', 30_000);
+    expect(order()).toEqual(['kept-note', 'to-today']);
+    expect(read()).toBe(1);
+  });
+  it('asks about today’s Go after 3 PM, also for a dish that the bundled data does not have', async () => {
+    movedIn();
+    server.offerings = server.offerings.filter((o) => o.dish === 90);
+    await open();
+    await press('go', 7000);
+    await close();
+    jest.setSystemTime(new Date(2026, 0, 5, 15, 5));
+    server.offline = true;
+    await open();
+    await pass(3000);
+    await press('pending-banner', 1000);
+    await press('ate-pick', 3000);
+    await press('enjoy-yes', 3000);
+    expect(has('payoff')).toBe(true);
+    expect(words()).toMatch(/Iota Dumplings is in your journal/);
   });
   it('says so for a lunch that was missed too', async () => {
     await asked();

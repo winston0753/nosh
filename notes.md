@@ -8,7 +8,8 @@ Branch `server-source/keep-lunch-answers`, from `main` at `0e581a8`. App only, a
 - `useServerMeals` now only writes an answer down. Corrections still go straight to the server. `showMeal` in `queries.ts` is what both use to show the server's meal; it no longer makes a list of one when the journal is not loaded.
 - Confirm and enjoy events can carry `unsent` (`sending` or `kept`). Only the server source sets it, so the phone's own event log and screens are as before.
 - The saved lunch has a new optional field, `goId`, the number of the accepted pick.
-- A start without a connection used to offer "I'm back" for today's lunch and then could not save the answer. It can now.
+- A start without a connection used to offer "I'm back" for today's lunch and then could not save the answer. It can now, also after 3 PM, when Today has moved on to tomorrow: each Go is kept until its day ends (`nosh.server.goes.v1`, in `cache.ts`).
+- The line about a waiting answer stands above the buttons, so that they do not move when it comes (measured in Chrome for "Did you enjoy it?"), and the app asks for it to be read out once. VoiceOver itself has not been tried.
 - On the server, `app/meals/` already commits once for each request and repeats are safe; only a test that sends both answers twice was added.
 - Existing tests changed: one in `hooks.test.tsx` expected the question to stay when there is no connection, and one expected a first try to fail when the lunches were not loaded. Both are the point of this change.
 - Looked at once in Chrome at 375 × 667, in a copy of the app with the tests' stand-in server and stand-ins for the keychain and notifications: both answers given offline, a reload, and both sent once when the server was back. The real API was not part of that.

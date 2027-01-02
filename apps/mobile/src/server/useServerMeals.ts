@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { lunchStep } from '../personal/afterLunch/logic';
 import { canAnswer, journal, sessionFor, type JournalEntry, type NoshEvent } from '../personal/events';
 import { DOUBLE_TAP_MS, type AfterLunch } from '../personal/home/useAfterLunch';
-import { ServerError, type ServerApi } from './api';
+import { checkDishName, ServerError, type ServerApi } from './api';
 import { keys, QUERY, showMeal, useMeals } from './queries';
 import type { DishSummary, MealAnswer, ServerMeal } from './types';
 import type { KeptAnswers } from './useAnswers';
@@ -87,7 +87,7 @@ export function useServerMeals({ api, userId, events, accepted, answers, now, bu
   const mine = draft.key === windowKey ? draft : { key: windowKey ?? '', choosing: false, typed: '' };
   const step = session && lunchStep(session, mine.choosing);
   const open = pending.data?.open.find((m) => m.meal_window_key === windowKey) ?? null;
-  const proposalId = open?.proposal_id ?? (accepted?.windowKey === windowKey ? accepted.proposalId : null);
+  const proposalId = open?.proposal_id ?? accepted.find((g) => g.windowKey === windowKey)?.proposalId ?? null;
 
   const others = useQuery({
     ...QUERY,
@@ -136,6 +136,7 @@ export function useServerMeals({ api, userId, events, accepted, answers, now, bu
     answer(() =>
       run(async () => {
         check();
+        if ('dish_name' in what) checkDishName(what.dish_name);
         if (!session?.go || !proposalId) throw missing();
         await answers.keep({ windowKey: session.windowKey, proposalId, go: session.go, answer: what, dish });
       }),
