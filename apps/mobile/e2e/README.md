@@ -22,6 +22,8 @@ npx playwright show-report e2e/.report/personal           # the last report
 
 The database `nosh_test_e2e` is created, migrated and **emptied** before the API starts. The script refuses a name without the words `test` and `e2e`, and any address but this computer.
 
+If a migration that it already has is edited, drop the database (and those of `retention`, below): Alembic does not apply the same number twice. Migration `0015` was edited on 2027-01-02.
+
 To keep the API between runs: `npm run e2e:api -- start` (also `stop` and `status`). The tests then use the one that runs, and start about 5 seconds sooner.
 
 ## Writing a test
