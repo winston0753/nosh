@@ -33,7 +33,7 @@ RETENTION = timedelta(days=90)
 # How long a date must have been known before it may delete anything.
 NOTICE = timedelta(days=7)
 
-# Any fixed number does; nothing else in Nosh takes an advisory lock.
+# Any fixed number that no other lock uses: the catalog and the menus have their own.
 _LOCK_KEY = 7_900_090
 
 # Uvicorn prints this logger's INFO lines.  A logger of our own would stay silent.
@@ -55,21 +55,23 @@ class DeletionResult:
     users: int
     # Supabase deleted these sign-in identities now.
     identities_deleted: int = 0
-    # Supabase does not know these.  They count as gone, but it may be the wrong project.
+    # Supabase does not know these: they are gone already, or this is another project.
     identities_not_found: int = 0
     # Users whose product data is gone but whose sign-in identity is not.
     identities_left: int = 0
     # Users whose deletion stopped with an error.  The next run tries them again.
     failed: int = 0
+    # Users not found in Supabase whose empty profile stays, because not one identity was
+    # deleted.  With another project's key, their IDs are the only list of sign-ins.
+    unconfirmed: int = 0
+    # Counted again at the end, so that whoever signed up during the run shows.  None:
+    # the count failed.
+    users_now: int | None = 0
+    rows_now: int | None = 0
 
     @property
     def complete(self) -> bool:
-        return not (self.identities_left or self.failed)
-
-    @property
-    def found_no_identity(self) -> bool:
-        """None was deleted but some were not found, as in another Supabase project."""
-        return bool(self.identities_not_found) and not self.identities_deleted
+        return self.users_now == 0 and not (self.identities_left or self.failed or self.unconfirmed)
 
 
 @dataclass(frozen=True)
@@ -133,8 +135,14 @@ def describe_result(result: DeletionResult) -> str:
     return (
         f"users: {result.users}, sign-in identities deleted: {result.identities_deleted}, "
         f"not found: {result.identities_not_found}, could not be deleted: "
-        f"{result.identities_left}, users not finished because of an error: {result.failed}"
+        f"{result.identities_left}, users not finished because of an error: {result.failed}, "
+        f"left now: {_or_unknown(result.users_now)} users "
+        f"with {_or_unknown(result.rows_now)} rows"
     )
+
+
+def _or_unknown(count: int | None) -> str:
+    return "an unknown number of" if count is None else str(count)
 
 
 def find_identity_admin() -> IdentityAdmin | None:
@@ -158,12 +166,14 @@ async def check_retention(
     identity_admin: IdentityAdmin | None,
     now: datetime,
     apply: bool,
+    identities_already_gone: bool = False,
 ) -> RetentionReport:
     """Record the end date, and delete everyone's data if that is due.
 
     Without ``apply`` it only reads and reports, and without a date it does nothing.
     Repeating it is safe: a run finishes what an earlier one left, and deletes what was
-    added since.
+    added since.  ``identities_already_gone`` is the owner's word that this is the right
+    Supabase project, for when it finds none of the identities.
     """
     if end_date is None:
         return RetentionReport(plan=None)
@@ -176,7 +186,8 @@ async def check_retention(
         report, user_ids = await _look(engine, end_date, now, record=True)
         if report.plan is None or not report.plan.is_due:
             return report
-        return replace(report, result=await _delete_users(engine, user_ids, identity_admin, now))
+        result = await _delete_users(engine, user_ids, identity_admin, now, identities_already_gone)
+        return replace(report, result=result)
 
 
 @asynccontextmanager
@@ -233,6 +244,7 @@ async def _delete_users(
     user_ids: list[uuid.UUID],
     identity_admin: IdentityAdmin | None,
     now: datetime,
+    identities_already_gone: bool,
 ) -> DeletionResult:
     """Delete everyone's product data, and only then the sign-in identities.
 
@@ -264,38 +276,53 @@ async def _delete_users(
             failed += 1
             _log_failure(exc)
 
-    deleted = not_found = left = 0
+    deleted = left = 0
+    not_found: list[uuid.UUID] = []
     for user_id in emptied:
         if identity_admin is None:
             left += 1
             continue
         try:
-            if await identity_admin.delete_identity(user_id):
-                deleted += 1
-            else:
-                not_found += 1
-            async with AsyncSession(engine) as db:
-                # The empty profile, and whatever was written since.
-                await delete_product_data(db, user_id)
+            if not await identity_admin.delete_identity(user_id):
+                not_found.append(user_id)
+                continue
+            deleted += 1
+            await _delete_profile(engine, user_id)
         except IdentityDeletionError:
             left += 1
         except Exception as exc:
             failed += 1
             _log_failure(exc)
 
+    # Only now is it known whether this project had any of the identities.
+    unconfirmed = 0
+    if deleted or identities_already_gone:
+        for user_id in not_found:
+            try:
+                await _delete_profile(engine, user_id)
+            except Exception as exc:
+                failed += 1
+                _log_failure(exc)
+    else:
+        unconfirmed = len(not_found)
+
+    users_now, rows_now = await _count_left(engine)
     result = DeletionResult(
         users=len(user_ids),
         identities_deleted=deleted,
-        identities_not_found=not_found,
+        identities_not_found=len(not_found),
         identities_left=left,
         failed=failed,
+        unconfirmed=unconfirmed,
+        users_now=users_now,
+        rows_now=rows_now,
     )
     try:
         async with AsyncSession(engine) as db, db.begin():
             await db.execute(
                 update(PilotRetention).values(
                     last_run_identities_deleted=deleted,
-                    last_run_identities_not_found=not_found,
+                    last_run_identities_not_found=len(not_found),
                     last_run_identities_left=left,
                     last_run_failed=failed,
                 )
@@ -303,6 +330,22 @@ async def _delete_users(
     except Exception as exc:  # The deletion is done: still report it.
         logger.error("Pilot retention: the counts were not saved: %s", type(exc).__name__)
     return result
+
+
+async def _delete_profile(engine: AsyncEngine, user_id: uuid.UUID) -> None:
+    """Delete the empty profile, and whatever was written since."""
+    async with AsyncSession(engine) as db:
+        await delete_product_data(db, user_id)
+
+
+async def _count_left(engine: AsyncEngine) -> tuple[int | None, int | None]:
+    """Users and personal rows there are now.  A failure must not hide what was done."""
+    try:
+        async with AsyncSession(engine) as db:
+            return len(await list_user_ids(db)), sum((await count_personal_rows(db)).values())
+    except Exception as exc:
+        logger.error("Pilot retention: what is left was not counted: %s", type(exc).__name__)
+        return None, None
 
 
 def _log_failure(exc: Exception) -> None:

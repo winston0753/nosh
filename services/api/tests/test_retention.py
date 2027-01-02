@@ -13,9 +13,11 @@ from pydantic import ValidationError
 from app.config import Settings, get_settings
 from app.retention import background
 from app.retention.service import (
+    _LOCK_KEY,
     DeletionResult,
     RetentionReport,
     describe,
+    describe_result,
     find_identity_admin,
     plan_deletion,
 )
@@ -82,6 +84,20 @@ def test_the_log_line_says_what_will_happen_and_when() -> None:
         "users: 3, sign-in identities deleted: 1, not found: 1, could not be deleted: 1"
         in describe(RetentionReport(plan=plan, result=done))
     )
+
+
+def test_the_log_line_says_what_is_left() -> None:
+    line = describe_result(DeletionResult(users=3, users_now=2, rows_now=5))
+    assert line.endswith("left now: 2 users with 5 rows")
+    line = describe_result(DeletionResult(users=3, users_now=None, rows_now=None))
+    assert "left now: an unknown number of users" in line
+
+
+def test_the_lock_is_not_the_catalogs_or_the_menus() -> None:
+    from app.catalog.service import _CATALOG_LOCK
+    from app.menus.service import _MENU_LOCK
+
+    assert len({_LOCK_KEY, _CATALOG_LOCK, _MENU_LOCK}) == 3
 
 
 # --- The setting ---
@@ -222,7 +238,10 @@ async def test_without_a_record_nothing_is_said_to_be_removed(
     [
         (None, logging.INFO),
         (DeletionResult(users=2, identities_deleted=1, identities_not_found=1), logging.INFO),
-        (DeletionResult(users=2, identities_not_found=2), logging.WARNING),
+        (DeletionResult(users=2, identities_not_found=2), logging.INFO),
+        (DeletionResult(users=2, identities_not_found=2, unconfirmed=2), logging.ERROR),
+        (DeletionResult(users=1, identities_deleted=1, users_now=1, rows_now=1), logging.ERROR),
+        (DeletionResult(users=1, identities_deleted=1, users_now=None), logging.ERROR),
         (DeletionResult(users=2, identities_not_found=1, identities_left=1), logging.ERROR),
         (DeletionResult(users=1, failed=1), logging.ERROR),
     ],

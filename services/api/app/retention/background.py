@@ -54,11 +54,8 @@ async def watch_retention(end_date: date | None) -> None:
 
 
 def _level(report: RetentionReport) -> int:
-    if report.result is None:
-        return logging.INFO
-    if not report.result.complete:
-        return logging.ERROR
-    return logging.WARNING if report.result.found_no_identity else logging.INFO
+    incomplete = report.result is not None and not report.result.complete
+    return logging.ERROR if incomplete else logging.INFO
 
 
 async def _forget_earlier_date() -> None:

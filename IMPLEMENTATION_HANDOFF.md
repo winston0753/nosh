@@ -351,7 +351,7 @@ Settled on 2026-12-23: questions 10 and 20 (D063), and 7, 8, 9, 21, 23, the rest
 Still to settle, before or during the milestone that needs it:
 
 - **The rest of question 17:** the evaluation set and pass mark for menu mapping (Milestone 2; a scorer exists, and a draft is being prepared for the owner's sign-off). Until a mark exists, every offering is reviewed (D057, row 4).
-- **D079:** the owner's word on its six choices, such as the size of the grid and the 7 days' notice.
+- **D079:** the owner's word on its seven choices, such as the size of the grid and the 7 days' notice.
 
 Deferred on 2026-12-23: the loader for restaurants' cuisines (D057, row 8). If it is ever built, it first needs the table from the gathered lists' country labels to the catalog's cuisine tags, the list's exact format, and the fixes that row names.
 

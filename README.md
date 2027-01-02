@@ -436,6 +436,8 @@ Nosh keeps the pilot's data until 90 days after the pilot ends, then deletes it 
 
    The server restarts and, 30 seconds later, records the date. Check the line `Pilot retention: end date …, deletion due on …` in `fly logs`. A date must have been recorded for 7 days before it deletes anything, so a wrong one can still be corrected: set it again, or run `fly secrets unset PILOT_END_DATE`. After unsetting it, wait for the line `the earlier end date … was removed`: only then does the same date, set again, wait a full 7 days.
 
+   Set the date on the server before you run the job below with `--apply`. Both use the same record. If the job recorded the date a week or more ago, a server started with that date can delete within 30 seconds; and a server that starts without the date removes the record.
+
    The 90 days are counted in UTC from the start of that day. In California the deletion can therefore begin late in the afternoon of day 89.
 
 2. On or after the due date, wake the server with any request, for example `curl https://nosh-api-winston.fly.dev/health/live`, and read `fly logs` a minute later. It checks 30 seconds after each start and then daily, but only while it is awake. If the Supabase project is paused, resume it first.
@@ -449,9 +451,11 @@ Nosh keeps the pilot's data until 90 days after the pilot ends, then deletes it 
      uv run --frozen python -m jobs.delete_after_pilot.delete
    ```
 
-   The job first prints the database and the Supabase host it acts on. **Check that they belong together.** A sign-in that Supabase does not know counts as already deleted, so with another project's address and key the real sign-ins would stay and no later run would find them. If the report says `0 sign-in identities deleted` and some `not found`, look at the project's users.
+   The job first prints the database and the Supabase host it acts on. **Check that they belong together.** If it warns `0 sign-in identities deleted` and some `not found`, the address and key may be another project's. Their IDs are then kept, and the server logs the same as an error. Look at the project's users. If it is the right project and the sign-ins really are gone, run the job with `--apply --identities-already-gone`.
 
-3. Check that nothing was left. Without a usable key the sign-ins stay and are counted; run it again with the key. Then look at the users in Supabase's dashboard: people who signed in but have no data in Nosh are not found by this. Logs, email records and backups are yours to clear.
+3. Check that nothing was left: run the job again without `--apply`. It should say `Users with data: 0`. Someone who signed up during the deletion goes with the next run. Without a usable key the sign-ins stay and are counted; run it again with the key. Then look at the users in Supabase's dashboard: people who signed in but have no data in Nosh are not found by this. Logs, email records and backups are yours to clear.
+
+4. Before a second pilot, run `fly secrets unset PILOT_END_DATE`. Until then, everyone who signs up is deleted at the next daily check.
 
 ## Project structure
 

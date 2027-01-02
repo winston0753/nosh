@@ -2234,7 +2234,7 @@ A dish was scored by its best likeness to any loved dish, so the nearest cousins
 
 - **Status:** Proposed by the agent on the owner's delegation and implemented 2027-01-02 (migrations `0014` and `0015`). Every choice under "Choices" is the agent's and awaits the owner. Not on the live server. No end date of the pilot is set, so nothing is scheduled for deletion, and no run has been made against a real sign-in project
 - **Date:** 2027-01-02
-- **Relates to:** settles D061, choice 5; amends how D022 and D017 treat the location of a restaurant suggestion; keeps D009, D035 (the meal area) and D072 (dishes: no position reaches the server). D078 is not missing: the number is reserved for other work
+- **Relates to:** settles D061, choice 5; amends how D022 and D017 treat the location of a restaurant suggestion; keeps D009, D035 (the meal area) and D072 (dishes: no position reaches the server). D078 is the decision of PR 47
 
 ### Context
 
@@ -2255,13 +2255,15 @@ Two gaps were left between what the server does and what Nosh is to promise outs
 **Deletion after the pilot.**
 
 - The owner declares the end by setting `PILOT_END_DATE` on the server. Without it, nothing is ever deleted. Anything that is not a date in the form YYYY-MM-DD stops the server from starting.
-- The server deletes when both are true: the date is 90 days past (UTC), and the server recorded that same date at least 7 days ago. The second rule is there for a mistyped year, because the deletion cannot be undone. Another date starts the 7 days again. Without the setting, the server removes the record when it starts, and logs that it did.
+- The server deletes when both are true: the date is 90 days past (UTC), and that same date was recorded in the database at least 7 days ago. The second rule is there for a mistyped year, because the deletion cannot be undone. Another date starts the 7 days again. Without the setting, the server removes the record when it starts, and logs that it did.
+- The server and the job with `--apply` share that record. So if the job recorded the date, and the server slept or was not restarted for the next 7 days, a server then given the same date can delete 30 seconds after it starts. This is accepted: the job printed the date and when it takes effect, and deletes by it too. The other way round, a server that starts without the date removes the job's record, so the date belongs on the server first.
 - The 90 days are counted from the start of the end date in UTC. That is the afternoon before in California, so there the deletion can begin late in the afternoon of day 89 after the last day of the pilot. Early is the safe side of a promise to delete by 90 days.
 - Everyone goes: first every user's product data, then the sign-in identities, one user at a time. So a slow or broken Supabase keeps nobody's product data. An error with one user does not stop the others, and the next run finishes what is left. Anyone who signs up later goes with the next run. The catalog, menus, offerings and restaurants stay.
 - The server checks 30 seconds after each start and then daily. `jobs/delete_after_pilot` does the same by hand, and only reports unless given `--apply`.
 - **Product data goes even when the sign-in cannot be deleted,** for example without `SUPABASE_SERVICE_ROLE_KEY`. "Delete my account" does the opposite and deletes nothing (D061). There a person is waiting who can try again; here nobody is, and keeping the data longer than promised is the worse failure. The identities left are counted in the log and by the job.
-- **A sign-in that Supabase does not know counts as gone,** because an interrupted run may have deleted it. With another project's address and key, every sign-in would look gone. So the ones not found are counted apart, the log and the job warn when none was deleted, and the job prints the database and the Supabase host it acts on.
-- Such a user keeps an empty profile, which holds only their ID and dates. Without it, no later run could find the identity that is left.
+- A user whose sign-in is left keeps an empty profile, which holds only their ID and dates. Without it, no later run could find that sign-in.
+- **Supabase may not know a sign-in.** An earlier run may have deleted it, or the address and key are another project's, where every sign-in looks gone. If a run deleted at least one, the ones not found count as gone. If it deleted none, the empty profiles stay and the run counts as incomplete: the server logs an error, and the job exits with 1. The owner checks the project and then runs the job with `--identities-already-gone`. The server has no such switch. The job prints the database and the Supabase host it acts on.
+- At the end of a run everyone is counted again. Whoever signed up meanwhile makes the run incomplete, and goes with the next one.
 
 ### Choices (the agent's, awaiting the owner)
 
@@ -2273,6 +2275,7 @@ Two gaps were left between what the server does and what Nosh is to promise outs
 | 4 | 7 days' notice for each new date | Time to see a wrong date in the log or the job's report |
 | 5 | Product data goes even without the server's key | See above |
 | 6 | The check runs in the API process, daily, and there is a job | No new service or scheduler to run |
+| 7 | When Supabase knows none of the sign-ins, the users' IDs stay until the owner confirms | With the wrong project's key, they are the only list of who still has one |
 
 ### Alternatives rejected
 
@@ -2287,6 +2290,7 @@ Two gaps were left between what the server does and what Nosh is to promise outs
 - **The check runs only while the server is awake.** The Fly.io machine sleeps when idle, and a free Supabase project pauses after about a week without activity. After the pilot, the owner must wake the server with any request on or after the due date, or run the job, and then check its report.
 - **The code finds people by their rows in Nosh's database.** Someone who only signed in, or who used "Delete my Nosh data" and never came back, has a sign-in identity and no rows, so their email address stays in Supabase. After the deletion, the owner must look at the project's list of users and remove who is left.
 - Copies in logs, email records and backups are not touched by this code. The draft policy promises those within 30 days; that stays the owner's to do.
+- **The date stays in force until it is removed.** Before a second pilot, the owner must unset `PILOT_END_DATE`, or everyone who signs up is deleted at the next daily check.
 - After an end date is removed or changed, the record of the last deletion goes too. The log line is then the only trace.
 
 ## Open questions

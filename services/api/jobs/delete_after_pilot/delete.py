@@ -9,16 +9,18 @@ server, and its SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY::
 This prints the state and what would go, and changes nothing.  With ``--apply`` it does
 what the server does by itself every day while it is awake: it records the date, and
 deletes only if the date is 90 days past and was recorded at least 7 days ago.  A date
-that differs from the recorded one replaces it and starts the 7 days again.
+that differs from the recorded one replaces it and starts the 7 days again.  The server
+uses the same record: once it is a week old, a server given that date can delete too.
 
 Without a usable key the product data still goes, and the sign-in identities that stay
 are counted.  Run it again with the key to delete those.
 
-It first prints which database and which Supabase project it acts on.  Check that they
-belong together: a sign-in that Supabase does not know counts as already gone, so with
-another project's address and key the real sign-ins would stay.
+It first prints which database and which Supabase project it acts on.  If Supabase knows
+none of the sign-ins, this may be the wrong project.  The run then keeps the users' IDs,
+in empty profiles, and exits with 1.  Look at the project, and if the sign-ins really are
+gone, run it again with ``--apply --identities-already-gone``.
 
-It exits with 1 when something due for deletion is left.
+It exits with 1 when something due for deletion is left, or was added during the run.
 """
 
 from __future__ import annotations
@@ -41,6 +43,18 @@ from app.retention.service import (
     describe_result,
     find_identity_admin,
 )
+
+
+def _check_settings(settings: Settings) -> None:
+    """Refuse what the server refuses, such as sending the key without TLS.
+
+    With neither sign-in setting there is no key to send, and product data can still go.
+    """
+    if settings.auth_local_dev or settings.normalised_supabase_url:
+        try:
+            settings.validate_auth_config()
+        except RuntimeError as exc:
+            sys.exit(f"Nothing was changed. {exc}")
 
 
 def _print_targets(settings: Settings) -> None:
@@ -70,9 +84,20 @@ async def main() -> None:
     """Report on, or run, the deletion."""
     parser = argparse.ArgumentParser(description="Delete all pilot data once that is due.")
     parser.add_argument("--apply", action="store_true", help="delete; without it, only report")
-    apply: bool = parser.parse_args().apply
+    parser.add_argument(
+        "--identities-already-gone",
+        action="store_true",
+        help="with --apply: you checked that this is the right Supabase project, and the "
+        "sign-ins it does not know are gone",
+    )
+    arguments = parser.parse_args()
+    apply: bool = arguments.apply
+    already_gone: bool = arguments.identities_already_gone
+    if already_gone and not apply:
+        parser.error("--identities-already-gone needs --apply")
 
     settings = get_settings()
+    _check_settings(settings)
     if settings.pilot_end_date is None:
         # Clearing the server's record is left to the server: it may have a date.
         print("PILOT_END_DATE is not set here. Nothing was changed.")
@@ -87,6 +112,7 @@ async def main() -> None:
             identity_admin=identity_admin,
             now=datetime.now(UTC),
             apply=apply,
+            identities_already_gone=already_gone,
         )
     except (OSError, SQLAlchemyError) as exc:
         detail = exc.orig if isinstance(exc, DBAPIError) else type(exc).__name__
@@ -96,11 +122,12 @@ async def main() -> None:
 
     _print_report(report, has_key=identity_admin is not None)
     if report.result is not None:
-        if report.result.found_no_identity:
+        if report.result.unconfirmed:
             print(
                 f"WARNING: 0 sign-in identities deleted, {report.result.identities_not_found} "
-                "not found. If an earlier run did not delete them, this is the wrong Supabase "
-                "project: compare the Supabase host above, and look at the project's users."
+                "not found. This may be the wrong Supabase project, so the users' IDs are kept. "
+                "Compare the Supabase host above, and look at the project's users. If the "
+                "sign-ins really are gone, add --identities-already-gone."
             )
         if not report.result.complete:
             sys.exit(f"Not everything was deleted: {describe_result(report.result)}. Run it again.")
@@ -108,7 +135,10 @@ async def main() -> None:
     elif not apply:
         print("Dry run: nothing was written. Add --apply to run it.")
     elif not report.busy:
-        print("Not due: the end date is recorded and nothing was deleted.")
+        print(
+            "Not due: the end date is recorded and nothing was deleted. Once it is due, this "
+            "job or a server with the same date deletes."
+        )
 
 
 if __name__ == "__main__":

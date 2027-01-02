@@ -10,7 +10,7 @@ import os
 import subprocess
 import sys
 import uuid
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Iterable, Iterator
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -31,17 +31,28 @@ from app.places.models import Place
 from app.retention import background
 from app.retention.models import PilotRetention
 from app.retention.service import (
+    _LOCK_KEY,
     DeletionResult,
     RetentionReport,
     check_retention,
     forget_end_date,
+    plan_deletion,
 )
 from app.users.models import Profile
 from app.users.service import list_user_ids
+from jobs.delete_after_pilot import delete as job
 from tests.conftest import DB_SYNC_URL, DB_URL
 from tests.test_integration import _fill_account, _rows_owned_by, _seed_fixtures
 
 pytestmark = pytest.mark.integration
+
+# Our lock in this database only.  Advisory locks of other databases are listed too, and a
+# one-number lock is shown in two halves with objsubid 1.
+OUR_LOCK = (
+    "locktype = 'advisory' AND objsubid = 1 "
+    f"AND classid = {_LOCK_KEY >> 32} AND objid = {_LOCK_KEY & 0xFFFFFFFF} "
+    "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+)
 
 END = date(2030, 1, 1)
 SET = datetime(2030, 1, 2, 9, 0, tzinfo=UTC)
@@ -62,6 +73,17 @@ class FakeAdmin:
             raise self.broken[user_id]
         self.deleted.append(user_id)
         return True
+
+
+class KnowsOnly(FakeAdmin):
+    """A Supabase project that has only these users, or none."""
+
+    def __init__(self, *known: uuid.UUID) -> None:
+        super().__init__()
+        self.known = set(known)
+
+    async def delete_identity(self, user_id: uuid.UUID) -> bool:
+        return user_id in self.known and await super().delete_identity(user_id)
 
 
 @pytest_asyncio.fixture
@@ -108,9 +130,15 @@ async def _check(
     end_date: date | None = END,
     admin: IdentityAdmin | None = None,
     apply: bool = True,
+    already_gone: bool = False,
 ) -> RetentionReport:
     return await check_retention(
-        engine, end_date=end_date, identity_admin=admin, now=now, apply=apply
+        engine,
+        end_date=end_date,
+        identity_admin=admin,
+        now=now,
+        apply=apply,
+        identities_already_gone=already_gone,
     )
 
 
@@ -252,7 +280,7 @@ async def test_one_failure_does_not_stop_the_others_and_a_rerun_finishes(
     await _check(engine, SET)
     report = await _check(engine, DUE, admin=admin)
     assert report.result == DeletionResult(
-        users=4, identities_deleted=2, identities_left=1, failed=1
+        users=4, identities_deleted=2, identities_left=1, failed=1, users_now=2, rows_now=2
     )
     assert set(admin.deleted) == {users["schedule"], users["orphan"]}
     assert str(users["bare"]) not in caplog.text
@@ -276,7 +304,7 @@ async def test_without_a_key_the_product_data_still_goes(
 ) -> None:
     await _check(engine, SET)
     report = await _check(engine, DUE, admin=None)
-    assert report.result == DeletionResult(users=4, identities_left=4)
+    assert report.result == DeletionResult(users=4, identities_left=4, users_now=4, rows_now=4)
     await _assert_only_empty_profiles(engine, users.values())
     record = await _record(engine)
     assert record is not None and record.last_run_identities_left == 4
@@ -352,7 +380,7 @@ async def test_a_run_stopped_midway_is_finished_by_the_next(
     assert (record.last_run_at, record.last_run_users) == (DUE, 4)
     assert _counts(record) == (None, None, None, None)
     async with engine.connect() as conn:
-        locks = text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'")
+        locks = text(f"SELECT count(*) FROM pg_locks WHERE {OUR_LOCK}")
         assert await conn.scalar(locks) == 0
 
     second = FakeAdmin()
@@ -370,10 +398,7 @@ async def test_losing_the_lock_does_not_hide_what_was_done(
             if not self.deleted:
                 async with engine.connect() as conn:
                     await conn.execute(
-                        text(
-                            "SELECT pg_terminate_backend(pid) FROM pg_locks "
-                            "WHERE locktype = 'advisory'"
-                        )
+                        text(f"SELECT pg_terminate_backend(pid) FROM pg_locks WHERE {OUR_LOCK}")
                     )
             return await super().delete_identity(user_id)
 
@@ -391,31 +416,69 @@ async def test_losing_the_lock_does_not_hide_what_was_done(
 async def test_identities_that_supabase_does_not_know_are_counted_apart(
     engine: AsyncEngine, users: dict[str, uuid.UUID]
 ) -> None:
-    class OtherProject(FakeAdmin):
-        async def delete_identity(self, user_id: uuid.UUID) -> bool:
-            return False
-
     await _check(engine, SET)
-    report = await _check(engine, DUE, admin=OtherProject())
-    assert report.result == DeletionResult(users=4, identities_not_found=4)
-    assert report.result.complete and report.result.found_no_identity
+    report = await _check(engine, DUE, admin=KnowsOnly())
+    assert report.result == DeletionResult(
+        users=4, identities_not_found=4, unconfirmed=4, users_now=4, rows_now=4
+    )
+    assert not report.result.complete
     record = await _record(engine)
     assert record is not None and _counts(record) == (0, 4, 0, 0)
+    # Their IDs stay: they are the only list of the sign-ins in the right project.
+    await _assert_only_empty_profiles(engine, users.values())
+
+    # The right key finds them after all.
+    admin = FakeAdmin()
+    report = await _check(engine, DUE + timedelta(days=1), admin=admin)
+    assert set(admin.deleted) == set(users.values())
+    assert report.result is not None and report.result.complete
     assert await _user_ids(engine) == set()
 
 
-async def test_the_job_names_its_targets_and_warns_about_the_project(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+async def test_the_owner_can_say_that_the_identities_are_gone(
+    engine: AsyncEngine, users: dict[str, uuid.UUID]
 ) -> None:
-    from app.retention.service import plan_deletion
-    from jobs.delete_after_pilot import delete as job
+    await _check(engine, SET)
+    report = await _check(engine, DUE, admin=KnowsOnly(), already_gone=True)
+    assert report.result == DeletionResult(users=4, identities_not_found=4)
+    assert report.result.complete
+    assert await _user_ids(engine) == set()
 
-    result = DeletionResult(users=2, identities_not_found=2)
 
-    async def check(engine: object, *, apply: bool, **_: object) -> RetentionReport:
-        plan = plan_deletion(DUE, END, SET)
-        return RetentionReport(plan=plan, result=result if apply else None)
+async def test_one_identity_found_is_enough_to_trust_the_project(
+    engine: AsyncEngine, users: dict[str, uuid.UUID]
+) -> None:
+    # The last one asked for, so the others were "not found" before it.
+    admin = KnowsOnly(max(users.values()))
+    await _check(engine, SET)
+    report = await _check(engine, DUE, admin=admin)
+    assert report.result == DeletionResult(users=4, identities_deleted=1, identities_not_found=3)
+    assert report.result.complete
+    assert await _user_ids(engine) == set()
 
+
+async def test_someone_who_signs_up_during_the_run_is_reported(
+    engine: AsyncEngine, users: dict[str, uuid.UUID]
+) -> None:
+    newcomer = uuid.uuid4()
+
+    class SignsUp(FakeAdmin):
+        async def delete_identity(self, user_id: uuid.UUID) -> bool:
+            if not self.deleted:
+                async with AsyncSession(engine) as db, db.begin():
+                    db.add(Profile(user_id=newcomer))
+            return await super().delete_identity(user_id)
+
+    await _check(engine, SET)
+    report = await _check(engine, DUE, admin=SignsUp())
+    assert report.result == DeletionResult(users=4, identities_deleted=4, users_now=1, rows_now=1)
+    assert not report.result.complete
+    assert await _user_ids(engine) == {newcomer}
+
+
+@pytest.fixture
+def job_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[pytest.MonkeyPatch]:
+    """Settings as for the real server, with invented values."""
     for name, value in {
         "DATABASE_URL": "postgresql://someone:s3cret@db.example.co:5432/nosh_test",
         "SUPABASE_URL": "https://project.supabase.co",
@@ -424,19 +487,59 @@ async def test_the_job_names_its_targets_and_warns_about_the_project(
         "PILOT_END_DATE": str(END),
     }.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(job, "check_retention", check)
     get_settings.cache_clear()
-    try:
-        for arguments in ([], ["--apply"]):
-            monkeypatch.setattr(sys, "argv", ["delete", *arguments])
+    yield monkeypatch
+    get_settings.cache_clear()
+
+
+async def test_the_job_names_its_targets_and_warns_about_the_project(
+    job_env: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def check(
+        engine: object, *, apply: bool, identities_already_gone: bool, **_: object
+    ) -> RetentionReport:
+        kept = 0 if identities_already_gone else 2
+        result = DeletionResult(
+            users=2, identities_not_found=2, unconfirmed=kept, users_now=kept, rows_now=kept
+        )
+        plan = plan_deletion(DUE, END, SET)
+        return RetentionReport(plan=plan, result=result if apply else None)
+
+    job_env.setattr(job, "check_retention", check)
+    for arguments, fails in (
+        ([], False),
+        (["--apply"], True),
+        (["--apply", "--identities-already-gone"], False),
+    ):
+        job_env.setattr(sys, "argv", ["delete", *arguments])
+        if fails:
+            with pytest.raises(SystemExit, match="left now: 2 users with 2 rows"):
+                await job.main()
+        else:
             await job.main()
-            out = capsys.readouterr().out
-            assert "Database: nosh_test on db.example.co\nSupabase: project.supabase.co\n" in out
-            assert not any(secret in out for secret in ("someone", "s3cret", "k3y"))
-            warning = "WARNING: 0 sign-in identities deleted, 2 not found"
-            assert (warning in out) is bool(arguments)
-    finally:
-        get_settings.cache_clear()
+        out = capsys.readouterr().out
+        assert "Database: nosh_test on db.example.co\nSupabase: project.supabase.co\n" in out
+        assert not any(secret in out for secret in ("someone", "s3cret", "k3y"))
+        assert ("WARNING: 0 sign-in identities deleted, 2 not found" in out) is fails
+        assert ("Deleted." in out) is (len(arguments) == 2)
+
+
+async def test_the_job_never_sends_the_key_without_tls(job_env: pytest.MonkeyPatch) -> None:
+    async def check(*_: object, **__: object) -> RetentionReport:
+        raise AssertionError("the job must stop before it does anything")
+
+    job_env.setattr(job, "check_retention", check)
+    job_env.setenv("SUPABASE_URL", "http://project.supabase.co")
+    get_settings.cache_clear()
+    for arguments in ([], ["--apply"]):
+        job_env.setattr(sys, "argv", ["delete", *arguments])
+        with pytest.raises(SystemExit, match="Nothing was changed.*https://"):
+            await job.main()
+
+
+def test_the_job_refuses_the_flag_alone() -> None:
+    refused = _job("--identities-already-gone", PILOT_END_DATE="2020-01-01")
+    assert refused.returncode == 2 and "needs --apply" in refused.stderr
 
 
 async def test_a_new_personal_table_is_found_without_a_list(
@@ -492,7 +595,8 @@ async def test_the_job_only_reports_without_apply(
         await db.execute(
             text("UPDATE pilot_retention SET first_seen_at = first_seen_at - interval '7 days'")
         )
-    due = _job(PILOT_END_DATE=ended)
+    # Also with neither local mode nor Supabase settings.
+    due = _job(PILOT_END_DATE=ended, AUTH_LOCAL_DEV="false", SUPABASE_URL="")
     assert "Due now: yes" in due.stdout and "Dry run" in due.stdout
     assert await _user_ids(engine) == set(users.values())
     # Without the server's date, the job leaves the server's record alone.
@@ -510,6 +614,18 @@ async def test_the_job_only_reports_without_apply(
 
     refused = _job(PILOT_END_DATE="soon")
     assert refused.returncode != 0 and "PILOT_END_DATE must be a date" in refused.stderr
+
+
+async def test_a_server_goes_by_the_date_that_the_job_recorded(
+    engine: AsyncEngine, users: dict[str, uuid.UUID]
+) -> None:
+    """Documented in D079: the week counts from the record, whoever made it."""
+    assert _job("--apply", PILOT_END_DATE="2020-01-01").returncode == 0
+    recorded = datetime.now(UTC)
+    early = await _check(engine, recorded + timedelta(days=6), end_date=date(2020, 1, 1))
+    assert early.result is None
+    later = await _check(engine, recorded + timedelta(days=7), end_date=date(2020, 1, 1))
+    assert later.result is not None and later.result.users == 4
 
 
 async def test_migration_0015_adds_and_drops_the_table(engine: AsyncEngine, clean: None) -> None:
