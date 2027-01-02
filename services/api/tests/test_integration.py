@@ -1856,9 +1856,186 @@ async def test_candidate_queue_drains_and_clears(client, db):
 
 
 @pytest.mark.integration
+async def test_stored_suggestions_say_only_which_grid_cell_was_used(client, db):
+    """Two users at different points of one cell leave the same traces (D079)."""
+    from sqlalchemy import select
+
+    from app.suggestions.models import Proposal, SuggestionSession
+
+    async def traces(location: dict) -> tuple[dict, str]:
+        """The distance score per place, and everything stored, as text."""
+        uid, auth = _fresh_user()
+        await _make_schedule(client, headers=auth)
+        r = await client.post(
+            "/v1/suggestion-sessions",
+            json=_session_body("2026-10-12#dinner", location=location),
+            headers=auth,
+        )
+        assert r.status_code == 201, r.text
+        shown = r.json()["current_proposal"]
+        assert shown["distance_meters"] is None
+        # The next proposal is built from the queue.
+        r = await client.post(
+            f"/v1/proposals/{shown['id']}/responses",
+            json={"response": "another", "client_event_id": f"a-{uuid.uuid4()}"},
+            headers=auth,
+        )
+        assert r.json()["next_proposal"]["distance_meters"] is None
+
+        session = (
+            await db.scalars(select(SuggestionSession).where(SuggestionSession.user_id == uid))
+        ).one()
+        proposals = (
+            await db.scalars(select(Proposal).where(Proposal.suggestion_session_id == session.id))
+        ).all()
+        scores = {str(p.place_id): p.score_components["distance"] for p in proposals}
+        scores |= {
+            e["place_id"]: e["score_components"]["distance"] for e in session.candidate_queue
+        }
+        snapshots = [p.candidate_snapshot for p in proposals]
+        return scores, str([session.candidate_queue, snapshots])
+
+    await _seed_fixtures(db)
+    here, stored = await traces({"latitude": 37.7551, "longitude": -122.4199})
+    there, _ = await traces({"latitude": 37.7599, "longitude": -122.4151})
+    assert len(here) == 20
+    assert here == there
+    assert "distance_meters" not in stored
+    # A point in another cell is ranked from there, so the scores do follow the cell.
+    elsewhere, _ = await traces({"latitude": 37.7601, "longitude": -122.4151})
+    assert elsewhere != here
+
+
+@pytest.mark.integration
+async def test_migration_0014_removes_stored_distances_only():
+    import json
+    import subprocess
+
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from tests.conftest import DB_URL
+
+    def alembic(*arguments: str) -> None:
+        result = subprocess.run(
+            ["uv", "run", "--frozen", "alembic", *arguments],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "DATABASE_URL": DB_SYNC_URL},
+        )
+        assert result.returncode == 0, result.stderr
+
+    def entry(name: str, **snapshot: object) -> dict:
+        return {"place_id": name, "total_score": 0.5, "snapshot": snapshot}
+
+    user, place, cuisine = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with_key, without = uuid.uuid4(), uuid.uuid4()
+    queues = {
+        with_key: [
+            entry("a", distance_meters=812.3, candidate_count=3),
+            entry("b", candidate_count=3),
+            entry("c", distance_meters=0.0, candidate_count=3),
+        ],
+        without: [],
+    }
+    snapshots = {
+        with_key: {"distance_meters": 412.7, "candidate_count": 3},
+        without: {"position": 1, "is_new": True},
+    }
+
+    async def stored(conn) -> tuple[list, dict]:
+        queue = await conn.scalar(
+            text("SELECT candidate_queue FROM suggestion_sessions WHERE id = :id"), {"id": with_key}
+        )
+        rows = await conn.execute(
+            text(
+                "SELECT suggestion_session_id, candidate_snapshot, score_components "
+                "FROM proposals WHERE place_id = :place"
+            ),
+            {"place": place},
+        )
+        found = {row[0]: row[1] for row in rows.all() if row[2] == {"distance": 0.7}}
+        empty = await conn.scalar(
+            text("SELECT candidate_queue FROM suggestion_sessions WHERE id = :id"), {"id": without}
+        )
+        assert empty == []
+        return queue, found
+
+    own = create_async_engine(DB_URL)
+    try:
+        alembic("downgrade", "0013")
+        async with own.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO places (id, canonical_name, location, status) "
+                    "VALUES (:id, 'P', 'SRID=4326;POINT(-122.4 37.7)'::geography, 'active')"
+                ),
+                {"id": place},
+            )
+            await conn.execute(
+                text("INSERT INTO cuisines (id, slug, display_name) VALUES (:id, :slug, 'C')"),
+                {"id": cuisine, "slug": f"c-{cuisine}"},
+            )
+            for number, session in enumerate((with_key, without), start=1):
+                await conn.execute(
+                    text(
+                        "INSERT INTO suggestion_sessions (id, user_id, meal_window_key, "
+                        "schedule_version, anchor_source, state, policy_version, candidate_queue) "
+                        "VALUES (:id, :user, :key, 1, 'device', 'active', 'policy_v0', "
+                        "CAST(:queue AS jsonb))"
+                    ),
+                    {
+                        "id": session,
+                        "user": user,
+                        "key": f"2026-10-1{number}#dinner",
+                        "queue": json.dumps(queues[session]),
+                    },
+                )
+                await conn.execute(
+                    text(
+                        "INSERT INTO proposals (id, suggestion_session_id, place_id, cuisine_id, "
+                        "sequence_number, total_score, score_components, reason_codes, "
+                        "candidate_snapshot) VALUES (:id, :session, :place, :cuisine, 1, 0.5, "
+                        """'{"distance": 0.7}', '{}', CAST(:snapshot AS jsonb))"""
+                    ),
+                    {
+                        "id": uuid.uuid4(),
+                        "session": session,
+                        "place": place,
+                        "cuisine": cuisine,
+                        "snapshot": json.dumps(snapshots[session]),
+                    },
+                )
+        alembic("upgrade", "0014")
+        expected = (
+            [entry(name, candidate_count=3) for name in ("a", "b", "c")],
+            {with_key: {"candidate_count": 3}, without: snapshots[without]},
+        )
+        async with own.connect() as conn:
+            assert await stored(conn) == expected
+        # The downgrade changes nothing: the distances cannot come back.
+        alembic("downgrade", "0013")
+        async with own.connect() as conn:
+            assert await stored(conn) == expected
+    finally:
+        alembic("upgrade", "head")
+        async with own.begin() as conn:
+            for statement in (
+                "DELETE FROM suggestion_sessions WHERE user_id = :user",
+                "DELETE FROM places WHERE id = :place",
+                "DELETE FROM cuisines WHERE id = :cuisine",
+            ):
+                name = statement.rsplit(":", 1)[1]
+                value = {"user": user, "place": place, "cuisine": cuisine}[name]
+                await conn.execute(text(statement), {name: value})
+        await own.dispose()
+
+
+@pytest.mark.integration
 async def test_queue_order_matches_one_at_a_time_generation(client, db):
     """Ranking once at creation proposes exactly what policy_v0 would propose
     one Another at a time."""
+    from app.places.coarsen import coarsen_point
     from app.places.service import build_candidates
     from app.recommendations.engine import recommend
     from app.suggestions.service import WALKING_RADIUS_METERS, _load_cuisine_stats
@@ -1880,10 +2057,11 @@ async def test_queue_order_matches_one_at_a_time_generation(client, db):
         proposal = r.json()["next_proposal"]
 
     stats = await _load_cuisine_stats(db, uid)
+    here = coarsen_point(*_HERE_LON_LAT)  # Ranking never sees the exact point (D079).
     expected: list[str] = []
     for seq in range(1, len(proposed) + 1):
         already = {uuid.UUID(p) for p in expected}
-        candidates = await build_candidates(db, uid, *_HERE_LON_LAT, WALKING_RADIUS_METERS, already)
+        candidates = await build_candidates(db, uid, *here, WALKING_RADIUS_METERS, already)
         outcome = recommend(
             session_id=uuid.UUID(session["id"]),
             candidates=candidates,

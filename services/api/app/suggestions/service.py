@@ -19,6 +19,7 @@ from app.core.errors import (
     NotFoundError,
     ValidationFailedError,
 )
+from app.places.coarsen import coarsen_point
 from app.places.models import Cuisine, Place, PlaceCuisine
 from app.places.service import build_candidates, upsert_user_place_state
 from app.recommendations.dish_policy import DISH_POLICY_VERSION, MAX_PICKS
@@ -79,8 +80,9 @@ async def get_or_create_session(
     if this request makes a pick, and only if it is still an option then.  With ``repick``
     it may also replace a pick made before the day of the meal; see ``dishes.refresh``.
 
-    ``location`` is the device's (longitude, latitude).  It is used once to rank
-    candidates and is never stored or logged.
+    ``location`` is the device's (longitude, latitude).  It is replaced at once by the
+    centre of a coarse grid cell (D079), which ranks the candidates.  Neither is stored
+    or logged, and the scores that are stored say no more than the cell.
 
     Concurrent-safe: locks the user, then their meal_schedules row for the meal
     before creating, so simultaneous requests for one window insert exactly one
@@ -96,6 +98,8 @@ async def get_or_create_session(
     """
     if (location is None) == (area is None):
         raise ValidationFailedError("Send either area or location", field="location")
+    if location is not None:
+        location = coarsen_point(*location)  # Nothing below may see the exact point.
     meal_type = _meal_type_of(meal_window_key)
 
     # Fast path: read without a lock first.
@@ -136,7 +140,7 @@ async def get_or_create_session(
             session.closed_at = datetime.now(UTC)
 
     # Only the open meal window needs its queue; drop the user's older ones so
-    # distances to unshown candidates are not retained.
+    # scores of unshown candidates, which depend on distance, are not retained.
     await db.execute(
         update(SuggestionSession)
         .where(
@@ -543,6 +547,8 @@ async def _rank_candidates(
 ) -> list[dict[str, object]]:
     """Rank every eligible candidate around ``point`` once, in proposal order.
 
+    ``point`` is the centre of a grid cell, never the exact point (D079).
+
     Entry *n* is exactly what policy_v0 would propose as sequence number *n*
     after the first *n - 1* entries were declined, so the order is the same as
     generating proposals one Another at a time.
@@ -581,7 +587,6 @@ async def _rank_candidates(
                     "unvisited_pool_size": outcome.unvisited_pool_size,
                     "exclusion_counts": outcome.exclusion_counts,
                     "session_seed": outcome.session_seed,
-                    "distance_meters": scored.candidate.distance_meters,
                 },
             }
         )
@@ -657,13 +662,11 @@ async def _proposal_to_schema(db: AsyncSession, proposal: Proposal) -> ProposalR
     place_result = await db.execute(select(Place).where(Place.id == proposal.place_id))
     place = place_result.scalar_one()
     dish = cuisine = None
-    dist: float | None = None
     if proposal.dish_id is not None:
         session = await db.get_one(SuggestionSession, proposal.suggestion_session_id)
         dish = await dishes.load_card(db, session, proposal)
     else:
         cuisine = await db.get(Cuisine, proposal.cuisine_id)
-        dist = float(proposal.candidate_snapshot.get("distance_meters", 0.0))  # type: ignore[arg-type]
 
     return ProposalResponse_Schema(
         id=proposal.id,
@@ -672,7 +675,7 @@ async def _proposal_to_schema(db: AsyncSession, proposal: Proposal) -> ProposalR
         kind_of_proposal="restaurant" if dish is None else "dish",
         dish=dish,
         cuisine_name=cuisine.display_name if cuisine else "",
-        distance_meters=dist,
+        distance_meters=None,
         address=place.address,
         reason_codes=proposal.reason_codes,
         sequence_number=proposal.sequence_number,

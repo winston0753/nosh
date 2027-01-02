@@ -14,7 +14,13 @@ const REASON_LABELS: Record<string, string> = {
 };
 
 export default function SuggestionCard({ proposal, sequenceNumber }: Props) {
-  const distanceKm = (proposal.distance_meters / 1000).toFixed(1);
+  const meta = [
+    proposal.cuisine_name,
+    proposal.distance_meters !== null &&
+      `${(proposal.distance_meters / 1000).toFixed(1)} km away`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const reasonLabel = proposal.reason_codes
     .slice(0, 2)
     .map((r) => REASON_LABELS[r] ?? r)
@@ -26,9 +32,7 @@ export default function SuggestionCard({ proposal, sequenceNumber }: Props) {
         <Text style={styles.nextLabel}>Next option</Text>
       )}
       <Text style={styles.name}>{proposal.place_name}</Text>
-      <Text style={styles.meta}>
-        {proposal.cuisine_name} · {distanceKm} km away
-      </Text>
+      {meta ? <Text style={styles.meta}>{meta}</Text> : null}
       {proposal.address && (
         <Text style={styles.address}>{proposal.address}</Text>
       )}

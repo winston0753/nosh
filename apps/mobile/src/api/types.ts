@@ -46,7 +46,7 @@ export interface Proposal {
   place_id: string;
   place_name: string;
   cuisine_name: string;
-  distance_meters: number;
+  distance_meters: number | null; // the server always sends null (D079)
   address: string | null;
   reason_codes: string[];
   sequence_number: number;

@@ -21,7 +21,8 @@ class SessionCreateRequest(BaseModel):
 
     Send either ``area`` or ``location``.  ``area`` is the name of a pilot area and
     gives dishes.  ``location`` gives restaurants, as before dishes existed: it
-    is the device's foreground location, transient: never logged or stored.
+    is the device's foreground location, transient: never logged or stored. Only the
+    centre of a coarse grid cell around it is used.
 
     Once a session exists, later requests for the same window return it, whichever
     they send.  One that suggests dishes is checked first: an unanswered pick that
@@ -159,9 +160,12 @@ class ProposalResponse_Schema(BaseModel):
     place_name: str
     kind_of_proposal: Literal["restaurant", "dish"]
     dish: DishCard | None
-    # Restaurants only: empty and null for a dish.
+    # Restaurants only: empty for a dish.
     cuisine_name: str
-    distance_meters: float | None
+    distance_meters: float | None = Field(
+        description="Always null: the exact distance is neither stored nor known. Kept so that "
+        "older apps can read the answer"
+    )
     address: str | None
     reason_codes: list[str]
     sequence_number: int
