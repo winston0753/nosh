@@ -459,9 +459,11 @@ Nosh keeps the pilot's data until 90 days after the pilot ends, then deletes it 
      uv run --frozen python -m jobs.delete_after_pilot.delete
    ```
 
-   The job first prints the database and the Supabase host it acts on. **Check that they belong together.** If it warns `0 sign-in identities deleted` and some `not found`, the address and key may be another project's. Their IDs are then kept, and the server logs the same as an error. Look at the project's users. If it is the right project and the sign-ins really are gone, run the job with `--apply --identities-already-gone`.
+   The job first prints the database and the Supabase host it acts on. **Check that they belong together.** If it warns `0 sign-in identities deleted` and some `not found`, the address and key may be another project's. Their IDs are then kept, and the server logs the same as an error. Look at the project's users. If it is the right project and the sign-ins really are gone, run the job with `--apply --identities-already-gone`. That project is then remembered as the right one until the end date is changed or removed, for the server too, so use the flag only when you have looked.
 
-3. Check that nothing was left: run the job again without `--apply`. It should say `Users with data: 0`. Someone who signed up during the deletion goes with the next run. Without a usable key the sign-ins stay and are counted; run it again with the key. Then look at the users in Supabase's dashboard: people who signed in but have no data in Nosh are not found by this. Logs, email records and backups are yours to clear.
+   A project that has deleted a sign-in itself is remembered in the same way. So you need not do anything when a tester uses the app within about an hour after the deletion: their phone can still write until its access token expires, and the next check removes that again.
+
+3. Check that nothing was left: run the job again without `--apply`. It should say `Users with data: 0`. Someone who signed up during the deletion, or whose phone wrote just after it, goes with the next run. Without a usable key the sign-ins stay and are counted; run it again with the key. Then look at the users in Supabase's dashboard: people who signed in but have no data in Nosh are not found by this. Logs, email records and backups are yours to clear.
 
 4. Before a second pilot, run `fly secrets unset PILOT_END_DATE`. Until then, everyone who signs up is deleted at the next daily check.
 

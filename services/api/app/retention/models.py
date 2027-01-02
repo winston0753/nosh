@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, DateTime, Integer, SmallInteger
+from sqlalchemy import CheckConstraint, Date, DateTime, Integer, SmallInteger, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -29,5 +29,8 @@ class PilotRetention(Base):
     last_run_identities_not_found: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_run_identities_left: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_run_failed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The Supabase host that is known to be the right project: it deleted a sign-in under
+    # this end date, or the owner said so.  A sign-in it does not know is gone.
+    confirmed_supabase_host: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (CheckConstraint("id = 1", name="ck_pilot_retention_one_row"),)

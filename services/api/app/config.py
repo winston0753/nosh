@@ -132,6 +132,11 @@ class Settings(BaseSettings):
         return [s.strip() for s in self.offering_publishable_sources.split(",") if s.strip()]
 
     @property
+    def supabase_host(self) -> str | None:
+        """The host alone, in lower case: no scheme, port, path or credentials."""
+        return urlparse(self.normalised_supabase_url).hostname
+
+    @property
     def supabase_issuer(self) -> str:
         """Expected JWT issuer: {normalised_SUPABASE_URL}/auth/v1"""
         base = self.normalised_supabase_url

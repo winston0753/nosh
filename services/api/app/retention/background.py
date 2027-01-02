@@ -6,6 +6,7 @@ import asyncio
 import logging
 from datetime import UTC, date, datetime
 
+from app.config import get_settings
 from app.core.database import get_engine
 from app.retention.service import (
     RetentionReport,
@@ -44,6 +45,7 @@ async def watch_retention(end_date: date | None) -> None:
                 get_engine(),
                 end_date=end_date,
                 identity_admin=find_identity_admin(),
+                supabase_host=get_settings().supabase_host,
                 now=datetime.now(UTC),
                 apply=True,
             )

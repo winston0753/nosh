@@ -7,8 +7,8 @@ Create Date: 2027-01-02
 Changes
 -------
 - Adds ``pilot_retention``, empty.  It gets one row when PILOT_END_DATE is set: the
-  date, when the server first saw it, and the counts of the last deletion.  It holds
-  no personal data.
+  date, when the server first saw it, the counts of the last deletion, and the host of
+  the Supabase project that is known to be the right one.  It holds no personal data.
 
 Downgrade
 ---------
@@ -41,6 +41,7 @@ def upgrade() -> None:
         sa.Column("last_run_identities_not_found", sa.Integer(), nullable=True),
         sa.Column("last_run_identities_left", sa.Integer(), nullable=True),
         sa.Column("last_run_failed", sa.Integer(), nullable=True),
+        sa.Column("confirmed_supabase_host", sa.Text(), nullable=True),
         sa.CheckConstraint("id = 1", name="ck_pilot_retention_one_row"),
     )
 
