@@ -385,4 +385,3 @@ test.describe('the evening before', () => {
     await expect(page.getByTestId('ate-pick')).toBeInViewport();
   });
 });
-

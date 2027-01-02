@@ -108,7 +108,7 @@ export const stored = ({ page }: Phone): Promise<Record<string, string>> => page
 export const eventsOf = async (phone: Phone): Promise<StoredEvent[]> => JSON.parse((await stored(phone))[KEY.events] ?? '[]');
 export const eventsLike = async (phone: Phone, like: Partial<StoredEvent>) =>
   (await eventsOf(phone)).filter((e) => Object.entries(like).every(([k, v]) => e[k] === v));
- 
+
 export const settingsOf = async (phone: Phone): Promise<any> => JSON.parse((await stored(phone))[KEY.settings] ?? 'null');
 
 export interface PastLunch {

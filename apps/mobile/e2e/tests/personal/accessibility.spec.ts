@@ -45,7 +45,7 @@ async function noteClipped(phone: Phone, info: TestInfo, screen: string): Promis
   await phone.shot(screen);
   if (!found.length) return;
   info.annotations.push({ type: `cut words on ${screen}`, description: found.join('; ') });
-   
+
   console.log(`cut words on ${screen}: ${found.join('; ')}`);
 }
 
