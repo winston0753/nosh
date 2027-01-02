@@ -112,7 +112,7 @@ export default function Account({ api, userId, data, storage, areasError, retryA
       await forgetAnswers(storage, userId); // whatever else fails: they would be sent at the next sign-in
     }
   };
-  /** Tells the server to erase.  Meanwhile no answer is started, which it would only refuse afterwards; one already on its way may still arrive. */
+  /** Tells the server to erase.  Meanwhile no answer is sent or repeated; only a request that has already left the phone may still arrive. */
   const erase = async (work: () => Promise<void>) => {
     const goOn = answers.hold();
     try {

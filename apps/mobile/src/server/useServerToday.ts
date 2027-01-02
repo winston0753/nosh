@@ -225,12 +225,6 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     [changeGoes],
   );
   useEffect(() => changeGoes(), [changeGoes]);
-  const accepted = day?.session.state === 'accepted';
-  const goId = accepted ? (day.goId ?? day.sent?.proposalId ?? null) : null;
-  const goCard = accepted ? (day.go ?? day.sent?.go ?? null) : null;
-  useEffect(() => {
-    if (goId !== null && goCard) rememberGo(wk, goId, goCard);
-  }, [wk, goId, goCard, rememberGo]);
 
   const moving = day !== null && day.area !== area.id && !isFinal(day.session);
   const canOpen = on && loaded === mine && !holding;
@@ -278,6 +272,15 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     () => meals.data ?? [...new Map([...answers.list.flatMap((k) => k.meal ?? []), ...answers.saved].map((m) => [m.id, m])).values()],
     [meals.data, answers.list, answers.saved],
   );
+  const accepted = day?.session.state === 'accepted';
+  // A Go whose reply was lost counts only once the server's lists show it: another phone may have gone for another dish.
+  const sent = day?.sent ?? null;
+  const arrived = sent !== null && (pending.data?.seen[sent.proposalId] !== undefined || known.some((m) => m.proposal_id === sent.proposalId));
+  const goId = accepted ? (day.goId ?? (arrived ? sent.proposalId : null)) : null;
+  const goCard = accepted ? (day.go ?? (arrived ? sent.go : null)) : null;
+  useEffect(() => {
+    if (goId !== null && goCard) rememberGo(wk, goId, goCard);
+  }, [wk, goId, goCard, rememberGo]);
   useEffect(() => {
     const done = (g: KeptGo) => !g.answered && known.some((m) => m.proposal_id === g.proposalId);
     if (goes.some(done)) changeGoes((was) => was.map((g) => (done(g) ? { ...g, answered: true } : g)));
@@ -305,13 +308,10 @@ export function useServerToday(input: ServerTodayInput): ServerToday | null {
     const base = { at: `${lunch.date}T12:00:00.000Z`, windowKey: wk, type: 'response' as const };
     const now: NoshEvent[] = day.passed.map((dishId, i) => ({ ...base, id: eventIds.another(wk, i, dishId, ''), action: 'another', dishId, restaurant: '' }));
     // The card of this phone before what the server still tells.
-    const { sent } = day;
-    const arrived = sent && (pending.data?.seen[sent.proposalId] || known.some((m) => m.proposal_id === sent.proposalId));
-    const go = day.go ?? (arrived ? sent.go : null);
-    if (day.session.state === 'accepted' && go) now.push(goEvent(wk, base.at, go));
+    if (goCard) now.push(goEvent(wk, base.at, goCard));
     if (day.session.state === 'skipped') now.push({ ...base, id: eventIds.toggle(wk, 'not_today', 0), action: 'not_today', dishId: null, restaurant: null });
     return [...now, ...day.handoffs, ...history];
-  }, [known, answers, pending.data, loved, data, start, day, lunch.date, wk, waitingGoes]);
+  }, [known, answers, pending.data, loved, data, start, day, goCard, lunch.date, wk, waitingGoes]);
 
   const session = useMemo(() => sessionFor(events, wk), [events, wk]);
   const asked = useMemo(() => pendingConfirmations(events, wk, now)[0] ?? null, [events, wk, now]);
