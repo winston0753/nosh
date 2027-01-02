@@ -18,9 +18,12 @@ are counted.  Run it again with the key to delete those.
 It first prints which database and which Supabase project it acts on.  If Supabase knows
 none of the sign-ins, this may be the wrong project.  The run then keeps the users' IDs,
 in empty profiles, and exits with 1.  Look at the project, and if the sign-ins really are
-gone, run it again with ``--apply --identities-already-gone``.
+gone, run it again with ``--apply --identities-already-gone``.  Once a project has deleted
+a sign-in, or you have used that flag, its host is remembered with the end date, and the
+server and this job take a sign-in that it does not know as gone.
 
-It exits with 1 when something due for deletion is left, or was added during the run.
+It exits with 1 when something due for deletion is left, or was added during the run, and
+when ``--apply`` did nothing because another run was at it.
 """
 
 from __future__ import annotations
@@ -29,7 +32,6 @@ import argparse
 import asyncio
 import sys
 from datetime import UTC, datetime
-from urllib.parse import urlparse
 
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
@@ -60,9 +62,8 @@ def _check_settings(settings: Settings) -> None:
 def _print_targets(settings: Settings) -> None:
     """Name the two places this acts on, without user names, passwords or keys."""
     database = make_url(settings.async_database_url)
-    supabase = urlparse(settings.normalised_supabase_url).hostname
     print(f"Database: {database.database} on {database.host}")
-    print(f"Supabase: {supabase or 'not set'}", flush=True)
+    print(f"Supabase: {settings.supabase_host or 'not set'}", flush=True)
 
 
 def _print_report(report: RetentionReport, *, has_key: bool) -> None:
@@ -88,7 +89,8 @@ async def main() -> None:
         "--identities-already-gone",
         action="store_true",
         help="with --apply: you checked that this is the right Supabase project, and the "
-        "sign-ins it does not know are gone",
+        "sign-ins it does not know are gone. Its host is then remembered as the right one, "
+        "for the server too, until the end date is changed or removed",
     )
     arguments = parser.parse_args()
     apply: bool = arguments.apply
@@ -110,6 +112,7 @@ async def main() -> None:
             engine,
             end_date=settings.pilot_end_date,
             identity_admin=identity_admin,
+            supabase_host=settings.supabase_host,
             now=datetime.now(UTC),
             apply=apply,
             identities_already_gone=already_gone,
@@ -121,6 +124,8 @@ async def main() -> None:
         await engine.dispose()
 
     _print_report(report, has_key=identity_admin is not None)
+    if report.busy:
+        sys.exit("This run deleted nothing. Run it again when the other one has ended.")
     if report.result is not None:
         if report.result.unconfirmed:
             print(
@@ -130,11 +135,13 @@ async def main() -> None:
                 "sign-ins really are gone, add --identities-already-gone."
             )
         if not report.result.complete:
-            sys.exit(f"Not everything was deleted: {describe_result(report.result)}. Run it again.")
+            # Repeating it as it is would not help while the project is in doubt.
+            advice = "" if report.result.unconfirmed else " Run it again."
+            sys.exit(f"Not everything was deleted: {describe_result(report.result)}.{advice}")
         print("Deleted.")
     elif not apply:
         print("Dry run: nothing was written. Add --apply to run it.")
-    elif not report.busy:
+    else:
         print(
             "Not due: the end date is recorded and nothing was deleted. Once it is due, this "
             "job or a server with the same date deletes."

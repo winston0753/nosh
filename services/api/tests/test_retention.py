@@ -91,6 +91,8 @@ def test_the_log_line_says_what_is_left() -> None:
     assert line.endswith("left now: 2 users with 5 rows")
     line = describe_result(DeletionResult(users=3, users_now=None, rows_now=None))
     assert "left now: an unknown number of users" in line
+    line = describe_result(DeletionResult(users=3, identities_not_found=3, unconfirmed=3))
+    assert "3 user IDs are kept" in line and '"End the pilot" in the README' in line
 
 
 def test_the_lock_is_not_the_catalogs_or_the_menus() -> None:
@@ -178,9 +180,11 @@ def checks(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dict]]:
 
 
 async def test_background_goes_on_after_an_error(
-    checks: list[dict], caplog: pytest.LogCaptureFixture
+    checks: list[dict], caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     caplog.set_level(logging.INFO)
+    settings = Settings(supabase_url="https://Project.supabase.co/")
+    monkeypatch.setattr(background, "get_settings", lambda: settings)
     task = asyncio.create_task(background.watch_retention(END))
     while len(checks) < 3:
         await asyncio.sleep(0)
@@ -188,6 +192,7 @@ async def test_background_goes_on_after_an_error(
     with pytest.raises(asyncio.CancelledError):
         await task
     assert all(call["apply"] and call["end_date"] == END for call in checks)
+    assert all(call["supabase_host"] == "project.supabase.co" for call in checks)
     assert "end date 2030-01-01, deletion due on 2030-04-01" in caplog.text
     assert "the check failed: OSError" in caplog.text
     assert "secret-host" not in caplog.text

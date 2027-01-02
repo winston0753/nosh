@@ -61,8 +61,8 @@ class DeletionResult:
     identities_left: int = 0
     # Users whose deletion stopped with an error.  The next run tries them again.
     failed: int = 0
-    # Users not found in Supabase whose empty profile stays, because not one identity was
-    # deleted.  With another project's key, their IDs are the only list of sign-ins.
+    # Users not found in Supabase whose empty profile stays, because nothing shows yet that
+    # this is the right project.  If it is not, their IDs are the only list of sign-ins.
     unconfirmed: int = 0
     # Counted again at the end, so that whoever signed up during the run shows.  None:
     # the count failed.
@@ -132,13 +132,19 @@ def describe(report: RetentionReport) -> str:
 
 
 def describe_result(result: DeletionResult) -> str:
-    return (
+    line = (
         f"users: {result.users}, sign-in identities deleted: {result.identities_deleted}, "
         f"not found: {result.identities_not_found}, could not be deleted: "
         f"{result.identities_left}, users not finished because of an error: {result.failed}, "
         f"left now: {_or_unknown(result.users_now)} users "
         f"with {_or_unknown(result.rows_now)} rows"
     )
+    if result.unconfirmed:
+        line += (
+            f". {result.unconfirmed} user IDs are kept, because this may be the wrong Supabase "
+            'project: see "End the pilot" in the README'
+        )
+    return line
 
 
 def _or_unknown(count: int | None) -> str:
@@ -164,6 +170,7 @@ async def check_retention(
     *,
     end_date: date | None,
     identity_admin: IdentityAdmin | None,
+    supabase_host: str | None,
     now: datetime,
     apply: bool,
     identities_already_gone: bool = False,
@@ -172,21 +179,32 @@ async def check_retention(
 
     Without ``apply`` it only reads and reports, and without a date it does nothing.
     Repeating it is safe: a run finishes what an earlier one left, and deletes what was
-    added since.  ``identities_already_gone`` is the owner's word that this is the right
-    Supabase project, for when it finds none of the identities.
+    added since.  ``supabase_host`` is where ``identity_admin`` deletes: once it has
+    deleted one identity, those it does not know count as gone, in later runs too.
+    ``identities_already_gone`` is the owner's word that this is the right project, for
+    when it finds none of them, and is remembered in the same way.
     """
     if end_date is None:
         return RetentionReport(plan=None)
     if not apply:
-        return (await _look(engine, end_date, now, record=False))[0]
+        return (await _look(engine, end_date, now, record=False)).report
 
     async with _only_one_run(engine) as alone:
         if not alone:
             return RetentionReport(plan=plan_deletion(now, end_date, None), busy=True)
-        report, user_ids = await _look(engine, end_date, now, record=True)
+        state = await _look(engine, end_date, now, record=True)
+        report = state.report
         if report.plan is None or not report.plan.is_due:
             return report
-        result = await _delete_users(engine, user_ids, identity_admin, now, identities_already_gone)
+        result = await _delete_users(
+            engine,
+            state.user_ids,
+            identity_admin,
+            now,
+            supabase_host=supabase_host,
+            confirmed_host=state.confirmed_host,
+            identities_already_gone=identities_already_gone,
+        )
         return replace(report, result=result)
 
 
@@ -208,17 +226,30 @@ async def _only_one_run(engine: AsyncEngine) -> AsyncIterator[bool]:
             logger.warning("Pilot retention: the lock was lost: %s", type(exc).__name__)
 
 
-async def _look(
-    engine: AsyncEngine, end_date: date, now: datetime, *, record: bool
-) -> tuple[RetentionReport, list[uuid.UUID]]:
+@dataclass(frozen=True)
+class _State:
+    report: RetentionReport
+    user_ids: list[uuid.UUID]
+    # Known under this same end date to be the right Supabase project.
+    confirmed_host: str | None
+
+
+async def _look(engine: AsyncEngine, end_date: date, now: datetime, *, record: bool) -> _State:
     """Read the state, and with ``record`` store a date not seen before."""
     async with AsyncSession(engine) as db:
         recorded = (
-            await db.execute(select(PilotRetention.end_date, PilotRetention.first_seen_at))
+            await db.execute(
+                select(
+                    PilotRetention.end_date,
+                    PilotRetention.first_seen_at,
+                    PilotRetention.confirmed_supabase_host,
+                )
+            )
         ).one_or_none()
-        first_seen_at = None
+        first_seen_at = confirmed_host = None
         if recorded is not None and recorded.end_date == end_date:
             first_seen_at = recorded.first_seen_at
+            confirmed_host = recorded.confirmed_supabase_host
         elif record:
             await _record(db, end_date, now)
             first_seen_at = now
@@ -229,7 +260,7 @@ async def _look(
             users=len(user_ids),
             rows=await count_personal_rows(db),
         )
-    return report, user_ids
+    return _State(report=report, user_ids=user_ids, confirmed_host=confirmed_host)
 
 
 async def _record(db: AsyncSession, end_date: date, now: datetime) -> None:
@@ -244,6 +275,9 @@ async def _delete_users(
     user_ids: list[uuid.UUID],
     identity_admin: IdentityAdmin | None,
     now: datetime,
+    *,
+    supabase_host: str | None,
+    confirmed_host: str | None,
     identities_already_gone: bool,
 ) -> DeletionResult:
     """Delete everyone's product data, and only then the sign-in identities.
@@ -287,6 +321,9 @@ async def _delete_users(
                 not_found.append(user_id)
                 continue
             deleted += 1
+            # Before anything else, so that a run stopped here leaves it for the next one.
+            if supabase_host != confirmed_host and await _confirm_host(engine, supabase_host):
+                confirmed_host = supabase_host
             await _delete_profile(engine, user_id)
         except IdentityDeletionError:
             left += 1
@@ -296,7 +333,10 @@ async def _delete_users(
 
     # Only now is it known whether this project had any of the identities.
     unconfirmed = 0
-    if deleted or identities_already_gone:
+    was_confirmed = supabase_host is not None and supabase_host == confirmed_host
+    if not_found and identities_already_gone and not was_confirmed:
+        await _confirm_host(engine, supabase_host)
+    if deleted or was_confirmed or identities_already_gone:
         for user_id in not_found:
             try:
                 await _delete_profile(engine, user_id)
@@ -330,6 +370,19 @@ async def _delete_users(
     except Exception as exc:  # The deletion is done: still report it.
         logger.error("Pilot retention: the counts were not saved: %s", type(exc).__name__)
     return result
+
+
+async def _confirm_host(engine: AsyncEngine, host: str | None) -> bool:
+    """Remember the right Supabase project for later runs.  A failure must not stop this one."""
+    if host is None:
+        return False
+    try:
+        async with AsyncSession(engine) as db, db.begin():
+            await db.execute(update(PilotRetention).values(confirmed_supabase_host=host))
+    except Exception as exc:
+        logger.error("Pilot retention: the Supabase host was not saved: %s", type(exc).__name__)
+        return False
+    return True
 
 
 async def _delete_profile(engine: AsyncEngine, user_id: uuid.UUID) -> None:

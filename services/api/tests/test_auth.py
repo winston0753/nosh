@@ -145,6 +145,18 @@ def test_supabase_url_trailing_slash_normalised() -> None:
     assert s.supabase_issuer == "https://example.supabase.co/auth/v1"
 
 
+@pytest.mark.parametrize(
+    ("url", "host"),
+    [
+        ("https://Example.Supabase.co/", "example.supabase.co"),
+        ("https://someone:s3cret@example.supabase.co:443/path", "example.supabase.co"),
+        ("", None),
+    ],
+)
+def test_supabase_host_is_the_host_alone(url: str, host: str | None) -> None:
+    assert _settings(supabase_url=url).supabase_host == host
+
+
 # ---------------------------------------------------------------------------
 # HS256 token validation
 # ---------------------------------------------------------------------------
