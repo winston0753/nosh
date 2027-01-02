@@ -70,7 +70,7 @@ export const loadAnswers = (storage: KeyValueStorage, userId: string) => edit(st
 export const forgetAnswers = (storage: KeyValueStorage, userId: string) => edit(storage, userId, () => []).then(() => undefined);
 
 /**
- * Whether the server's meal says what the user said here.  Another phone may have answered
+ * Whether a meal that was there already says what the user said here.  Another phone may have answered
  * first; then "did you enjoy it?" was about another dish and must not be sent.  Typed words
  * that the server knows as another name of a dish cannot be told from that, so they are not the same.
  */
@@ -259,9 +259,9 @@ export class AnswerSender {
       const kept = this.list.find((k) => !failed.has(k.proposalId));
       if (!kept || !this.active) return failed.size === 0;
       this.lastTry = Date.now();
-      let saved: ServerMeal;
+      let reply: { meal: ServerMeal; created: boolean };
       try {
-        saved = await this.request(kept);
+        reply = await this.request(kept);
       } catch (e) {
         const error = sortError(e);
         if (isRefusal(error)) {
@@ -280,23 +280,26 @@ export class AnswerSender {
         continue;
       }
       // Not in the `try`: what fails from here on is not the connection.
-      await this.taken(kept, saved);
+      await this.taken(kept, reply);
     }
   }
 
-  private request({ proposalId, answer, meal, enjoyment }: KeptAnswer): Promise<ServerMeal> {
-    if (answer) return this.api.confirmMeal(proposalId, answer);
+  private async request({ proposalId, answer, meal, enjoyment }: KeptAnswer): Promise<{ meal: ServerMeal; created: boolean }> {
+    if (answer && !meal) return this.api.confirmMeal(proposalId, answer);
     // `isKept` lets no entry through that has neither.
-    return this.api.answerEnjoyment((meal as ServerMeal).id, enjoyment?.enjoyed ?? null);
+    return { meal: await this.api.answerEnjoyment((meal as ServerMeal).id, enjoyment?.enjoyed ?? null), created: false };
   }
 
   /** The server has taken the part of `kept` that was sent. */
-  private async taken(kept: KeptAnswer, saved: ServerMeal): Promise<void> {
-    const { answer } = kept;
+  private async taken(kept: KeptAnswer, { meal: saved, created }: { meal: ServerMeal; created: boolean }): Promise<void> {
+    const { answer, meal } = kept;
+    /** Whether "did you enjoy it?" is about the server's meal, and still to be sent. */
+    const goesOn = (k: KeptAnswer) =>
+      answer !== null && !meal && k.enjoyment !== null && saved.outcome !== 'didnt_go' && !saved.enjoyment_answered && (created || sameAnswer(answer, saved));
+    // At once, so that the enjoyment stays on screen, and is not in doubt if the phone cannot write this down.
+    this.set({ list: this.list.map((k) => (k.proposalId === kept.proposalId && goesOn(k) ? { ...k, meal: saved } : k)) });
     if (!this.stopped) await this.hooks.onSaved(saved);
     // The enjoyment may have been answered during the request.
-    await this.change(kept, (k) =>
-      answer && k.enjoyment && saved.outcome !== 'didnt_go' && !saved.enjoyment_answered && sameAnswer(answer, saved) ? { ...k, answer: null, meal: saved } : null,
-    );
+    await this.change(kept, (k) => (goesOn(k) ? { ...k, answer: null, meal: saved } : null));
   }
 }

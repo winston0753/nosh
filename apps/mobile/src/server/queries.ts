@@ -85,9 +85,9 @@ export function historyEvents(
     ...lunches(meals).flatMap((m) => {
       const pick = pending?.seen[m.proposal_id];
       const go = goEvent(m.meal_window_key, m.confirmed_at, goFrom(pick ?? m, data, minute, m.outcome === 'ate_pick' && m.is_new));
-      // What the server has goes first; of an answer about another dish than the server's, nothing is left.
+      // What the server has goes first.  An entry with a meal is known to be about it; of an answer about another dish than the server's, nothing is left.
       const kept = list.find((k) => k.proposalId === m.proposal_id);
-      const waits = kept?.enjoyment && !m.enjoyment_answered && m.outcome !== 'didnt_go' && (!kept.answer || sameAnswer(kept.answer, m));
+      const waits = kept?.enjoyment && !m.enjoyment_answered && m.outcome !== 'didnt_go' && (kept.meal !== null || (kept.answer !== null && sameAnswer(kept.answer, m)));
       return [go, ...mealEvents(m), ...(waits ? keptEvents({ ...kept, answer: null }, unsent) : [])];
     }),
     ...list.filter((k) => !answered.has(k.proposalId)).flatMap((k) => [goEvent(k.windowKey, k.at, k.go), ...keptEvents(k, unsent)]),

@@ -800,6 +800,55 @@ describe('an answer that cannot be sent yet (D078)', () => {
     expect(sentEnjoyment()).toHaveLength(0);
     expect(meals.step).toBe('enjoy');
   });
+  /** Typed and enjoyed without a connection; the server knows the words as another name of Kappa Stew. */
+  const alias = async () => {
+    await ask();
+    server.offline = true;
+    await does(() => meals.chooseOther(), 1000);
+    await does(() => meals.type('groundnut stew'));
+    await does(() => meals.saveTyped(), 5000);
+    await does(() => meals.enjoy(true), 5000);
+    server.offline = false;
+    server.aliases = { 'groundnut stew': 91 };
+  };
+  it('sends both answers when this phone made the meal, also under another name of the dish', async () => {
+    await alias();
+    server.delay = 300;
+    const shown: (boolean | null | undefined)[] = [];
+    await does(() => front.forEach((f) => f('active')), 0);
+    for (let i = 0; i < 40; i += 1) {
+      await pass(50);
+      shown.push(meals.journal[0]?.enjoyed);
+    }
+    expect(shown.every((e) => e === true)).toBe(true); // never gone from the screen in between
+    expect(server.account().journal).toMatchObject([{ dish: { id: 91 }, enjoyed: true }]);
+    expect([sentMeals().length, sentEnjoyment().length]).toEqual([1, 1]);
+    expect(stored()).toEqual({});
+  });
+  it('is not in doubt when the phone could not write down that the server has the meal', async () => {
+    await alias();
+    const { setItem } = storage;
+    storage.setItem = async (k, v) => (k === ANSWERS_KEY ? Promise.reject(new Error('Full')) : setItem(k, v));
+    await does(() => front.forEach((f) => f('active')), 60_000);
+    expect([sentMeals().length, sentEnjoyment().length]).toEqual([1, 1]);
+    expect(server.account().journal).toMatchObject([{ dish: { id: 91 }, enjoyed: true }]);
+  });
+  it.each([
+    ['sends the enjoyment when the words are the dish’s name', 'kappa stew', true],
+    ['leaves it out when they are another name', 'groundnut stew', false],
+  ])('after a lost reply, %s', async (_, typed, sent) => {
+    await ask();
+    server.aliases = { 'groundnut stew': 91 };
+    server.faults = [{ path: /meals$/, method: 'POST', how: 'lost' }];
+    server.delay = 1000;
+    await does(() => meals.chooseOther(), 2000);
+    await does(() => meals.type(typed));
+    await does(() => meals.saveTyped(), 500);
+    await does(() => meals.enjoy(true), 10_000);
+    expect(sentMeals()).toHaveLength(2);
+    expect(server.account().journal).toMatchObject([{ dish: { id: 91 }, enjoyment_answered: sent }]);
+    expect(stored()).toEqual({});
+  });
   it('sends the enjoyment that was answered while the first answer was on its way', async () => {
     await ask();
     server.delay = 1000;

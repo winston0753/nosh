@@ -72,7 +72,7 @@ export const responseId = (proposalId: string, response: DishResponse) => `${pro
 export class ServerApi {
   constructor(private readonly client: NoshClient) {}
 
-  private async once<T>(path: string, options: RequestInit, outer?: AbortSignal): Promise<T> {
+  private async once<T>(path: string, options: RequestInit, outer?: AbortSignal, onStatus?: (status: number) => void): Promise<T> {
     const abort = new AbortController();
     const stop = () => abort.abort();
     if (outer?.aborted) stop();
@@ -86,7 +86,7 @@ export class ServerApi {
       }, TIMEOUT_MS);
     });
     try {
-      return await Promise.race([this.client['request']<T>(path, { ...options, signal: abort.signal }), late]);
+      return await Promise.race([this.client['request']<T>(path, { ...options, signal: abort.signal }, onStatus), late]);
     } finally {
       clearTimeout(timer);
       outer?.removeEventListener('abort', stop);
@@ -94,10 +94,10 @@ export class ServerApi {
   }
 
   /** For calls that may be repeated: a repeat finds the first one's result, or does the same thing again. */
-  private async call<T>(path: string, options: RequestInit = {}, signal?: AbortSignal): Promise<T> {
+  private async call<T>(path: string, options: RequestInit = {}, signal?: AbortSignal, onStatus?: (status: number) => void): Promise<T> {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.once<T>(path, options, signal);
+        return await this.once<T>(path, options, signal, onStatus);
       } catch (e) {
         const error = sortError(e);
         if (signal?.aborted || attempt >= RETRY_AFTER_MS.length || !passing(error)) throw error;
@@ -205,8 +205,15 @@ export class ServerApi {
     return (await this.call<{ dishes: DishSummary[] }>(`/v1/meals/options?proposal_id=${proposalId}`, {}, signal)).dishes;
   }
 
-  confirmMeal(proposalId: string, answer: MealAnswer): Promise<ServerMeal> {
-    return this.send('POST', '/v1/meals', { proposal_id: proposalId, ...answer });
+  /**
+   * `created`: this request made the meal, so it says what was sent.  Otherwise it was there
+   * already: from another phone, or from an earlier try whose reply was lost.
+   */
+  async confirmMeal(proposalId: string, answer: MealAnswer): Promise<{ meal: ServerMeal; created: boolean }> {
+    let status = 0;
+    const body = JSON.stringify({ proposal_id: proposalId, ...answer });
+    const meal = await this.call<ServerMeal>('/v1/meals', { method: 'POST', body }, undefined, (s) => (status = s));
+    return { meal, created: status === 201 };
   }
 
   /** null: the question was skipped. */
