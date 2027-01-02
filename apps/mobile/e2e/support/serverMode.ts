@@ -206,6 +206,7 @@ export async function eatOther(phone: Phone): Promise<void> {
 export async function enjoy(phone: Phone, button: 'enjoy-yes' | 'enjoy-no' | 'enjoy-skip' = 'enjoy-yes'): Promise<void> {
   await answerLunch(phone, button);
   await expect(phone.page.getByTestId('payoff-title')).toBeInViewport();
+  await phone.wait(1); // the flight to the map; a tab pressed in its first moment is taken back to the map
 }
 
 /** What waits on the phone to be sent, by account; null when nothing is stored. */
