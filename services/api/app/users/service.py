@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import Table, delete, func, select, union
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,7 @@ from app.auth.admin import (
 from app.catalog.models import Dish
 from app.catalog.schemas import DishSummary
 from app.catalog.service import resolve_dish_ids
+from app.core.database import Base
 from app.core.errors import NoshError, ValidationFailedError
 from app.recommendations.food_limits import FOOD_LIMITS, FoodLimit
 from app.users.models import Profile, UserFoodLimit, UserLovedDish
@@ -153,8 +154,55 @@ async def delete_account(
         ) from exc
 
 
+async def delete_all_but_id(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Delete the user's product data but leave an empty profile, and commit (D079).
+
+    For the deletion after the pilot: the ID is the only way that it, or a later run,
+    can find the sign-in identity.  ``delete_product_data`` then removes the profile.
+    """
+    await _delete_rows(db, user_id)
+    await db.execute(pg_insert(Profile).values(user_id=user_id).on_conflict_do_nothing())
+    await db.commit()
+
+
+def _personal_tables() -> list[Table]:
+    """Every table whose rows name their user, so that a new one is never forgotten."""
+    from app.meals import models as _meals  # noqa: F401
+    from app.notifications import models as _notifications  # noqa: F401
+    from app.places import models as _places  # noqa: F401
+    from app.schedules import models as _schedules  # noqa: F401
+    from app.suggestions import models as _suggestions  # noqa: F401
+    from app.visits import models as _visits  # noqa: F401
+
+    return [table for table in Base.metadata.sorted_tables if "user_id" in table.c]
+
+
+async def list_user_ids(db: AsyncSession) -> list[uuid.UUID]:
+    """Everyone with a profile or any other row of their own."""
+    return sorted(
+        await db.scalars(union(*(select(table.c.user_id) for table in _personal_tables())))
+    )
+
+
+async def count_personal_rows(db: AsyncSession) -> dict[str, int]:
+    """Rows per table that names its users."""
+    return {
+        table.name: (await db.execute(select(func.count()).select_from(table))).scalar_one()
+        for table in _personal_tables()
+    }
+
+
 async def delete_product_data(db: AsyncSession, user_id: uuid.UUID) -> None:
-    """Hard-delete all user-owned data in dependency order.
+    """Hard-delete all user-owned data, and commit.
+
+    The sign-in identity stays; delete_account removes it too.
+    """
+    await _delete_rows(db, user_id)
+    await db.commit()
+
+
+async def _delete_rows(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Delete all user-owned rows in dependency order.  Does not commit.
 
     Deletion order matters:
       1. visits — references proposals (FK ON DELETE SET NULL since migration
@@ -170,8 +218,6 @@ async def delete_product_data(db: AsyncSession, user_id: uuid.UUID) -> None:
       5. device_tokens — no cascades.
       6. profiles — must be last (FK target for Supabase Auth; or simply last
          to avoid orphan cleanup issues).
-
-    The sign-in identity stays; delete_account removes it too.
     """
     from app.notifications.models import DeviceToken, NotificationDelivery
     from app.places.models import UserPlaceState
@@ -202,5 +248,3 @@ async def delete_product_data(db: AsyncSession, user_id: uuid.UUID) -> None:
 
     # 6. Profile last.
     await db.execute(delete(Profile).where(Profile.user_id == user_id))
-
-    await db.commit()

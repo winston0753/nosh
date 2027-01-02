@@ -161,8 +161,9 @@ nosh/
 │       │   ├── suggestions/
 │       │   ├── meals/           # after-meal answers, the journal, and the two-people pause
 │       │   ├── visits/
+│       │   ├── retention/       # deletes everyone's data 90 days after the pilot (no routes)
 │       │   └── notifications/   # table models only
-│       ├── alembic/versions/    # migrations 0001–0013
+│       ├── alembic/versions/    # migrations 0001–0015
 │       ├── tests/
 │       └── jobs/                # same uv project and `app` package as the API
 │           ├── ingest_places/
@@ -172,6 +173,7 @@ nosh/
 │           ├── build_area_list/  # copies the app's list of areas
 │           ├── map_menus/        # maps stored menus to catalog dishes
 │           ├── review_offerings/ # review sheets; publish, unpublish; paused dishes
+│           ├── delete_after_pilot/ # deletes everyone's data once that is due (D079)
 │           ├── evaluate_menu_mapping/ # scores the menu mapping
 │           └── evaluate_catalog/ # scores a generated batch
 ├── catalog/                 # catalog rules, run report, 500-dish sample, answer-key corrections
@@ -310,9 +312,9 @@ Adapters for further sources (flow 1 in section 8); today there is only the Meal
 
 All user-owned tables include `user_id`, and `created_at`/`updated_at` where applicable. Timestamps are stored in UTC. Meal schedules also store an IANA time-zone name.
 
-### 7.1 Implemented today (migrations 0001–0013)
+### 7.1 Implemented today (migrations 0001–0015)
 
-Twenty-nine tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers, three for facts about pilot restaurants and two for after-meal answers. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067); 0011 adds after-meal answers (D068); 0012 adds two marks to `pilot_places` and the reasons `area_changed` and `closer_pick` (D072); 0013 makes a menu line's expiry optional and clears the stored placeholder (D076).
+Thirty tables: thirteen restaurant-era ones, five for the dish catalog, one for provider menu items, three for dish offerings, two for onboarding answers, three for facts about pilot restaurants, two for after-meal answers and one for the end of the pilot. Migration 0002 revokes Supabase Data API access (D014); 0003 adds response and visit constraints; 0004 adds `user_place_states.was_visited_before_nosh`; 0005 replaces `dining_contexts` with `meal_schedules` and `saved_anchors` (D020, D026), keys sessions by user, and adds the session candidate queue; 0006 adds the dish catalog; 0007 adds `menu_items`; 0008 adds the offering tables; 0009 drops `saved_anchors` (D061); 0010 adds dish onboarding and suggestions (D067); 0011 adds after-meal answers (D068); 0012 adds two marks to `pilot_places` and the reasons `area_changed` and `closer_pick` (D072); 0013 makes a menu line's expiry optional and clears the stored placeholder (D076); 0014 removes the exact distances stored with restaurant suggestions, and 0015 adds `pilot_retention` (D079).
 
 Under the pivot, the restaurant tables below (`user_place_states`, `visits`, and the place-shaped columns of `proposals`) become frozen, read-only history (D036). That is planned; today they are live.
 
@@ -417,7 +419,7 @@ Today candidate building hard-excludes any place in state `visited` or `not_inte
 
 `meal_window_key` is `YYYY-MM-DD#meal_type`, the local calendar date in the meal schedule's time zone. Session creation rejects (`422 validation_error`, field `meal_window_key`) a key whose date is not a real calendar date, whose meal is not enabled in the user's schedule, or whose weekday is not an active day, and any schedule whose stored time zone or window is invalid. These checks run only when a session is created. Creation locks the user's `meal_schedules` row so concurrent requests insert one session. Every request that may pick a dish locks the user's profile row first, so two meals of one day cannot offer the same dish; the order is always profile, meal schedule, session. A dish session whose meal was since removed or turned off can be finished but picks nothing new (D067).
 
-For restaurants, the API at creation ranks every eligible candidate within 1,600 m of the anchor once (`policy_v0`, in the order successive Another responses would produce) and stores the list in `candidate_queue`; the first entry becomes proposal 1. Another and Been here already turn the next entry into a proposal, so the anchor point is never needed again. The queue holds place IDs, scores, and distances, so it is emptied when the session closes (Go, Not today, or exhaustion) and when the user opens a session for any other meal window.
+For restaurants, the API at creation ranks every eligible candidate within 1,600 m once, measured from the centre of the anchor's grid cell (D079), (`policy_v0`, in the order successive Another responses would produce) and stores the list in `candidate_queue`; the first entry becomes proposal 1. Another and Been here already turn the next entry into a proposal, so the anchor point is never needed again. The queue holds place IDs and scores, which depend on the distance from that centre, but no distances. It is emptied when the session closes (Go, Not today, or exhaustion) and when the user opens a session for any other meal window.
 
 #### `proposals`
 
@@ -688,9 +690,9 @@ GET    /health/live
 GET    /health/ready
 ```
 
-There are no device routes. Visit responses are place-shaped. A proposal has `kind_of_proposal`: for a `dish` it carries `dish` (the card's facts, with the price and menu wording read live), an empty `cuisine_name` and a null `distance_meters`. `GET /v1/progress` reports the superseded D002 restaurant metric.
+There are no device routes. Visit responses are place-shaped. A proposal has `kind_of_proposal`: for a `dish` it carries `dish` (the card's facts, with the price and menu wording read live), and an empty `cuisine_name`. `distance_meters` is always null, for restaurants too (D079). `GET /v1/progress` reports the superseded D002 restaurant metric.
 
-`POST /v1/suggestion-sessions` takes `meal_window_key` and either `area` (the name of a pilot area; gives dishes) or `location` (`{latitude, longitude}`, transient, never logged or stored; gives restaurants). A repeat request for the same user and meal window returns the existing session whichever it carries, always with HTTP 201. If that session suggests dishes, POST first replaces an unanswered dish that can no longer be eaten, and looks again if it had found none; GET never changes anything. `picks_left` and `nothing_fits` (what got in the way, and a price increase that would help) are null for restaurants. Creating a session empties the candidate queues of the user's other sessions.
+`POST /v1/suggestion-sessions` takes `meal_window_key` and either `area` (the name of a pilot area; gives dishes) or `location` (`{latitude, longitude}`, transient, never logged or stored, and reduced to the centre of a coarse grid cell; gives restaurants). A repeat request for the same user and meal window returns the existing session whichever it carries, always with HTTP 201. If that session suggests dishes, POST first replaces an unanswered dish that can no longer be eaten, and looks again if it had found none; GET never changes anything. `picks_left` and `nothing_fits` (what got in the way, and a price increase that would help) are null for restaurants. Creating a session empties the candidate queues of the user's other sessions.
 
 For picks near the user (D072):
 
@@ -788,6 +790,14 @@ Implemented today:
 
 Product data goes first because a user without an identity could never sign in to remove the rest. The service-role key stays on the server and is never logged. An access token issued before deletion stays valid until it expires, so another signed-in device could still write in that time. A request already in progress that commits just after the deletion can also leave rows. Both gaps are accepted for the private pilot and must be revisited before a wider release (D061, choice 4).
 
+**After the pilot (D079).** `app/retention/` deletes everyone's data once the pilot has been over for 90 days. It does nothing until `PILOT_END_DATE` is set; no date is set.
+
+- `pilot_retention` has at most one row: `end_date`, `first_seen_at` (when the server first saw that date), and when the last deletion that found anyone began, with its counts. The counts stay empty if it was interrupted. It is not personal data. Another date replaces the row. Without the setting, the server removes it at its start, and tries again if that fails.
+- `plan_deletion()` is pure. A deletion is due when the date is 90 days past (UTC) and was first seen at least 7 days ago.
+- It covers each user with a profile or any other row of their own, in two passes. First everyone's product data goes, one transaction for each user, which leaves an empty profile. Then, user by user, the identity goes, and then the profile. Identities that Supabase does not know count as gone but are counted apart, because that is also what another project would answer. Without a usable key, or when Supabase refuses, the empty profile stays, so that the next run finds the identity. An error with one user does not stop the others.
+- It runs in the API process 30 seconds after each start and then every 24 hours, and as `jobs/delete_after_pilot`. A PostgreSQL advisory lock keeps two runs apart. Errors are logged and never reach a request. The log has dates and counts only.
+- **Limits.** The check runs only while the server is awake: the machine stops when idle, and a free Supabase project pauses. On or after the due date, wake the server or run the job, and check the report. People with a sign-in but no rows in the database are not found; remove them in Supabase. Logs, email records and backups are not touched.
+
 ### Planned (not implemented)
 
 Deletion must also remove:
@@ -818,7 +828,7 @@ Two tables only (`device_tokens`, `notification_deliveries`). There is no worker
 
 ## 15. Location
 
-- **Today:** the API accepts a transient `location` per session (D017); the coordinate is never stored or logged. Database errors are logged without query parameters for the same reason. Proposals and the open candidate queue do store exact distances from that location (D061, choice 5: still open, and to be settled before the app sends a real location). No Home or Work point is stored (D061). The app always sends a hard-coded San Francisco point.
+- **Today:** the API accepts a transient `location` per session (D017); the coordinate is never stored or logged. Database errors are logged without query parameters for the same reason. Before anything uses it, the point becomes the centre of a 0.005 degree grid cell, about 550 by 440 m (`app/places/coarsen.py`, D079). Candidates, scores and order come from that centre, and no distance is stored or returned. This grid is not the meal-area cell planned below, whose size is open (question 11). No Home or Work point is stored (D061). The app always sends a hard-coded San Francisco point.
 - **Planned (D035):** the user confirms a coarse meal area per meal, stored as a coarse cell and never as a point. The app revalidates it with foreground location when opened. Background location, geofencing, and continuous tracking remain prohibited (D010, D017).
 
 ## 16. LLM boundary (D041, not implemented)
@@ -919,6 +929,7 @@ The API remains a standard container with environment-based configuration; no Fl
 - Coordinates excluded from routine logs and error reports; the planned meal area is a coarse cell, never a point
 - Explicit account deletion and scheduled-job cancellation
 - Required before outside testers (D061): deletion that includes the sign-in identity, no exact Home or Work point stored on the server, and a privacy policy link in the app. The code is built; the service-role key, the policy and its address are not in place
+- Everyone's data is deleted 90 days after `PILOT_END_DATE` (D079, section 13). No date is set, so nothing is scheduled
 - Provider content tagged with source and retrieval date, and an expiry if the source's terms set one (D076), and purgeable per source (D034)
 - Each source's license rules represented in acquisition and display code once its rights are established (D042)
 - Untrusted provider text never inserted into model prompts without isolation and validation

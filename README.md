@@ -36,7 +36,7 @@ flowchart LR
   Q -- none left --> X[No more options nearby]
 ```
 
-- **Deterministic ranking.** `policy_v0` ranks every place within 1.6 km once, when the session starts. It picks cuisines by Thompson sampling with a prior from your history, then scores places on quality, distance, fit and exploration. The sampling is seeded per session, so the same inputs give the same ranking. No language model is called.
+- **Deterministic ranking.** `policy_v0` ranks every place within 1.6 km once, when the session starts. It picks cuisines by Thompson sampling with a prior from your history, then scores places on quality, distance, fit and exploration. Distance is measured from the centre of a coarse grid cell, never from your exact point, and is not stored (D079). The sampling is seeded per session, so the same inputs give the same ranking. No language model is called.
 - **One decision per meal.** A session is keyed by user and meal window. Responses are idempotent, and conflicting answers sent at the same moment resolve to exactly one winner.
 - **Your own schedule.** Each user sets which meals, which days and what time window.
 - **Confirmation after Go.** Go means intent. A visit tied to a suggestion is recorded only after a Go on that exact suggestion, and only when you confirm it.
@@ -424,6 +424,35 @@ fly deploy --ha=false --skip-release-command --image <image from the list>
 
 `--skip-release-command` is needed when the newer version added a migration, because the older image doesn't know that migration and would fail. This rolls back the code only; the database keeps the newer schema, so check that the older code can run on it. Avoid `alembic downgrade` in production: it can delete data, and below `0002` it opens the tables to Supabase's Data API again.
 
+### End the pilot
+
+Nosh keeps the pilot's data until 90 days after the pilot ends, then deletes it (D079). Nothing happens until you say when it ended. **The deletion covers every user and cannot be undone.**
+
+1. Set the last day of the pilot, with the real date:
+
+   ```bash
+   fly secrets set PILOT_END_DATE=YYYY-MM-DD
+   ```
+
+   The server restarts and, 30 seconds later, records the date. Check the line `Pilot retention: end date …, deletion due on …` in `fly logs`. A date must have been recorded for 7 days before it deletes anything, so a wrong one can still be corrected: set it again, or run `fly secrets unset PILOT_END_DATE`. After unsetting it, wait for the line `the earlier end date … was removed`: only then does the same date, set again, wait a full 7 days.
+
+   The 90 days are counted in UTC from the start of that day. In California the deletion can therefore begin late in the afternoon of day 89.
+
+2. On or after the due date, wake the server with any request, for example `curl https://nosh-api-winston.fly.dev/health/live`, and read `fly logs` a minute later. It checks 30 seconds after each start and then daily, but only while it is awake. If the Supabase project is paused, resume it first.
+
+   Or run the job from `services/api`, with the server's settings:
+
+   ```bash
+   # Report only. Add --apply to delete what is due.
+   DATABASE_URL=<the server's> SUPABASE_URL=<the server's> SUPABASE_SERVICE_ROLE_KEY=<the server's> \
+   AUTH_LOCAL_DEV=false PILOT_END_DATE=YYYY-MM-DD \
+     uv run --frozen python -m jobs.delete_after_pilot.delete
+   ```
+
+   The job first prints the database and the Supabase host it acts on. **Check that they belong together.** A sign-in that Supabase does not know counts as already deleted, so with another project's address and key the real sign-ins would stay and no later run would find them. If the report says `0 sign-in identities deleted` and some `not found`, look at the project's users.
+
+3. Check that nothing was left. Without a usable key the sign-ins stay and are counted; run it again with the key. Then look at the users in Supabase's dashboard: people who signed in but have no data in Nosh are not found by this. Logs, email records and backups are yours to clear.
+
 ## Project structure
 
 ```
@@ -440,10 +469,11 @@ services/api/
     suggestions/      Meal sessions: Go / Another / Not today / Been here already
     meals/            What was eaten after a Go on a dish: answers, corrections, journal, paused dishes
     visits/           Restaurants: confirmation, ratings, history, monthly progress
+    retention/        Deletes everyone's data 90 days after the pilot ends (D079)
     users/            Profile, onboarding answers, and deletion of product data or the whole account
     notifications/    Tables for device tokens and deliveries
     core/             Database and errors
-  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, pilot restaurant facts, area list, menu mapping, offering review, mapping scorer)
+  jobs/               Batch jobs (fixture importer, catalog loader, catalog batch scorer, menu loader and purge, pilot restaurant facts, area list, menu mapping, offering review, mapping scorer, deletion after the pilot)
   alembic/            Database migrations
   tests/              Unit and integration tests
 apps/mobile/

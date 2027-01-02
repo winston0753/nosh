@@ -1,5 +1,20 @@
 # Project Notes
 
+## 2027-01-02 — No exact distances, and deletion after the pilot (D079)
+
+Branch `privacy/distances-and-retention`, from `main` at `0e581a8`. Server, plus one line on the restaurant card. **Not deployed. No pilot end date is set, so nothing will be deleted.** D079's choices are the agent's and await the owner.
+
+- `app/places/coarsen.py` turns the point of a restaurant session into the centre of a 0.005 degree grid cell, in the first lines of `get_or_create_session`. Dropping `distance_meters` alone would not have been enough: the stored distance score and total score held the same distance.
+- Migration `0014` removes `distance_meters` from stored proposals and queues. The API still has the field, always null. The card shows the cuisine alone.
+- Migration `0015` adds `pilot_retention` (one row). `app/retention/` checks 30 seconds after each start and daily; `jobs/delete_after_pilot` does the same by hand.
+- `delete_product_data` is now `_delete_rows` and a commit, so that the deletion after the pilot can leave an empty profile in the same transaction. Without that, a user whose sign-in could not be deleted would be unknown to the next run.
+- The log lines use Uvicorn's logger. The app sets up no logging of its own, so an INFO line from any other logger is never printed.
+- Changed after an independent review: product data goes for everyone before any sign-in does; sign-ins that Supabase does not know are counted apart; the job names the database and Supabase host it acts on; removing the setting removes the record at once; an interrupted run leaves a trace; and a distance that an old server wrote during the deploy is dropped from the queue.
+- `PILOT_END_DATE` takes only YYYY-MM-DD. Pydantic alone would read `1767225600` as a date.
+- Existing test changed: the one that compares the queue with one-at-a-time ranking now ranks from the cell's centre too.
+- **Known limits:** the check needs the server awake, and the Supabase project not paused. People with a sign-in and no rows are not found. Logs, email records and backups are not touched. The identities have only been deleted from a fake in tests.
+- **Known issue, not fixed here:** a session request whose coordinate is NaN or Infinity gets a 500 instead of a 422. Found in the review; older than this change.
+
 ## 2027-01-02 — After-lunch answers wait on the phone until the server has them (D078)
 
 Branch `server-source/keep-lunch-answers`, from `main` at `0e581a8`. App only, and only with `EXPO_PUBLIC_NOSH_SOURCE=server`; no API, migration or dependency change. **Not built or uploaded, and not yet run on an iPhone.**
