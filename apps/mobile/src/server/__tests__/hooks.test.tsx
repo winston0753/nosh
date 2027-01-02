@@ -1016,6 +1016,27 @@ describe('an answer that cannot be sent yet (D078)', () => {
       await pass(3000);
       expect(today.pending).toBeNull();
     });
+    it('is not about a Go that never arrived, when another phone went for another dish', async () => {
+      await open();
+      server.faults = [{ path: /responses/, times: 3, how: 'offline' }];
+      await does(() => today.go(), 12_000);
+      const first = server.account().sessions[0].proposals[0];
+      const other = await server.api().respond(first.id, 'another');
+      await server.api().respond(other.next_proposal?.id as string, 'go');
+      await does(() => today.retry(), 3000);
+      expect(today.view).toMatchObject({ kind: 'going', go: { dishId: 90 } });
+      expect(storage.data[GOES_KEY] ?? '').not.toContain(first.id);
+      await at(5, 15, 5);
+      expect(today.pending).toBeNull();
+    });
+    it('can be given when the reply to Go was lost but it arrived', async () => {
+      await open();
+      server.faults = [{ path: /responses/, times: 3, how: 'lost' }];
+      await does(() => today.go(), 12_000);
+      await does(() => today.retry(), 3000);
+      await at(5, 15, 5);
+      expect(today.pending).toMatchObject({ windowKey: KEY, go: { dishId: 11 } });
+    });
     it('gives way to what the server says', async () => {
       await open();
       await does(() => today.go(), 6000);

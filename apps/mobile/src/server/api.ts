@@ -32,7 +32,10 @@ export class ServerError extends Error {
   }
 }
 
-/** What the server never takes as a typed dish (`_clean_name` in its `meals/schemas.py`), said before anything is kept. */
+/**
+ * Typed names that the server would refuse, said before anything is kept.  Close to `_clean_name` in its
+ * `meals/schemas.py`, not the same: a rare one that passes here is refused there, and the user is told then.
+ */
 export function checkDishName(typed: string): void {
   const name = typed.normalize('NFC').trim().replace(/\s+/g, ' ');
   const signs = [...name];

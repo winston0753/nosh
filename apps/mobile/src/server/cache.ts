@@ -72,7 +72,7 @@ export function loadDay(storage: KeyValueStorage, userId: string, windowKey: str
   });
 }
 
-/** A Go given on this phone.  The saved lunch gives way to tomorrow's at 3 PM; this stays until its own day ends. */
+/** A Go given on this phone.  The saved lunch gives way to tomorrow's at 3 PM; this stays until its own day ends, and is removed the next time the list is read. */
 export interface KeptGo {
   windowKey: string;
   proposalId: string;
@@ -86,7 +86,10 @@ export interface KeptGo {
 
 const isGo = (v: unknown): v is KeptGo => {
   const g = v as Partial<KeptGo> | null;
-  return [g?.windowKey, g?.proposalId, g?.at, g?.go?.dishName, g?.go?.restaurant].every((x) => typeof x === 'string') && typeof g?.go?.dishId === 'number';
+  return (
+    [g?.windowKey, g?.proposalId, g?.at, g?.go?.dishName, g?.go?.restaurant].every((x) => typeof x === 'string') &&
+    [g?.go?.dishId, g?.go?.minute].every((x) => typeof x === 'number')
+  );
 };
 
 /** Changes the account's list and gives it back.  Lunches before `today` (a local date) are left out. */

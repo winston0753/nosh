@@ -187,10 +187,10 @@ describe('answers kept on the phone (D078)', () => {
     expect(await loadAnswers(storage, 'b')).toEqual([]);
   });
   it('leaves out an entry with a part missing, and keeps the good one next to it', async () => {
-    const go = { dishId: 11, dishName: 'Soup', restaurant: 'R' };
+    const go = { dishId: 11, dishName: 'Soup', restaurant: 'R', minute: 735 };
     const good = { windowKey: KEY, proposalId: 'p', at: '2026-01-05T20:00:00Z', go, answer: { outcome: 'ate_pick' }, dish: null, meal: null, enjoyment: null };
     const broken = [
-      { ...good, at: undefined }, { ...good, go: { ...go, dishName: undefined } }, { ...good, go: { ...go, restaurant: 3 } }, { ...good, go: { ...go, dishId: '11' } },
+      { ...good, at: undefined }, { ...good, go: { ...go, dishName: undefined } }, { ...good, go: { ...go, restaurant: 3 } }, { ...good, go: { ...go, dishId: '11' } }, { ...good, go: { ...go, minute: undefined } },
       { ...good, answer: {} }, { ...good, answer: { outcome: 'ate_it_all' } }, { ...good, answer: { outcome: 'ate_other' } }, { ...good, answer: null },
       { ...good, answer: null, enjoyment: { enjoyed: true }, meal: {} }, { ...good, dish: {} }, { ...good, enjoyment: {} },
     ];

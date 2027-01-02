@@ -38,10 +38,10 @@ const isAnswer = (a: Partial<Record<'outcome' | 'dish_id' | 'dish_name', unknown
   a?.outcome === 'ate_pick' || a?.outcome === 'didnt_go' || (a?.outcome === 'ate_other' && (typeof a.dish_id === 'number' || typeof a.dish_name === 'string'));
 const isMeal = (m: Partial<ServerMeal> | null | undefined) => !!m && strings(m.id, m.proposal_id, m.meal_window_key, m.confirmed_at, m.place_name, m.outcome);
 
-/** Everything the screens and the sender rely on: one broken entry must not stop the app at every start. */
+/** The parts without which the screens or the sender would fail: one broken entry must not stop the app at every start. */
 const isKept = (v: unknown): v is KeptAnswer => {
   const k = v as Partial<KeptAnswer> | null;
-  if (!k || !strings(k.windowKey, k.proposalId, k.at, k.go?.dishName, k.go?.restaurant) || typeof k.go?.dishId !== 'number') return false;
+  if (!k || !strings(k.windowKey, k.proposalId, k.at, k.go?.dishName, k.go?.restaurant) || typeof k.go?.dishId !== 'number' || typeof k.go.minute !== 'number') return false;
   if (k.dish && !(typeof k.dish.id === 'number' && typeof k.dish.name === 'string')) return false;
   if (k.enjoyment && ![true, false, null].includes(k.enjoyment.enjoyed)) return false;
   return k.answer ? isAnswer(k.answer) && (!k.meal || isMeal(k.meal)) : !!k.enjoyment && isMeal(k.meal);
