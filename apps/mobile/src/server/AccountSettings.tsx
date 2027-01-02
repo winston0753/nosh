@@ -25,8 +25,8 @@ export const JOURNAL_WORDS = {
   missing: 'They are safe in your account. Check your connection and try again.',
 } as const;
 
-const OSM = '© OpenStreetMap contributors, openstreetmap.org/copyright';
-/** The server's restaurants come from OpenStreetMap, whatever the bundled data says. */
+const OSM = 'Some opening hours © OpenStreetMap contributors, available under the Open Database License: openstreetmap.org/copyright';
+/** Some of the server's opening hours come from OpenStreetMap, whatever the bundled data says. */
 export const withMapCredit = (credits: readonly string[] = []) => (credits.some((c) => /openstreetmap/i.test(c)) ? credits : [...credits, OSM]);
 
 export function AccountLimits({ account: { settings, retry } }: { account: Account }) {

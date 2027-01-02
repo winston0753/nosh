@@ -439,7 +439,7 @@ describe('You', () => {
     await open();
     const all = words();
     expect(all).not.toMatch(/stays on this phone|no server|Personal build|Erase Nosh data on this phone/);
-    for (const part of ['12:15 PM', '$25', 'You eat everything', 'Nosh’s server', 'openstreetmap.org/copyright', 'Delete my account']) expect(all).toContain(part);
+    for (const part of ['12:15 PM', '$25', 'You eat everything', 'Nosh’s server', 'Open Database License', 'openstreetmap.org/copyright', 'Delete my account']) expect(all).toContain(part);
     await press('change-price');
     expect(router.push).toHaveBeenCalledWith({ pathname: '/personal/account', params: { edit: 'price' } });
   });
